@@ -22,6 +22,8 @@ takeaway: Every ROCm bench with `-fa on` crashes with `HSA_STATUS_ERROR_MEMORY_F
 | Upstream match | None — 4 targeted web searches, zero results (2026-10-07) | MEASURED (search activity) |
 | Suspect | amdgpu kernel **7.0.0-38** (box moved from -34 during the upgrade window); alt: llama.cpp ROCm FA path on gfx1201 | INFERRED |
 
+(⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/vllm/2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md` — a vLLM (Sly) GPU memory fault with the same `0x6…` fault-address shape also faulted on kernel 7.0.0-34 (k34-2) and stopped with `HIP_FORCE_DEV_KERNARG=0` (3/3 boots, `MEASURED`), which weakens kernel -38 as first suspect. For this llama.cpp `-fa on` fault neither the -34 reboot test nor `HIP_FORCE_DEV_KERNARG=0` has been run, the fault class also differs (permission fault with PTE present here, "page not present" in 0023), so "same bug" stays `INFERRED`, untested.)
+
 ## dmesg evidence (MEASURED, `sudo dmesg -T`, 2026-10-07)
 
 Two complete fault blocks, same signature, attributed to the bench process:

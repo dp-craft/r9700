@@ -25,7 +25,7 @@ campaign: campaigns/quality/2026-07-13-1657-27b-quality-at-depth
 
 ## Summary
 
-Ten serving configurations of the local 27B were run on six hard TypeScript-TDD tasks, twice each (≈120 graded replies), inside **64k–128k tokens of real TypeScript context**. The headline: the local model is **far below the calibration ladder** — the best cell scores **33% TS** (unsloth, 64k-f16, budget 4096) against reference one-shots of **haiku 74% · Sonnet 85% · Opus 95%** — and **not one of the ~120 replies hard-passed** (all gate objectives at once). The gap is almost entirely the **strict toolchain wall** (`tsc`+`eslint` strict + hidden edge tests), *not* design sense: the blind judge scored design/clarity around **4.0–4.6 / 5** across the board, repeatedly praising the *logic* while the deterministic grader failed the same reply on lint/tests/edge. On the parameter axes: the **reasoning-budget optimum falls with depth** (64k peaks at 4096 = 33%; 128k peaks at 2048 = 30%), refuting the pre-run hypothesis that deeper context would need *more* thinking; the **reuse** objective held **1.00 → 1.00** from 64k to 128k, so no lost-in-the-middle retrieval collapse on the planted util; and **KV q8_0 at 128k cost only −2.3% TS** (within the ≤5% rule) while saving **4421 MiB VRAM** → q8_0 is accepted for deployment. **Caveat / HEALTH:** **every cell spilled >500 MiB into GTT (host RAM)** — peak GTT 785–2049 MiB against a ~77 MiB idle baseline — the freeze-risk signal; no run OOM'd or ran away (peak VRAM ≤ 30509 < 32624 physical; runaway 0%, fails 0), but the spill is flagged loudly below.
+Ten serving configurations of the local 27B were run on six hard TypeScript-TDD tasks, twice each (≈120 graded replies), inside **64k–128k tokens of real TypeScript context**. The headline: the local model is **far below the calibration ladder** — the best cell scores **33% TS** (unsloth, 64k-f16, budget 4096) against reference one-shots of **haiku 74% · Sonnet 85% · Opus 95%** — and **not one of the ~120 replies hard-passed** (all gate objectives at once). The gap is almost entirely the **strict toolchain wall** (`tsc`+`eslint` strict + hidden edge tests), *not* design sense: the blind judge scored design/clarity around **4.0–4.6 / 5** across the board, repeatedly praising the *logic* while the deterministic grader failed the same reply on lint/tests/edge. On the parameter axes: the **reasoning-budget optimum falls with depth** (64k peaks at 4096 = 33%; 128k peaks at 2048 = 30%) (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` — on the clean re-grade the 128k optimum does not fall: unsloth f16 128k 68→73→73% for budget 1024→2048→4096 (TL;DR, §3.1), so 2048 and 4096 tie at 128k), refuting the pre-run hypothesis that deeper context would need *more* thinking; the **reuse** objective held **1.00 → 1.00** from 64k to 128k, so no lost-in-the-middle retrieval collapse on the planted util; and **KV q8_0 at 128k cost only −2.3% TS** (within the ≤5% rule) while saving **4421 MiB VRAM** → q8_0 is accepted for deployment. **Caveat / HEALTH:** **every cell spilled >500 MiB into GTT (host RAM)** — peak GTT 785–2049 MiB against a ~77 MiB idle baseline — the freeze-risk signal; no run OOM'd or ran away (peak VRAM ≤ 30509 < 32624 physical; runaway 0%, fails 0) (⚠️ **SUPERSEDED, noted 2026-11-23:** a token-cap reply did occur, see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` §3.2), but the spill is flagged loudly below.
 
 ## Legend — knobs & labels used in this run
 
@@ -41,7 +41,7 @@ Ten serving configurations of the local 27B were run on six hard TypeScript-TDD 
 | **judge d·c·r** | blind LLM judge (opus) design / clarity / robustness, 0–5 | MEASURED ~4.0–4.6; judge sees good design where the toolchain fails strict gates | `judge.py`, blind (never shown the config) |
 | **think tok / ttfa / full s** | thinking tokens · time-to-first-**answer** token · time to last token | ttfa & full-time rise with budget AND depth (MEASURED ttfa 33.8s→128.6s) | `capture.py` timing |
 | **peak VRAM / peak GTT** | device VRAM high-water · GPU-accessible host-RAM (GTT) high-water | GTT should sit near ~77 MiB idle; MEASURED 785–2049 MiB = **host-RAM spill, freeze risk** | `vram_sampler.py` → `gpu_*.csv` |
-| **runaway %** | replies that hit the token cap and produced empty/garbage answers | MEASURED **0** — no runaways this campaign | flag in `capture.py` |
+| **runaway %** | replies that hit the token cap and produced empty/garbage answers | MEASURED **0** — no runaways this campaign (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` §3.2 — one `expr-eval` rep at 128k ran to the token cap (8193 answer tokens, `finish_reason: length`) and truncated its tests; the runaway flag here counts only empty/garbage answers, so it reads 0) | flag in `capture.py` |
 | substrate (frozen, C1) | llama.cpp Vulkan b9950, `-ub 2048 -b 4096 -fa on`, MTP-on, prefix cache | held fixed so budget/depth/KV read cleanly | inherited, not swept |
 
 ## Results (per-cell — memory columns MANDATORY, all MEASURED)
@@ -69,15 +69,15 @@ Ten serving configurations of the local 27B were run on six hard TypeScript-TDD 
 (MEASURED) versus a ~77 MiB idle baseline — the model/KV spilled into GPU-accessible system RAM.
 **INFERRED consequence:** this is the freeze-risk signal (host-RAM paging under the GPU), even
 though no run actually froze, OOM'd, or ran away this campaign (runaway 0%, fails 0, peak VRAM
-≤ 30509 < 32624 physical). 128k-f16 cells sit closest to the ceiling (peak VRAM ~30.0–30.5 GiB) and
+≤ 30509 < 32624 physical) (⚠️ **SUPERSEDED, noted 2026-11-23:** a token-cap reply did occur, see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` §3.2). 128k-f16 cells sit closest to the ceiling (peak VRAM ~30.0–30.5 GiB) and
 spill the most (~2.0 GiB GTT); q8_0 at 128k cuts peak VRAM to ~22.8–25.9 GiB but still spills ~1.0–2.0 GiB.
 **Practical read:** for sustained 128k work prefer q8_0 (more headroom), and treat these as at-the-edge configs.
 
 ## Findings — the four campaign questions
 
-### (a) Budget optimum vs depth — does it rise with depth? **No — it falls.** (MEASURED)
+### (a) Budget optimum vs depth — does it rise with depth? **No — it falls.** (MEASURED) (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` — clean re-grade 128k 68→73→73%, so 2048 and 4096 tie)
 unsloth-f16 TS% by budget: **64k** — 1024→26%, 2048→28%, **4096→33% (peak)**; **128k** — 1024→24%,
-**2048→30% (peak)**, 4096→26%. The optimum **moves down** from budget 4096 at 64k to 2048 at 128k.
+**2048→30% (peak)**, 4096→26%. The optimum **moves down** from budget 4096 at 64k to 2048 at 128k. (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` — on the clean re-grade the 128k optimum does not fall: unsloth f16 128k 68→73→73% for budget 1024→2048→4096 (TL;DR, §3.1), so 2048 and 4096 tie at 128k)
 This **refutes** the pre-run hypothesis (README §6, `INFERRED` from C2) that deeper context would push
 the reasoning optimum *up*. **INFERRED explanation:** at 128k the extra thinking at 4096 does not buy
 accuracy back (26% < the 30% at 2048) — plausibly the longer reasoning trajectory drifts or the model
@@ -157,7 +157,7 @@ that "still-compiles-but-semantically-wrong" coupling is the hardest kind.
    can't emit strict-clean `tsc`+`eslint` code with edge-complete tests one-shot. **Therefore:** for
    agentic TS work, pair the 27B with a lint/type auto-fix loop rather than expecting one-shot clean code.
 2. **More thinking is not free capability at depth.** (MEASURED, finding a) Budget 4096 *helps* at 64k
-   (+7 pts over 1024) but *hurts* at 128k (26% vs 30% at 2048). **Therefore:** cap budget at 2048 for
+   (+7 pts over 1024) but *hurts* at 128k (26% vs 30% at 2048) (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` — on the clean re-grade the 128k optimum does not fall: unsloth f16 128k 68→73→73% for budget 1024→2048→4096 (TL;DR, §3.1), so 2048 and 4096 tie at 128k). **Therefore:** cap budget at 2048 for
    128k serving; reserve 4096 for shallower prompts.
 3. **q8_0 is the depth-deployment win.** (MEASURED, finding c) −2.3% quality for −4421 MiB and materially
    lower ceiling pressure. The only cost is ~20% decode. **Therefore:** default 128k serving to q8_0.
@@ -179,7 +179,7 @@ llama-server -m Qwen3.6-27B-MTP-Q4_K_M.gguf \
   --temp 0.6 --top-p 0.95 --top-k 20 --min-p 0
 # 64k-only work that fits headroom: --reasoning-budget 4096, KV f16 (peak 33% TS)
 ```
-Caveat: this is the **best-of-a-weak-field** local config — expect ~28–33% strict TS one-shot and pair it
+Caveat: this is the **best-of-a-weak-field** local config — expect ~28–33% strict TS one-shot (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` — the clean re-grade puts the cells at TS 67–79%; 28–33% came from the voided grade) and pair it
 with a type/lint fix loop. Watch GTT; keep peak VRAM off the 32624 MiB ceiling.
 
 ## Methodology & caveats
@@ -193,7 +193,7 @@ with a type/lint fix loop. Watch GTT; keep peak VRAM off the 32624 MiB ceiling.
 - **Sampling fixed** (not swept): temp 0.6 · top_p 0.95 · top_k 20 · min_p 0 (Qwen3.6-thinking recommended).
 - **REPS=2** (engine-bench standard) — treat ±1 task / small TS deltas (e.g. finding b's Δ+2) as within noise.
 - **Held fixed:** C1 substrate (Vulkan b9950, `-ub 2048 -b 4096 -fa on`, MTP-on, prefix cache). One variable per comparison.
-- **Failures/runaways:** none this campaign (fails 0, runaway 0%). **GTT spill in all cells** — see HEALTH.
+- **Failures/runaways:** none this campaign (fails 0, runaway 0%) (⚠️ **SUPERSEDED, noted 2026-11-23:** a token-cap reply did occur, see `docs/findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md` §3.2). **GTT spill in all cells** — see HEALTH.
 - **All quality/latency/memory numbers are MEASURED** from `out/summary.md` + `results/appendix.md` (deterministic
   Python aggregation; the per-reply jsonl was not read into this write-up). Reference tiers are `MEASURED`
   calibration one-shots on a different SUT — kept in a separate column, never blended.

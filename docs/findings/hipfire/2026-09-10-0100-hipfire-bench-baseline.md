@@ -1,6 +1,6 @@
 <!-- meta
 date: 2026-09-10 01:00
-takeaway: Partial (hipfire half pending ROCm): llama.cpp Vulkan baseline, R9700 — Qwen3.6-27B Q4_K_M decode **56.92** / prefill **805.65** tok/s, Qwen3.8-27B Q4_K_XL **54.90** / **843.33** (medians of 3); Qwen3.8 never finished coding (`content_chars = 0`).
+takeaway: Partial (hipfire half pending ROCm): llama.cpp Vulkan baseline, R9700 — Qwen3.6-27B Q4_K_M decode **54.90** / prefill **843.33** tok/s, Qwen3.8-27B Q4_K_XL **56.92** / **805.65** (medians of 3); Qwen3.6 never finished coding (`content_chars = 0`).
 campaign: campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation
 -->
 
@@ -70,7 +70,7 @@ Both via llama.cpp Vulkan build `6fdd0ac` behind llama-swap `:9292`, froggeric c
 
 ## Headline numbers (medians of 3)
 
-| Metric | Qwen3.6-27B Q4_K_M | Qwen3.8-27B Q4_K_XL |
+| Metric | Qwen3.8-27B Q4_K_XL | Qwen3.6-27B Q4_K_M |
 |---|---|---|
 | **decode tok/s** | **56.92** | **54.90** |
 | **prefill tok/s** (6.4k cold) | **805.65** | **843.33** |
@@ -79,25 +79,27 @@ Both via llama.cpp Vulkan build `6fdd0ac` behind llama-swap `:9292`, froggeric c
 | MTP draft acceptance (coding) | 0.910 | 0.821 |
 | prompt-eval wall, 6.4k (s) | 7.98 | 7.63 |
 
+(⚠️ **CORRECTED 2026-11-23:** column headers were swapped — was "Qwen3.6-27B Q4_K_M | Qwen3.8-27B Q4_K_XL"; every value in the first column belongs to `baseline-qwen38-q4kxl-vulkan-mtp` and every value in the second to `baseline-q4km-vulkan-mtp`, per the per-run tables below and the committed rows in `results/baseline-*-vulkan-mtp.jsonl`, whose `resp.model` is `Qwen3.8-27B-UD-Q4_K_XL.gguf` and `Qwen3.6-27B-Q4_K_M.gguf` respectively. Cells unchanged.)
+
 Run-to-run variance is very low (decode stdev ≤ 0.55 tok/s, prefill stdev ≤ 1.4 tok/s), so these are
 solid reference values rather than single-shot noise.
 
 ## Findings
 
-**1. MTP acceptance is extremely high on Qwen3.6 short-form decode — 99.7%.** On the counting task
-the draft head was accepted 1,529 of 1,533 times. Acceptance drops to 0.80–0.82 on Qwen3.8 and on
-mixed coding work, which is the expected shape: repetitive output drafts almost perfectly, genuine
+**1. MTP acceptance is extremely high on Qwen3.8 short-form decode — 99.7%.** (⚠️ **CORRECTED 2026-11-23:** was "on Qwen3.6"; the 0.997 decode acceptance is `baseline-qwen38-q4kxl-vulkan-mtp` decode median of 3 reps (summary `draft_accept_rate_median` 0.997) in the committed jsonl) On the counting task
+the draft head was accepted 1,529 of 1,533 times. Acceptance drops to 0.80–0.82 on Qwen3.6 (decode and coding), and to 0.91 on Qwen3.8
+coding work (⚠️ **CORRECTED 2026-11-23:** was "0.80–0.82 on Qwen3.8 and on mixed coding work"; per-run medians: `baseline-q4km-vulkan-mtp` decode 0.80, coding 0.82; `baseline-qwen38-q4kxl-vulkan-mtp` coding 0.91), which is the expected shape: repetitive output drafts almost perfectly, genuine
 reasoning does not. Any hipfire DFlash comparison must be read per workload, never as one number.
 
-**2. Qwen3.8 Q4_K_XL never finished the coding task inside 1,024 tokens.** All three reps ended
+**2. Qwen3.6 Q4_K_M never finished the coding task inside 1,024 tokens.** (⚠️ **CORRECTED 2026-11-23:** was "Qwen3.8 Q4_K_XL", and the completing model below was "Qwen3.6 Q4_K_M"; the per-run `coding` tables and committed rows show `baseline-q4km-vulkan-mtp` (Qwen3.6) ending `length` with `content_chars` 0 and 4,010–4,078 reasoning chars, and `baseline-qwen38-q4kxl-vulkan-mtp` (Qwen3.8) ending `stop` with 471–590 chars) All three reps ended
 `finish_reason: length` with **content_chars = 0** and ~4,050 characters of `reasoning_content` —
-it spent the entire budget thinking and emitted no answer. Qwen3.6 Q4_K_M completed the same task
+it spent the entire budget thinking and emitted no answer. Qwen3.8 Q4_K_XL completed the same task
 in all three reps (`finish_reason: stop`, 471–590 chars of answer after 1,384–2,767 chars of
 reasoning).
 
-This is the more consequential finding. The `coding` row's tok/s for Qwen3.8 measures *throughput
+This is the more consequential finding. The `coding` row's tok/s for Qwen3.6 (⚠️ **CORRECTED 2026-11-23:** was "Qwen3.8"; see finding 2) measures *throughput
 while thinking*, not useful work — so when hipfire's `qwen3.8:27b-mq4-pro` is benched, a raw tok/s
-win would not by itself mean it does the job better. Either the cap must be raised or reasoning
+win would not by itself mean it does the job better. (⚠️ **NOTE, noted 2026-11-23:** after the label correction, the hipfire head-to-head row `baseline-qwen38-q4kxl-vulkan-mtp` completed the coding task; the "throughput while thinking" caveat applies to the Qwen3.6 row only.) Either the cap must be raised or reasoning
 effort pinned lower for the coding workload to measure completed work. Flagged rather than silently
 compared.
 

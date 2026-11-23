@@ -96,7 +96,7 @@ Rep 0 turns 6–7, 9–12 and 14–17 are omitted, as they lie between the rows 
    - (b) Prefix-cache block reuse once the pool has to evict blocks cached by the first conversation. Here rep 0's ~169k plus rep 1's ~156k ≈ 325k of the 332,822-token pool at the fault turn.
    - (c) Something in 1.6.0's new prefill stack, testable with the 1.5.x image.
    **OPEN.** A hung engine keeps `/health` answering, and the client waited 387 s.
-   **→ Not safe for unattended long agent runs yet. Concretely: one deep conversation per boot has not faulted (0 of 4 first conversations); restarting between long sessions is a workaround (INFERRED, n small).**
+   **→ Not safe for unattended long agent runs yet. Concretely: one deep conversation per boot has not faulted (0 of 4 first conversations); restarting between long sessions is a workaround (INFERRED, n small).** (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/vllm/2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md` — the fault was traced to a corrupted kernel-argument pointer (INFERRED, strong; the A-tiled path was ruled out) and stopped with `HIP_FORCE_DEV_KERNARG=0`: 3/3 boots × 4 Claude Code turns, 0 faults (`MEASURED`, small n, kernel 7.0.0-34 only).)
 
 ## Recommended config
 
@@ -105,7 +105,7 @@ MAXLEN=170000 PROFILE=sly-radiance/qwen38-mxfp4-dflash PORT=8000 stack/serve/vll
 # optional desktop headroom (INFERRED, untested): GPU_UTIL=0.85 → pool ≈ 288k tokens, still > 1.6 × 170k
 ```
 
-Memory-safe at 170k with no creep (MEASURED). Use it with a client-side timeout well under 387 s, and restart between long sessions until the fault is bisected.
+Memory-safe at 170k with no creep (MEASURED). Use it with a client-side timeout well under 387 s, and restart between long sessions until the fault is bisected. (⚠️ **SUPERSEDED, noted 2026-11-23:** see the note under finding 4 — fixed by `HIP_FORCE_DEV_KERNARG=0`, `docs/findings/vllm/2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md`.)
 
 ## Methodology & caveats
 

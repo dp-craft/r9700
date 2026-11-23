@@ -1,13 +1,13 @@
 <!-- meta
 date: 2026-09-10 01:00
-takeaway: hipfire 0.3.0-beta vs llama.cpp Vulkan (R9700, Qwen3.8-27B): hipfire wins decode **120.00** vs **66.32** tok/s (+81%); llama.cpp wins prefill **858.35** vs **497.10** @6.4k and **595.12** vs **292.90** @70k — hipfire long-ctx prefill is single-core CPU-bound.
+takeaway: hipfire 0.3.0-beta vs llama.cpp Vulkan (R9700, Qwen3.8-27B): hipfire wins decode **120.00** vs **66.32** tok/s (+81%); llama.cpp wins prefill **858.35** vs **497.10** @6.4k and **595.12** vs **292.90** @70k (DFlash on @6.4k, DFlash off + CASK on @70k) — hipfire long-ctx prefill is single-core CPU-bound.
 campaign: campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation
 -->
 
 # hipfire vs llama.cpp on R9700 (gfx1201) — final benchmark
 
 **Date:** 2026-09-10 · **GPU:** AMD Radeon AI PRO R9700-class, `gfx1201` (RDNA4), 32 GB, 210 W cap
-**Host:** Ubuntu 24.04.4, kernel 7.0, ROCm 7.13, 12 cores
+**Host:** Ubuntu 24.04.4, kernel 7.0, ROCm 7.13, 12 cores (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md` — ROCm 7.13 is correct for this doc (campaign `README.md` L14: "Full cross-engine comparison on ROCm 7.13"); the same campaign then upgraded to ROCm 10.0.0 (HIP 7.15), which the final analysis reports, and its README L14/L87 says these numbers and this verdict predate the ROCm 10 data and must not be quoted without it)
 **Engines:** hipfire 0.3.0-beta (`800ddf7`) · llama.cpp Vulkan `6fdd0ac` behind llama-swap
 **Models:** hipfire `qwen3.8:27b-mq4-pro` (MQ4V2 Pro, 16.46 GB) · llama.cpp Qwen3.8-27B `Q4_K_XL`
 
@@ -17,7 +17,7 @@ campaign: campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation
 
 - **hipfire wins generation decisively** — 1.9–2.4× faster decode, driven almost entirely by DFlash
   being a far stronger speculator than llama.cpp's MTP.
-- **llama.cpp wins prefill, and the gap widens with context** — 1.4× at 6.4 k, **2.0× at 70 k**.
+- **llama.cpp wins prefill, and the gap widens with context** — 1.4× at 6.4 k, **2.0× at 70 k**. (⚠️ **CORRECTED 2026-11-23:** both ratios are against hipfire with DFlash off, the arm the 70 k runs used (`results/hipfire-longctx-cask-on.jsonl` meta: "dflash=off"): 858.35 / 615.30 at 6.4 k and 595.12 / 292.90 (CASK on) at 70 k, `INFERRED`. The fair-comparison table's "1.7×" at 6.4 k is against DFlash on (497.10), and its 70 k rows are DFlash off although the column is headed "hipfire (DFlash on)". With CASK off the 70 k gap is 3.2× (595.12 / 186.20). The "70 k" prompt is 55,152 tokens in the committed rows.)
 - **hipfire's long-context prefill is bottlenecked on a single CPU core**, not on the GPU. This is
   the most consequential finding in the whole exercise.
 
@@ -40,6 +40,8 @@ prefix forcing a cold prefill (`cache_n = 0` verified on every measured llama.cp
 | prefill tok/s @ 6.4 k | 497.10 | **858.35** | llama.cpp 1.7× |
 | prefill tok/s @ 70 k | 292.90 *(CASK on)* | **595.12** | llama.cpp 2.0× |
 | 70 k turn wall | 188.51 s *(CASK on)* | **95.17 s** | llama.cpp 2.0× |
+
+(⚠️ **CORRECTED 2026-11-23:** the two 70 k rows were measured with DFlash off (`hipfire-longctx-cask-on.jsonl` meta), not under this column's "DFlash on"; the prompt is ~55 k tokens.)
 
 hipfire's best prefill (615.30, DFlash **off**) still trails llama.cpp's 858.35 by 28%.
 

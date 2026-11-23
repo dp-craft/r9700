@@ -1,10 +1,10 @@
 <!-- meta
 date: 2026-07-14 00:00
-takeaway: Pre-summary (superseded by hardest-tasks-27b-vs-35b.md): **vendor presets are the worst settings** — `qwen-gen` −16.2 and `t03` −8.3 vs temp 0.6, both sig; budget 16384 is a wash (+0.3); quant ladder unresolvable (81/78/77/70); 35B reruns pay (hard 7%→20%).
+takeaway: Pre-summary (superseded by hardest-tasks-27b-vs-35b.md): **vendor presets are the worst settings** — `qwen-gen` −16.2 and `t03` −8.3 vs temp 0.6, both sig; budget 16384 is a wash (+0.3); quant ladder unresolvable (81/78/77/70); reruns pay (hard 7%→20% on Q6_K and four 35B cells).
 campaign: campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b
 -->
 
-**Done — 210/210 replies captured, graded, judged, charted. `analysis.md` auto-written.** Nothing failed (`fails 0` across all 14 cells).
+**Done — 210/210 replies captured, graded, judged, charted. `analysis.md` auto-written.** Nothing failed (`fails 0` across all 14 cells). (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md` §Health/caveats — this line gives no grader self-check; the final report records that the pre-grade `selftest` and fail-loud grader (campaign `README.md` §3) held, and `results/scores_typescript.jsonl` has 210 rows with 0 `grade_error`.)
 
 ## The headline results
 
@@ -24,7 +24,7 @@ And temp 0.3 — the folklore setting you asked me to probe precisely *because* 
 
 **The quant ladder is unresolvable at this power.** Q6_K 81% > Q4_K_M 78% > Q5_K_M 77% > Q4_K_XL 70%, but **not one** ladder comparison is significant. The digest is blunt about why: rep noise is 9.8 pts, and with 5 tasks the design resolves only ≳12 pts. Δ=10 needs ~15 tasks; Δ=5 needs ~60. **Reps don't help — task variance dominates.**
 
-**Your instinct about 35B fluctuation was right, and rerunning does pay.** 35B rep sd **15.7** vs 27B **4.9** (3.2× noisier), range **11→95**. But that noise is harvestable: Δ rerun **+12.3**, and hard@R 20% vs hard@1 7%. The toolchain picks the winner, so it's a real strategy.
+**Your instinct about 35B fluctuation was right, and rerunning does pay.** 35B rep sd **15.7** vs 27B **4.9** (3.2× noisier), range **11→95**. But that noise is harvestable: Δ rerun **+12.3**, and hard@R 20% vs hard@1 7% (⚠️ **CORRECTED 2026-11-23:** was given as a 35B finding only; `results/summary.md` best-of table shows the same hard@1 7% → hard@R 20% on `Q6_K (q8_0)` and on four 35B cells (rb4096, rb16384, rbmax, t10) — the hard-pass rerun gain is not 35B-specific). The toolchain picks the winner, so it's a real strategy.
 
 ## Two things I must flag
 

@@ -1,6 +1,6 @@
 <!-- meta
 date: 2026-11-04 17:02
-takeaway: Switching amd/Qwen3.5-35B-A3B-MXFP4 from the EMULATION MoE backend to --moe-backend triton_unfused lifts DFlash K=7 decode from 16.6 to 110 t/s at 10k (6.6x, MEASURED), which confirms EMULATION as the root cause, but it only reaches parity with the 27B, not 2x. CORRECTED: this report's estimate that nothing could reach ~200 t/s was wrong. It missed Ornith-1.5-35B-A3B w4a8 on native Radiance, later measured at 220 t/s.
+takeaway: Switching amd/Qwen3.5-35B-A3B-MXFP4 from the EMULATION MoE backend to --moe-backend triton_unfused lifts DFlash K=7 decode from 16.6 to 110 t/s at 10k (both MEASURED, means of 3; the 6.6x is INFERRED, 110.2 / 16.6 from rows dflash-unfused-10000 and dflash-k7-10000), which confirms EMULATION as the root cause, but it only reaches parity with the 27B, not 2x. CORRECTED: this report's estimate that nothing could reach ~200 t/s was wrong. It missed Ornith-1.5-35B-A3B w4a8 on native Radiance, later measured at 220 t/s.
 -->
 
 # Configuring vLLM + Radiance for a 35B-A3B on one R9700, and whether anything reaches 2x the 27B
@@ -31,6 +31,8 @@ Run: `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04
 | `nospec-unfused` | `TRITON_UNFUSED` | **no (0 captured)** | 8.7 / 8.6 / 9.0 | 2.33 / 13.41 / 33.35 | 31.7 / 43.0 / 61.6 |
 | `nospec` | `EMULATION` | **no (0 captured)** | 6.2 / 6.1 / 6.0 | 1.79 / 10.98 / 29.29 | 42.8 / 52.9 / 71.9 |
 
+(⚠️ **NOTE, noted 2026-11-23:** decode cells here are means of 3 requests. `2026-11-04-1630-…decode-gap.md` quotes the same `dflash-k7` rows as p50, so its 100k figure is 14.22 where this table has 15.8: requests 19.22 / 14.22 / 14.08 t/s, label `dflash-k7-100000`. Same data, different statistic, not a conflict.)
+
 `dflash-unfused` details: 448,702 KV tokens (1.71x at 262k, against 1.17x with `EMULATION`), peak VRAM 31,327 MiB, peak GTT 180 MiB, peak power 368 W, 27.9% draft acceptance (1734/6216, including warmup), 2.95 tokens per step.
 
 ## Root cause
@@ -48,7 +50,7 @@ Run: `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04
 
 ## Why 2x remains unlikely on Sly
 
-This section applies to Qwen on Sly only; see the correction above for Ornith on native Radiance. At about 27 ms per step, 200 t/s needs about 5.4 tokens per step (`INFERRED`), against 2.95 measured here and 3.45 for the 27B (`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1740-27b-sly-baseline/`). Step time also rises to about 44 ms at 100k.
+This section applies to Qwen on Sly only; see the correction above for Ornith on native Radiance. At about 27 ms per step, 200 t/s needs about 5.4 tokens per step (`INFERRED`), against 2.95 measured here and 3.45 for the 27B (`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1740-27b-sly-baseline/`). (⚠️ **NOTE, noted 2026-11-23:** the 3.45 is the 27B Sly baseline run of 2026-11-04 17:40 (`docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md`, "Tokens per step" table). The 3.68 in `2026-11-04-1630-…decode-gap.md` is INFERRED from a different run, `docs/findings/vllm/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth.md` (100.2 t/s ÷ 27.2 steps/s at 10k), so they are two runs, not one figure in conflict.) Step time also rises to about 44 ms at 100k.
 
 The best published MoE figure agrees: 169.4 t/s against "Qwen3.8 + DFlash2 production = 132.4 in the same window", which is 1.28x (`CLAIMED`, [Sly MINICPM-V47.md](https://github.com/SlyBase/vllm-sly-radiance/blob/main/docs/MINICPM-V47.md); one R9700, 210 W cap, 64k context, DSpark K=8, thinking off; a different model).
 

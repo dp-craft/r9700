@@ -753,6 +753,9 @@ headline is a b9950 per-build rate that needs the ~30-minute b11448 confirm firs
 
 Grouped by doc; `→` names the affected candidates. Sources: `notes/tmp/2026-11-16-1055-5775a676/errata.md`
 (pieces p01–p05) plus spot checks made for this plan (marked *spot check*).
+**2026-11-23 errata pass:** entries tagged `[fixed …]`, `[resolved …]` or `[… note added …]` were handled in the source doc
+(markers `CORRECTED` / `OPEN CONFLICT` / `SUPERSEDED` / `NOTE` dated 2026-11-23, independently reviewed). Untagged entries are
+still open. Errata found after this list was written: `docs/analysis/2026-11-23-0830-skeleton-pass-findings.md` §2.
 
 **CLAUDE.md**
 - **[fixed in CLAUDE.md 2026-11-16]** Iron rule 16: "hipfire leads by 2.3x at 18k and loses by ~10x at 160k" — hipfire-final-analysis §3.2
@@ -771,15 +774,15 @@ Grouped by doc; `→` names the affected candidates. Sources: `notes/tmp/2026-11
   by uncapped MTP-on configs at 2,957 and 3,690. → C9
 
 **findings/hipfire/**
-- `2026-09-10-0100-hipfire-bench-baseline.md`: headline table assigns the two 27B models opposite to its per-run
+- **[fixed in the doc 2026-11-23]** `2026-09-10-0100-hipfire-bench-baseline.md`: headline table assigns the two 27B models opposite to its per-run
   tables. → C4, C7
-- `2026-09-10-0100-hipfire-bench-rocm713-final.md`: verdict 1.4x llama.cpp prefill lead at 6.4k vs table 1.7x;
+- **[resolved in the doc 2026-11-23: the 1.4x verdict stands (both ratios are vs DFlash off; the table's 1.7x is vs DFlash on and its 70k rows are DFlash off); ROCm 7.13 is right for this doc, superseded note points to final-analysis]** `2026-09-10-0100-hipfire-bench-rocm713-final.md`: verdict 1.4x llama.cpp prefill lead at 6.4k vs table 1.7x;
   header ROCm 7.13 vs final-analysis ROCm 10.0. → C7
 
 **findings/llamacpp/**
 - `2026-07-10-1810-rdna4-r9700-tuning-optimum.md`: "64K" is the window; prompt ~7k. → C14
 - ROCm build dir `b9949-rocm` labelled b1295 in one doc and b9950 in two others (1810, 1833, 1844). → C14
-- `2026-07-11-1844-campaign-combo35b.md`: cr64000 failed from fixture sizing; the 4-agent VRAM fit is not
+- **[fixed in the doc 2026-11-23]** `2026-07-11-1844-campaign-combo35b.md`: cr64000 failed from fixture sizing; the 4-agent VRAM fit is not
   measured. → C4, C7
 - `build-checks/2026-10-08-1316-…b11448-rocm…`: recommends both Hold and Promote; baseline arm contested by
   the 12:21 and 14:36 checks. → C14
@@ -787,28 +790,28 @@ Grouped by doc; `→` names the affected candidates. Sources: `notes/tmp/2026-11
   possibly overstated by contention. → C13, C14
 
 **findings/quality/**
-- `2026-07-13-1657-27b-quality-at-depth-recommendation.md`: meta cites campaign 2026-07-13-1657, numbers come
+- **[fixed in the doc 2026-11-23; open: the meta `campaign:` line (owner decision); "Q5_K_M f16 77.5 = 35B 77.5" is no error (77.49 vs 77.51, two rows)]** `2026-07-13-1657-27b-quality-at-depth-recommendation.md`: meta cites campaign 2026-07-13-1657, numbers come
   from 2026-07-14-0000; "2.6–3.7x faster to a full answer" is the decode ratio (full answer 1.6–2.2x at
   rb16384); "best-of-3 35B < one Q6_K reply" fails at rb16384 (3 × 96.2 > 212.6) but holds at rb4096
   (3 × 60.9 = 182.7, hardest-tasks L441–443, *spot check*); 35B −4.3 read as a benefit; Q5_K_M f16 77.5 =
   35B 77.5. → C9
-- `2026-07-13-1657-27b-quality-at-depth.md` (superseded): budget optimum "falls with depth" not confirmed by
+- **[superseded notes added 2026-11-23]** `2026-07-13-1657-27b-quality-at-depth.md` (superseded): budget optimum "falls with depth" not confirmed by
   the clean re-grade (73 vs 73 at 128k); runaway 0% vs a token-cap answer in the deep dive; stale "expect
   28–33%". → C4, C9
-- `2026-07-13-1657-27b-quality-at-depth-detailed.md`: §8 advises q8 at 128k for headroom, §9 warns q8 tanks
+- **[fixed in the doc 2026-11-23]** `2026-07-13-1657-27b-quality-at-depth-detailed.md`: §8 advises q8 at 128k for headroom, §9 warns q8 tanks
   lru-cache. → C9, C12
-- `2026-07-14-0000-hardest-tasks-27b-vs-35b-pre-summary.md`: attributes the 7 → 20% hard-pass rerun gain to
+- **[fixed in the doc 2026-11-23; "fails 0" holds (210 rows, 0 `grade_error`)]** `2026-07-14-0000-hardest-tasks-27b-vs-35b-pre-summary.md`: attributes the 7 → 20% hard-pass rerun gain to
   35B (recommendation: Q6_K); reports fails 0 without a grader self-check. → C9
-- `2026-07-14-0000-hardest-tasks-27b-vs-35b.md`: speed 2.6–3.7x (takeaway) vs 2.6x/3.5x (body); acceptance
+- **[fixed in the doc 2026-11-23; open conflict noted there: acceptance 83 → 66 vs 81.5 → 77.4]** `2026-07-14-0000-hardest-tasks-27b-vs-35b.md`: speed 2.6–3.7x (takeaway) vs 2.6x/3.5x (body); acceptance
   83 → 66 (REFUTED paragraph) vs 81.5 → 77.4 (penalty-tax section); "~3 orders of magnitude" KLD comparison
   not derivable; Axis 2 table keeps cross-model 35B deltas; Δ host CPU column does not match step times. → C1, C9
-- `2026-07-19-0000-ornith-vs-gemma.md`: speed 2x vs 1.7x decode; "half as noisy" vs sd ratio 1.74. → C14
-- `2026-09-02-1437-mrcr-v2-qwen38-27b-q6k.md`: 54.3% (L129, setup check) vs 94% (L226, run) MTP acceptance;
+- **[fixed in the doc 2026-11-23]** `2026-07-19-0000-ornith-vs-gemma.md`: speed 2x vs 1.7x decode; "half as noisy" vs sd ratio 1.74. → C14
+- **[fixed in the doc 2026-11-23; the Qwen3.8 naming is no error]** `2026-09-02-1437-mrcr-v2-qwen38-27b-q6k.md`: 54.3% (L129, setup check) vs 94% (L226, run) MTP acceptance;
   12.5x vs ~13.9x (551/39.5); Gemma comparison has the same subset issue; Q6 retrieval conclusion
   overreaches; Qwen3.8 naming. → C2, C11
-- `2026-11-09-1825-27b-arms-kld.md`: "fifteen arms" vs 12 + 3 floors; 78/128 vs 77/87; IQ6R boot vs `--tp 2`;
+- **[fixed in the doc 2026-11-23 (12 + 3 floors; 35–52%; boot-peak note); open conflicts noted there: 78/128 vs 77/87, IQ6R boot vs `--tp 2`]** `2026-11-09-1825-27b-arms-kld.md`: "fifteen arms" vs 12 + 3 floors; 78/128 vs 77/87; IQ6R boot vs `--tp 2`;
   6–9 GiB vs 40–52%; q6k boot peak quoted below the at-ready figure. → C5
-- `2026-07-27-0000-runner-benchmark-unified.md`: σ are population SD labelled sample SD (Brian arm A 163.5 vs
+- **[fixed in the doc 2026-11-23]** `2026-07-27-0000-runner-benchmark-unified.md`: σ are population SD labelled sample SD (Brian arm A 163.5 vs
   200.2); headline counts omit the ThinkingCap arm; "five local models" vs six arms; §3.3 "all local models
   healthy MTP" though unsloth 27B not captured; §4.1 two passes vs passes 1–4; §4.5 "seven gates" names six;
   ThinkingCap called fastest (1456 s) though mradermacher s2 1371 s and UD-Q5 s2 1405 s are faster; Brian6145
@@ -822,25 +825,25 @@ Grouped by doc; `→` names the affected candidates. Sources: `notes/tmp/2026-11
   1063.7; decode power 133 vs 137 W; recommended config uses pending R5/R6 settings; R4 +99% decode n=3 vs
   "MTP decode needs n ≥ 10"; "no host-RAM spill anywhere" vs llama.cpp 1.9–2.2 GB GTT; four per-stream rates
   under c=2. → C2, C7
-- `2026-10-30-0900-vllm-redhat-mxfp4-depth-transposed.md`: 10k DFlash2 decode 122.3 vs 86.9 in 1746
+- **[fixed in the doc 2026-11-23; the decode figures are noted as within request-to-request spread at this n, a rerun is advised; the file location is unchanged]** `2026-10-30-0900-vllm-redhat-mxfp4-depth-transposed.md`: 10k DFlash2 decode 122.3 vs 86.9 in 1746
   (unreconciled); Limits says no exponent quoted but quotes −0.068; δ 0 GTT 161–253 vs table min 239; "mclk
   1258 in all 14 probes" vs 8 in the δ 0 rerun; a vLLM report filed under radiance. → C3, C7, C8
-- `2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md`: (see 0900 for the 86.9 conflict). → C3
+- **[note added 2026-11-23]** `2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md`: (see 0900 for the 86.9 conflict). → C3
 
 **findings/rocm-driver/**
-- `2026-10-07-1745-rocm-fa-hsa-memory-fault.md`: first suspect kernel 7.0.0-38, but 0023 shows -34 also
+- **[cross-note extended 2026-11-23]** `2026-10-07-1745-rocm-fa-hsa-memory-fault.md`: first suspect kernel 7.0.0-38, but 0023 shows -34 also
   faulted and the kernarg fix cleared the same address shape (cross-note added). → C10
 
 **findings/vllm/**
-- `2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md`: cites `docs/plans/…/claudetest.sh`; plans live in
+- **[fixed in the doc 2026-11-23]** `2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md`: cites `docs/plans/…/claudetest.sh`; plans live in
   `notes/plans/`. → C10
-- `2026-10-22-1506-vllm-sly-mxfp4-dflash-170k.md`: still says "Not safe for unattended long agent runs"
+- **[superseded note added 2026-11-23]** `2026-10-22-1506-vllm-sly-mxfp4-dflash-170k.md`: still says "Not safe for unattended long agent runs"
   though superseded by 0023. → C10
-- `2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md`: §2 MTP-off row (36,864 ctx, pool 197,973) not
+- **[superseded note added 2026-11-23]** `2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md`: §2 MTP-off row (36,864 ctx, pool 197,973) not
   marked superseded by the c3 rerun (184,320). → C3
 
 **findings/workers/**
-- `2026-11-05-0814-ornith-use-cases.md` vs `2026-11-06-0930-ornith-manual.md`: dp prompt "appended on every
+- **[resolved 2026-11-23: the manual matches the script; superseded note in 0814]** `2026-11-05-0814-ornith-use-cases.md` vs `2026-11-06-0930-ornith-manual.md`: dp prompt "appended on every
   profile" vs "the read profile keeps Claude Code's prompt alone". → C6
 
 **guides/**
@@ -850,16 +853,16 @@ Grouped by doc; `→` names the affected candidates. Sources: `notes/tmp/2026-11
 - `vllm/README.md`: names `docs/analysis`, absent from the repo map. → none
 
 **research/**
-- `vllm/2026-11-04-1630-…decode-gap.md`: meta tags the ~180 ms step `MEASURED`, body `INFERRED`; summary says
+- **[fixed in the doc 2026-11-23]** `vllm/2026-11-04-1630-…decode-gap.md`: meta tags the ~180 ms step `MEASURED`, body `INFERRED`; summary says
   no non-emulated MXFP4 MoE runs on gfx1201 while its table leaves triton_unfused untested. → C3
-- `vllm/2026-11-04-1702-…config-alternatives.md` vs 1630: 100k decode 15.8 (mean of 3) vs 14.22 (p50); 27B
+- **[labelled in the doc 2026-11-23: mean vs p50 of the same three requests; two different 27B runs; no conflict]** `vllm/2026-11-04-1702-…config-alternatives.md` vs 1630: 100k decode 15.8 (mean of 3) vs 14.22 (p50); 27B
   3.45 vs 3.68 tokens per step. → C3
-- `vllm/2026-07-12-2300-rdna4-vllm-aiter-fp8-status.md`: "not today" verdict does not cover the Sly fork
+- **[superseded note added 2026-11-23]** `vllm/2026-07-12-2300-rdna4-vllm-aiter-fp8-status.md`: "not today" verdict does not cover the Sly fork
   later measured. → C3
 - `models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md`: meta says Gemma emits `<think>`
   (`MEASURED`), body lists the `<|channel>` split as open; one cross-reference path elided. → C14
-- `models-sampling/2026-10-31-1635-…compaction-variance.md`: takeaway ~6 runs per arm, body n 8–9. → C15
-- `models-sampling/2026-10-31-1725-preserved-thinking-how-much-to-keep.md`: meta recommends k=1 without the
+- **[fixed in the doc 2026-11-23]** `models-sampling/2026-10-31-1635-…compaction-variance.md`: takeaway ~6 runs per arm, body n 8–9. → C15
+- **[fixed in the doc 2026-11-23]** `models-sampling/2026-10-31-1725-preserved-thinking-how-much-to-keep.md`: meta recommends k=1 without the
   δ 0.5 loops its body reports. → C8, C15
 - `rocm-driver/2026-10-08-0930-rocmtos-cachyos-ubuntu2604-rdna4.md`: kernel 7.0.0-34 vs -38; ROCm on 26.04
   not verified. → parked

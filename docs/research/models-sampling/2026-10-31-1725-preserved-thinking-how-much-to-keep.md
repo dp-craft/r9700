@@ -1,6 +1,6 @@
 <!-- meta
 date: 2026-10-31 17:25
-takeaway: Preserving earlier reasoning in agent loops is worth a few points over dropping it all: MiniMax M2 SWE-bench 69.4 vs 67.2, BFCL multi-turn about +2-5% on Qwen3 8B/4B. On search and agent tasks the gain can be large (Tau² 87 vs 64). "Keep all" is not the optimum, though. The only Qwen3.x comparison (Sly 1.9.1) puts keep-newest-only at 25/32 multi-turn tasks, keep-all at 22/32 and drop-all at 17/32. Its no-result (loop) rate is 6/64 for keep-newest vs 35/64 for keep-all. A long-agent paper found full history (0.627) worse than deleting all reasoning (0.718) or entropy-pruning 80% of it (0.738). No published curve exists for keep-last-k with k=2..N. Recommendation for our Qwen3.8-27B Claude Code sessions: keep the newest turn only (k=1, sly2 rule), and test k=2-3 only if recall failures show up. Keep-all is unsafe with Cactus δ>0 and doubles context growth.
+takeaway: Preserving earlier reasoning in agent loops is worth a few points over dropping it all: MiniMax M2 SWE-bench 69.4 vs 67.2, BFCL multi-turn about +2-5% on Qwen3 8B/4B. On search and agent tasks the gain can be large (Tau² 87 vs 64). "Keep all" is not the optimum, though. The only Qwen3.x comparison (Sly 1.9.1) puts keep-newest-only at 25/32 multi-turn tasks, keep-all at 22/32 and drop-all at 17/32. Its no-result (loop) rate is 6/64 for keep-newest vs 35/64 for keep-all. A long-agent paper found full history (0.627) worse than deleting all reasoning (0.718) or entropy-pruning 80% of it (0.738). No published curve exists for keep-last-k with k=2..N. Recommendation for our Qwen3.8-27B Claude Code sessions: keep the newest turn only (k=1, sly2 rule) at δ 0 (never run on our workload), and test k=2-3 only if recall failures show up. k=1 does not prevent Cactus δ 0.5 loops: our δ 0.5 runs looped with keep-all and with k=1 (δ 0.3 keep-all did not, one short run). Keep-all doubles context growth.
 -->
 
 # Options Comparison: how much earlier reasoning to replay in long agent sessions (preserve_thinking)
@@ -20,7 +20,7 @@ There are three options: keep every earlier turn's reasoning, keep only the newe
   multi-turn quality (25 vs 22 of 32) with roughly 6× fewer runaway generations. A long-agent paper finds full history worse than
   dropping it.
 - **Recommendation: keep the newest turn only (k = 1), the `v22.5-sly2` rule.** That is the opposite of what our `sharp` template
-  does today.
+  does today. (⚠️ **CORRECTED 2026-11-23:** was stated without its δ caveat; per "Our own data" in Evidence, k = 1 still looped at Cactus δ 0.5 and keep-newest + δ 0 has never been run on our workload.)
 
 ### Context
 
@@ -127,7 +127,7 @@ Our measured cost of keep-all (2026-10-30 `template_tokens.json`): over the same
 
 **Option B (k = 1).** It is the only option measured on Qwen3.x that beats keep-all on quality, and it cuts the loop rate about
 6× and our context growth about 2×. It also directly addresses our two observed problems: the replay-plus-Cactus loops and
-compactions every ~136k.
+compactions every ~136k. (⚠️ **CORRECTED 2026-11-23:** was "directly addresses … the replay-plus-Cactus loops" with no caveat; per "Our own data" in Evidence, the sly2 δ 0.5 run had 3 decision loops, so k = 1 does not prevent δ 0.5 loops.)
 
 What preservation adds over dropping everything is a few points on coding and tool benchmarks (MiniMax +2.2 SWE-bench; BFCL about
 +2-5%) and more on search and agent tasks. Almost all of that is captured by keeping the most recent turn's reasoning. That turn

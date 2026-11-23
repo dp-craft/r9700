@@ -110,7 +110,7 @@ since 2026-11-17 in every Sly profile (defensive, via `sly-official/_engine.env`
 ## `HIP_FORCE_DEV_KERNARG=0` — **set in every Sly profile again (defensive, 2026-11-17)**
 - `sly-official/_engine.env` sets it, so `sly-official` (heretic), `sly-redhat` and `sly-amd` (both source it) carry
   it; `serve_radiance.sh` (default 0) and the `sly-radiance`/`radiance` layers always did. The recipe had dropped it on
-  2026-10-24 (user decision); it came back 2026-11-17 because the fault hit kernel -38 (the running one) without it,
+  2026-10-24 (user decision; ⚠️ **CORRECTED 2026-11-23:** was "dropped it on 2026-10-24" with no commit date; the decision date is the one in the `sly-official/_engine.env` comment at `fc10188`, and that profile was first committed without the variable on 2026-10-25, the date `historical.md` gives); it came back 2026-11-17 because the fault hit kernel -38 (the running one) without it,
   the fix is verified on -34 only, and it showed no measured speed cost
   (`docs/findings/vllm/2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md`). The `radiance_mxfp4_fp8_gemm_atiled`
   GEMM fault itself is **historical** (not seen on 1.8.1/1.9.1; graduated to `historical.md`), where the

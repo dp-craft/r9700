@@ -19,7 +19,7 @@ without polluting the generic rules.
 ## `HIP_FORCE_DEV_KERNARG=0` — ROCm kernel-argument fault (historical)
 
 - **Date:** 2026-10-22 evening → 2026-10-23 (fix verified); dropped from the `sly-official` recipe
-  2026-10-25, set again defensively 2026-11-17 (every Sly profile, via `sly-official/_engine.env`).
+  2026-10-25 (⚠️ **CORRECTED 2026-11-23:** was "2026-10-25" alone; git: the user decision is dated 2026-10-24 in the profile's own comment, and the profile was first committed without the variable on 2026-10-25 09:41 +0100 (`fc10188`); `settings.md` gives the decision date), set again defensively 2026-11-17 (every Sly profile, via `sly-official/_engine.env`).
 - **Issue / goal:** random `HSA_STATUS_ERROR_MEMORY_FAULT` ("page not present"), then a 5–16 min hang
   and a dead engine. Hit the first request on ~12 of ~21 boots of Sly radiance 1.5.1/1.6.0 MXFP4 +
   DFlash, at any ctx, with or without llama-swap. Goal: find the root cause and a fix that kept full

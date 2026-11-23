@@ -72,8 +72,14 @@ docs/
   research/<topic>/    ← EXTERNAL synthesis: what the world knows, sourced (dated)
   guides/              ← GUIDE.md (operator how-to, both tracks) · driver-upgrade-runbook.md · vllm/ (vLLM
                          knowledge base: versions, settings, known issues, workflows, sources)
-  articles/            ← published write-ups · CANDIDATES.md (ranked article plans + errata, from the catalog) ·
+  articles/            ← the home of every article, for now (owner 2026-11-23): the full article
+                         `YYYY-MM-DD-<slug>.md` (what a post links to) · linkedin/<same name>.md (the short post) ·
+                         assets/ (chart PNGs) · CANDIDATES.md (ranked article plans + errata, from the catalog) ·
                          TOPIC-MAP.md (topics → docs, status, gaps, ideas, what to write/fix/measure next)
+  analysis/            ← article-series planning: the series analysis (what to write, in what order, readiness,
+                         what each piece still needs) · one skeleton file per series · skeleton-pass findings ·
+                         the next-steps handoff (start there).
+                         Plans only, no articles; not scanned by reindex.py or catalog.py
 .claude/skills/        ← benchmark-new-campaign · benchmark-results · llamacpp-build · vllm-image ·
                          radiance-image (personal skills and commands are git-ignored symlinks)
 ```
@@ -241,7 +247,7 @@ one-off replacement. New reusable capability → propose a skill/tool change, do
 Full facts + provenance: `docs/research/models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md`.
 **Conclusion (2026-07-19 campaign, `docs/findings/quality/2026-07-19-0000-ornith-vs-gemma.md`):** Ornith is the
 **viable, ship-it model on this stack** — runs the full 120k TS-TDD suite clean on Vulkan/f16 (n=3:
-**62.2% TS**, 1/5 hard-pass, decode 70.9 t/s, 25.4 GiB), and is **~2× more consistent than Qwen3.6-35B-A3B**
+**62.2% TS**, 1/5 hard-pass, decode 70.9 t/s, 24.8 GiB = 25,400 MiB peak VRAM), and is **~2× more consistent than Qwen3.6-35B-A3B**
 (within-task sd 7.4 vs 12.9). The 35B-A3B scores ~11 pts higher (73.3%) but the gap is **not significant**
 (paired t=−1.16) and its speed edge is **MTP-only** (Ornith has 0 nextn → can't use it). Trade: 35B better on
 strict types/edge; Ornith lighter, steadier, thinks less. **Gemma-4-31B needs `BACKEND=rocm`** — Vulkan/RADV

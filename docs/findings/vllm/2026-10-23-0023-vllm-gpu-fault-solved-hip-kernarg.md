@@ -2,7 +2,7 @@
 date: 2026-10-23 00:23
 slug: vllm-gpu-fault-solved-hip-kernarg
 title: vLLM (Sly radiance MXFP4 + DFlash) GPU memory fault on R9700 — solved by HIP_FORCE_DEV_KERNARG=0
-takeaway: The random HSA_STATUS_ERROR_MEMORY_FAULT (any ROCm kernel, address = a valid pointer with bit 44 cleared) disappears with HIP_FORCE_DEV_KERNARG=0 (kernel args in host memory instead of device memory written over PCIe) — 3/3 boots × 4 Claude turns clean at full speed (decode med 111–150, prefill med 2.4–3.0k tok/s); not the Sly kernels, not the 7.0.0-38 driver. Now the default in every vLLM profile.
+takeaway: The random HSA_STATUS_ERROR_MEMORY_FAULT (any ROCm kernel, address = a valid pointer with bit 44 cleared) disappears with HIP_FORCE_DEV_KERNARG=0 (kernel args in host memory instead of device memory written over PCIe) — 3/3 boots × 4 Claude turns clean at full speed (decode med 111–150, prefill med 2.4–3.0k tok/s); not the Sly kernels, not the 7.0.0-38 driver. Set as the default in every vLLM profile then; the sly-official recipe later ran without it (user decision 2026-10-24) and sets it again since 2026-11-17 (defensive).
 campaign: campaigns/investigation/2026-10-22-1925-vllm-mxfp4-gpu-fault
 -->
 
@@ -23,6 +23,8 @@ campaign: campaigns/investigation/2026-10-22-1925-vllm-mxfp4-gpu-fault
 | **Speed with the fix** | Same as the unstable config: decode median **111–150 tok/s**, prefill median **2.4–3.0k tok/s** (max 5.6k), DFlash acceptance 4.8–6.2 (MEASURED, `speeds.py`, 10 s log windows) — well above the ≥50 / ≥1000 target |
 | **Ruled out (MEASURED)** | llama-swap; ctx size (120k–180k); Sly version (1.5.1 faults too); the A-tiled path; an M-tail over-read/over-write (padding A, x_scale and out by 256 rows: still faulted); prefill kernels only (the decode kernel faulted too); the amdgpu driver in kernel 7.0.0-38 (7.0.0-34 faulted too); warm start (a boot that survived a replayed Claude request still faulted) |
 | **Consequence** | Every ROCm engine on this box should run with `HIP_FORCE_DEV_KERNARG=0`. The 2026-10-07 llama.cpp ROCm `-fa on` fault (same `0x6…` address shape) is probably the same bug (INFERRED, untested) |
+
+(⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/guides/vllm/settings.md` §`HIP_FORCE_DEV_KERNARG=0` — "now the default in every vLLM profile" held for the `sly-radiance` and `radiance` layers, which always kept it, but the `sly-official` recipe (and `sly-redhat` / `sly-amd`, which source it) was created without it by user decision of 2026-10-24 (first committed 2026-10-25, `fc10188`); it was set again there, defensively, on 2026-11-17 (`f8c471e`), because the fix is verified on kernel 7.0.0-34 only.)
 
 ## Working configuration (2026-10-23)
 
@@ -97,7 +99,7 @@ windows ≥1000 prompt tok/s, which read low when part-idle). They compare image
 
 | Tool | Purpose |
 |---|---|
-| `docs/plans/…/claudetest.sh` | the gate: boots a profile, runs 4 real `claude -p` turns, polls for `MEMORY_FAULT`; `AUTOCOMPACT_PCT` (default min(75, safe − 3)), `WARM=1` |
+| `campaigns/investigation/2026-10-22-1925-vllm-mxfp4-gpu-fault/claudetest.sh` (⚠️ **CORRECTED 2026-11-23:** was "`docs/plans/…/claudetest.sh`"; this repo has no `docs/plans/`, the script and its siblings below are in the doc's campaign dir) | the gate: boots a profile, runs 4 real `claude -p` turns, polls for `MEMORY_FAULT`; `AUTOCOMPACT_PCT` (default min(75, safe − 3)), `WARM=1` |
 | `…/ladder.sh`, `…/kerneltest.sh`, `…/speeds.py` | ctx ladder; post-reboot gate; prefill/decode/acceptance from the server log |
 | `stack/serve/vllm/serve_vllm.sh` `PY_OVERLAY` | mount a dir of Python modules that shadow the image's |
 | `stack/serve/vllm/overlays/sly-pad-a/` | diagnostic overlay for `radiance_mxfp4.py` (PAD_A, PAD_OUT_ROWS, SPLIT_M, PTRLOG) |
