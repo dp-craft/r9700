@@ -21,12 +21,22 @@ article folder's `img/` (or `--out`):
                         target) and <id>-2x.png (the article SVG at scale 2, only when the figure sets
                         "article_png": true). Light theme, opaque, size/margin-checked by bench/core/svg2png.py.
 
-Exit codes: 0 ok · 2 spec error or refused input · 3 --png: a rasteriser prerequisite is missing (checked before
+Exit codes: 0 ok · 1 an I/O error while writing (staged: out dir untouched unless the final move failed, which the
+message says) · 2 spec error or refused input · 3 --png: a rasteriser prerequisite is missing (checked before
 anything is computed or written; svg2png's one-line message) · 4 --png: a rasterisation or PNG check failed ·
 5 an `expect` value does not match the computed value at the printed precision · 6 layout error: a label,
 title or block does not fit its preset, two labels overlap, or a text sits on a reference/marker line (the
 message names the text; value texts are moved off such lines, annotations get a surface-coloured halo). On every non-zero
-exit nothing is written (with --png everything is staged under bench/core/tmp/ and moved only on success).
+exit nothing is written: every output (and with --png every PNG) is staged under bench/core/tmp/ and moved only on
+success. Outputs of an earlier render that this one does not write (listed in the old sources.json, or named after
+a figure id: <id>.svg, <id>-feed.svg, <id>-feed-WxH.png, <id>-2x.png, <id>-table.md) are removed and named.
+`render --only` needs `--out` (values.md and sources.json describe the rendered figures only).
+
+NOTHING IS DROPPED SILENTLY: an annotation or reference the form does not draw, an annotation or reference tick at an
+x the figure does not have (or a tick on a series without a value there), a form-specific panel key the form does
+not use (reps, domain, color, at), `missing_text` outside dumbbell_pair, `x.labels` on a numeric x, a series that
+matches no row, two x values printing the same text, a negative value in a bar form, a cell pooling rows of more
+than one `kind`, and a wrong JSON type are all spec errors (exit 2). A feed variant may hide an x, panel or series.
 
 INPUTS (decision O5): repo-relative paths. Refused: a `tmp/` or `var/` path segment, a `..` escape, a symlink
 that resolves outside the repo or into a tmp/ or var/ dir, and a file that is not committed (untracked, or
@@ -67,7 +77,8 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                 "fmt": "{:.1f}", "unit": "tok/s",      # printed value = fmt(value) [+ " " + unit]
                 "label": "decode",                     # axis title (default: metric), unit appended
                 "reps": "dots",                        # dots: one dot per row (or per rep for rep_mean)
-                "scale": 100, "domain": [0, 100],      # multiply values (0-1 score -> 0-100); fixed axis range
+                "scale": 100, "domain": [0, 100],      # multiply values (0-1 score -> 0-100); the axis range (rounded
+                                                       # out to nice ticks; bar forms: domain[0] <= 0)
                 "field": "…",                          # aggregate_field only: the aggregate row's column
                 "rep_field": "rep",                    # rep_mean only (default "rep")
                 "where": {}, "prefix": {},             # merged over the figure's where/prefix
@@ -104,16 +115,21 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
 
 FORMS (K4; every form honours the presets' minimum sizes, raises a layout error instead of drawing outside the
 margin or on top of another label, and lists every value it prints for values.md):
-  paired_bars    1–2 panels. Rows = x groups, one bar per series, zero-based, printed value at each bar end, rep
-                 dots, ref lines and ref ticks, annotations on their own line. A second panel sits beside the
-                 first and shares its rows (the cost panel). `bars` is the one-panel alias (K3).
+  paired_bars    1–2 panels. Rows = x groups, one bar per series, zero-based (values >= 0, domain[0] <= 0), printed
+                 value at each bar end, rep dots, ref lines and ref ticks, annotations (written, derived) on their
+                 own line. A second panel sits beside the first and shares its rows (the cost panel). `bars` is the
+                 one-panel alias (K3). Panel keys: reps, domain.
   dumbbell_pair  1 panel, exactly 2 series (from -> to). One row per x, hollow "from" and solid "to" marker on
-                 one shared axis, "from → to" printed, optional `delta` label, `missing_text` for a lone state.
-  dot_strip      1 panel. Rep dots per row with a mean tick and the printed mean, labelled reference lines.
+                 one shared axis (zero-based unless the panel sets a domain), "from → to" printed, optional `delta`
+                 label, `missing_text` for a lone state. No annotations or refs. Panel keys: reps, domain.
+  dot_strip      1 panel. Rep dots per row with a mean tick and the printed mean, labelled reference lines (no
+                 ticks, no annotations). Panel keys: reps ("dots" only), domain.
   stacked_split  2–4 panels = segments (same unit) stacked per bar; legend; the total printed at the bar end.
+                 Zero-based (segments >= 0). No annotations or refs. Panel keys: color, domain (panel 0 only).
   crossing       1–2 panels: panel 0 a `rate_model` (derived) panel, panel 1 an optional measured panel drawn as
                  solid dots at n = its "at" (default the model's last n). One small plot per x (own y range,
-                 stated in its label), dashed model lines, the crossing marked by a `crossing` annotation.
+                 stated in its label), dashed model lines, the crossing marked by a `crossing` annotation (one per
+                 x; no other annotations, no refs). Panel keys: at (panel 1).
 INFERRED (derived) values are drawn lighter/dashed/hollow, their axis title carries "· INFERRED", and the footer
 gets "dashed/lighter = INFERRED (computed, not measured)" unless it already names INFERRED.
 
@@ -121,12 +137,14 @@ STATISTICS (a figure always names its statistic; values.md and the tooltips repe
   mean | median | min | max | n   over the panel's metric in the selected rows of one label (numeric values;
                                   booleans and non-finite values are skipped). Dots = the per-row values.
   rep_mean                        mean of per-rep means (rows grouped by rep_field) — quality scores over tasks.
-                                  Dots = the per-rep means.
+                                  Dots = the per-rep means. Every row needs a rep_field value.
   aggregate_field                 the value of `field` in the ONE row of the label that matches the merged where
                                   (default kind=aggregate). An explicit opt-in: the footer gets "<field> of
                                   aggregate rows (not a mean of requests)" appended. No dots.
+The rows of one cell must share one `kind` (set where.kind), so request and aggregate rows are never pooled.
 The row engine is importable (select_rows, group_rows, compute_stat) and follows `docs/articles.py stat`
-semantics, so a ledger's "how checked" value and the chart compute the same number.
+semantics, so a ledger's "how checked" value and the chart compute the same number — except that figures.py skips
+booleans and non-finite values, which articles.py stat counts (true as 1, NaN into the mean).
 
 DERIVED (K5; a named registry, not an expression evaluator; every derived value is tagged INFERRED and its
 formula goes to values.md):
@@ -219,6 +237,10 @@ def stat_of_values(vals, stat, what, rep_field="rep"):
     if not vals:
         raise SpecError(f"no numeric {what} in the selected rows")
     if stat == "rep_mean":
+        bad = [r for r, _ in vals if isinstance(r.get(rep_field), bool) or not isinstance(r.get(rep_field), (str, int, float))]
+        if bad:                                        # review #7: one pooled group would print the plain mean
+            raise SpecError(f"rep_mean: {len(bad)} of {len(vals)} rows have no '{rep_field}' (a number or a string) "
+                            f"to group the reps by; set rep_field to the rows' rep column")
         reps = {}
         for r, v in vals:
             reps.setdefault(str(r.get(rep_field)), []).append(v)
@@ -559,19 +581,40 @@ def panel_index(fig, ref, where):
     raise SpecError(f"{where}: unknown panel {ref!r}; panels: {[panel_key(p) for p in fig['panels']]}")
 
 
+ITEM_KINDS = ("written annotation", "derived annotation", "crossing annotation", "reference line", "reference tick")
+FORM_PANEL_KEYS = ("reps", "domain", "color", "at")      # panel keys only some forms use
+
+
 class FormSpec:
-    def __init__(self, fn, panels, check=None):
+    """fn draws a variant; panels = (min, max); check(fig, where) validates the form's shape; items = the spec item
+    kinds (ITEM_KINDS) the form draws; keys = the FORM_PANEL_KEYS it uses; positive = zero-based bars (no value
+    below 0). Anything else in a spec is refused, never dropped."""
+
+    def __init__(self, fn, panels, check=None, items=(), keys=(), positive=False):
         self.fn, self.panels, self.check = fn, panels, check
+        self.items, self.keys, self.positive = frozenset(items), frozenset(keys), positive
 
 
 FORMS = {}
 
 
-def form(name, panels=(1, 1), check=None):
+def form(name, panels=(1, 1), check=None, items=(), keys=(), positive=False):
     def deco(fn):
-        FORMS[name] = FormSpec(fn, panels, check)
+        FORMS[name] = FormSpec(fn, panels, check, items, keys, positive)
         return fn
     return deco
+
+
+def _typed(d, k, typ, where, what):
+    """d[k], when present, must be of `typ` (a wrong JSON type is a spec error, not a traceback)."""
+    if k in d and (not isinstance(d[k], typ) or isinstance(d[k], bool)):
+        raise SpecError(f"{where}: '{k}' must be {what}, got {type(d[k]).__name__} {d[k]!r}")
+
+
+def _entries(lst, where, name):
+    for j, e in enumerate(lst):
+        if not isinstance(e, dict):
+            raise SpecError(f"{where} {name}[{j}]: must be an object, got {type(e).__name__} {e!r}")
 
 
 def _validate_value_text(item, where, need_value=True):
@@ -597,14 +640,44 @@ def _validate_pair(fig, d, names, where, allow_crossing=True):
         raise SpecError(f"{where}: 'of' must name two series of the figure, got {of!r}; series: {names}")
 
 
+def validate_types(fig, w):
+    """JSON types of every container the spec reads (review #11)."""
+    for k in ("x", "where", "prefix", "feed", "delta", "total", "expect", "short_labels"):
+        _typed(fig, k, dict, w, "an object")
+    for k in ("series", "panels", "annotations", "refs"):
+        _typed(fig, k, list, w, "a list")
+    for k in ("series", "panels", "annotations", "refs"):
+        _entries(fig.get(k) or [], w, k)
+    for j, p in enumerate(fig.get("panels") or []):
+        for k in ("where", "prefix"):
+            _typed(p, k, dict, f"{w} panels[{j}]", "an object")
+    x = fig.get("x") or {}
+    _typed(x, "labels", dict, f"{w} x", "an object")
+    _typed(x, "values", list, f"{w} x", "a list")
+    for k in ("from_label", "field", "group", "fmt"):
+        _typed(x, k, str, f"{w} x", "a string")
+    for k, by_s in (fig.get("expect") or {}).items():
+        if not isinstance(by_s, dict) or not all(isinstance(v, dict) for v in by_s.values()):
+            raise SpecError(f"{w} expect[{k}]: must be {{series: {{x: printed text}}}}")
+    feed = fig.get("feed") or {}
+    for k in ("x", "panels", "series"):
+        _typed(feed, k, list, f"{w} feed", "a list")
+    _typed(feed, "short_labels", dict, f"{w} feed", "an object")
+    for k in ("delta", "total"):
+        _typed(fig.get(k) or {}, "expect", dict, f"{w} {k}", "an object")
+
+
 def validate_figure(fig, i, sources):
     w = f"figures[{i}]"
+    if not isinstance(fig, dict):
+        raise SpecError(f"{w}: a figure must be an object, got {type(fig).__name__} {fig!r}")
     fid = _need(fig, "id", w)
     if not isinstance(fid, str) or not ID_RE.match(fid):
         raise SpecError(f"{w}: id {fid!r} must match [A-Za-z0-9_-]+ (it names the output files)")
     w = f"figure {fid}"
+    validate_types(fig, w)
     fm = _need(fig, "form", w)
-    if fm not in FORMS:
+    if not isinstance(fm, str) or fm not in FORMS:
         raise SpecError(f"{w}: unknown form {fm!r}; implemented: {sorted(FORMS)} (lines, heatmap, table are later "
                         f"work items K6–K8)")
     pre = fig.get("preset", "article")
@@ -626,6 +699,11 @@ def validate_figure(fig, i, sources):
             raise SpecError(f"{w}: x.from_label needs one capture group")
     if "group" not in x:
         _fmt_ok(x.get("fmt", "{:g}"), f"{w} x.fmt")
+        if "labels" in x:
+            raise SpecError(f"{w}: x.labels is for a categorical x ('group'); a numeric x prints x.fmt(x × x.scale) "
+                            f"(shorten it with short_labels)")
+    if "missing_text" in fig and fm != "dumbbell_pair":
+        raise SpecError(f"{w}: 'missing_text' belongs to the dumbbell_pair form ({fm} would not print it)")
     series = _need(fig, "series", w)
     if not isinstance(series, list) or not series:
         raise SpecError(f"{w}: 'series' must be a non-empty list")
@@ -680,6 +758,13 @@ def validate_figure(fig, i, sources):
                 raise SpecError(f"{pw}: aggregate_field has one value per label, no per-request dots")
         if p.get("reps", "none") not in ("dots", "none"):
             raise SpecError(f"{pw}: reps must be 'dots' or 'none'")
+        if st == "n" and p.get("reps") == "dots":
+            raise SpecError(f"{pw}: stat 'n' counts rows; its dots would be the metric's values drawn on the count "
+                            f"axis (drop reps)")
+        for k in FORM_PANEL_KEYS:
+            if k in p and k not in FORMS[fm].keys:
+                raise SpecError(f"{pw}: {fm} does not use panel key {k!r} (it would be ignored); it uses "
+                                f"{sorted(FORMS[fm].keys) or 'none of ' + str(list(FORM_PANEL_KEYS))}")
         if "scale" in p and (not _num(p["scale"]) or p["scale"] == 0):
             raise SpecError(f"{pw}: scale must be a non-zero number")
         if "domain" in p and not (isinstance(p["domain"], list) and len(p["domain"]) == 2
@@ -706,12 +791,28 @@ def validate_figure(fig, i, sources):
                 xk(fig, xkey)
                 if not isinstance(val, str):
                     raise SpecError(f"{w} expect[{pk}][{sn}][{xkey}]: give the printed text as a string, e.g. \"16.6\"")
+    drawn = FORMS[fm].items
+    crossing_xs = set()
+
+    def drawable(kind, where):
+        if kind not in drawn:
+            raise SpecError(f"{where}: {fm} does not draw a {kind} (it would be listed in values.md and the table "
+                            f"twin but missing from the figure); {fm} draws "
+                            f"{', '.join(sorted(drawn)) if drawn else 'no annotations or references'}")
     for j, a in enumerate(fig.get("annotations") or []):
         aw = f"{w} annotations[{j}]"
         _need(a, "x", aw)
         xk(fig, a["x"])
+        d = a.get("derive")
+        drawable("written annotation" if d is None else "crossing annotation"
+                 if isinstance(d, dict) and d.get("fn") == "crossing" else "derived annotation", aw)
         if "derive" in a:
-            d = a["derive"]
+            _typed(a, "derive", dict, aw, "an object")
+            if d.get("fn") == "crossing" and fm == "crossing":
+                if xk(fig, a["x"]) in crossing_xs:
+                    raise SpecError(f"{aw}: two crossing annotations at x {a['x']} (the crossing form draws one per "
+                                    f"small plot)")
+                crossing_xs.add(xk(fig, a["x"]))
             _validate_pair(fig, d, names, f"{aw} derive")
             panel_index(fig, d.get("panel", a.get("panel", 0)), aw)
             _validate_value_text(a, aw)
@@ -733,6 +834,7 @@ def validate_figure(fig, i, sources):
             raise SpecError(f"{rw}: value must be a number")
         if ("series" in r) != ("x" in r):
             raise SpecError(f"{rw}: a reference tick needs both 'series' and 'x' (a line needs neither)")
+        drawable("reference tick" if "x" in r else "reference line", rw)
         if "series" in r and r["series"] not in names:
             raise SpecError(f"{rw}: unknown series {r['series']!r}")
         panel_index(fig, r.get("panel", 0), rw)
@@ -894,6 +996,10 @@ def merged(fig, pan, agg=False):
 
 
 def cell_from(pan, grp, series, w):
+    kinds = sorted({str(r["kind"]) if "kind" in r else "(none)" for r in grp})
+    if len(kinds) > 1:                                 # review #6: the p50 trap through the back door
+        raise SpecError(f"the cell mixes {' and '.join('kind=' + k for k in kinds)} rows (pooled into one "
+                        f"statistic); add \"where\": {{\"kind\": \"request\"}} (or the kind you mean) to the figure or panel")
     if "derived" in pan:
         c = DERIVED[pan["derived"]].fn(grp, pan, series)
         c["provenance"] = "INFERRED"
@@ -935,6 +1041,39 @@ def compute_figure(fig, D):
         xs = xs_seen if is_cat(fig) else sorted(xs_seen)
     if not cells:
         raise SpecError(f"{w}: no rows match any series (check where/prefix/label_prefix/labels)")
+    for s in fig["series"]:                            # review #10: a typo'd selector is not a warning
+        if not any(k[1] == s["name"] for k in cells):
+            sel = (f"labels {s['labels']}" if "labels" in s else f"label_prefix {s.get('label_prefix', '')!r}")
+            raise SpecError(f"{w}: series {s['name']!r} matches no row in any panel (source {s['source']!r}, {sel}, "
+                            f"where/prefix of the figure and panels); check the selector")
+    if FORMS[fig["form"]].positive:                    # review #3: a bar below 0 cannot encode its value
+        for (pi, sn, x), c in cells.items():
+            if c["value"] < 0:
+                raise SpecError(f"{w}: {fig['form']} draws zero-based bars, but {sn!r} at x {x} "
+                                f"({panel_key(fig['panels'][pi])}) is {c['printed']}; bars are zero-based and "
+                                f"positive: use dot_strip or dumbbell_pair for values below 0")
+    xs_text = {}
+    for x in xs:                                       # review #12: two rows with one heading
+        t = x_text(fig, x)
+        if t in xs_text:
+            raise SpecError(f"{w}: x values {xs_text[t]} and {x} print the same x text {t!r} (x.fmt / x.scale / "
+                            f"x.labels); a reader could not tell the rows apart")
+        xs_text[t] = x
+    for j, a in enumerate(fig.get("annotations") or []):   # review #2: an item at an x the figure has not
+        if xk(fig, a["x"]) not in xs:
+            raise SpecError(f"{w} annotations[{j}]: x {a['x']} is not an x of the figure "
+                            f"({', '.join(map(str, xs))}); the annotation would not be drawn")
+    for j, r in enumerate(fig.get("refs") or []):
+        if "x" not in r:
+            continue
+        x = xk(fig, r["x"])
+        if x not in xs:
+            raise SpecError(f"{w} refs[{j}]: x {r['x']} is not an x of the figure ({', '.join(map(str, xs))}); the "
+                            f"reference tick would not be drawn")
+        pi = panel_index(fig, r.get("panel", 0), w)
+        if (pi, r["series"], x) not in cells:
+            raise SpecError(f"{w} refs[{j}]: series {r['series']!r} has no value at x {x} "
+                            f"({panel_key(fig['panels'][pi])}); the reference tick would not be drawn")
     for pi, pan in enumerate(fig["panels"]):
         for s in fig["series"]:
             for x in xs:
@@ -1105,6 +1244,13 @@ def variants(F):
     for v in out:
         v["uid"] = f"{fig['id']}{v['suffix']}"
         v["file"] = f"{fig['id']}{v['suffix']}.svg"
+        seen = {}
+        for x in v["xs"]:                              # review #12, after short_labels
+            t = x_label(fig, v, x)
+            if t in seen:
+                raise SpecError(f"figure {v['uid']}: x values {seen[t]} and {x} print the same x text {t!r} "
+                                f"(short_labels); a reader could not tell the rows apart")
+            seen[t] = x
     return out
 
 
@@ -1195,7 +1341,22 @@ def tip_of(s, xt, c, pan):
 
 
 # ============================================================ K4 forms
-@form("paired_bars", panels=(1, 2))
+def _zero_based(fig, w, panels):
+    """Bars start at 0: a domain that starts above 0 would cut every bar and stretch the gaps between them
+    (review #8: domain [60, 130] drew a 2.0x gap as 5.5x). A zoomed axis is for dot_strip and dumbbell_pair."""
+    for j in panels:
+        dom = fig["panels"][j].get("domain")
+        if dom is not None and dom[0] > 0:
+            raise SpecError(f"{w} panels[{j}]: {fig['form']} draws zero-based bars, so its domain must start at or "
+                            f"below 0, got {dom}; a domain above 0 would stretch the gaps between bars (use dot_strip "
+                            f"or dumbbell_pair for a zoomed axis)")
+
+
+def _bars_check(fig, w):
+    _zero_based(fig, w, range(len(fig["panels"])))
+
+
+@form("paired_bars", panels=(1, 2), check=_bars_check, items=ITEM_KINDS, keys=("reps", "domain"), positive=True)
 def form_paired_bars(F, var, series):
     """Rows = x groups (heading = printed x), one bar per series, zero-based; per panel the printed value at each
     bar end, optional per-row dots, reference ticks across a bar and reference lines across the plot; an
@@ -1259,7 +1420,7 @@ def form_paired_bars(F, var, series):
             if "x" not in r:
                 cv.ref_line(c["sc"](r["value"]), top - 2, bot, r["label"], tip=f"{r['label']} ({r['_prov']})")
                 printed.append({"text": r["label"], "kind": "reference", "value": r["value"], "provenance": r["_prov"],
-                                "source": r.get("source", "as written in the spec"), "panel": c["pi"]})
+                                "source": r.get("source", "as written in the spec"), "panel": c["pi"], "ref": r})
     yy = top
     for x in var["xs"]:
         xt = x_label(fig, var, x)
@@ -1275,8 +1436,7 @@ def form_paired_bars(F, var, series):
                     cv.text(col["x0"] + 6, cy + ns * 0.35, "no rows", "note", what="missing value")
                     continue
                 inf = cl["provenance"] == "INFERRED"
-                cv.bar(sc(0) if sc.d0 <= 0 else col["x0"], yy, sc(cl["value"]) - (sc(0) if sc.d0 <= 0 else col["x0"]),
-                       bh, SK.color(s.get("color", "accent1")), tip_of(s, xt, cl, pan),
+                cv.bar(sc(0), yy, sc(cl["value"]) - sc(0), bh, SK.color(s.get("color", "accent1")), tip_of(s, xt, cl, pan),
                        data={"series": s["name"], "x": x, "panel": panel_key(pan)}, inferred=inf)
                 end = sc(cl["value"])
                 if col["dots"] and cl["dots"]:
@@ -1290,7 +1450,7 @@ def form_paired_bars(F, var, series):
                         cv.ref_tick(sc(r["value"]), cy, bh / 2 + 3, r["label"], tip=f"{r['label']} ({r['_prov']})")
                         printed.append({"text": r["label"], "kind": "reference", "value": r["value"],
                                         "provenance": r["_prov"], "source": r.get("source", "as written in the spec"),
-                                        "panel": pi, "series": s["name"], "x": x})
+                                        "panel": pi, "series": s["name"], "x": x, "ref": r})
                 vt = value_text(cl, pan, one)
                 cv.text(cv.clear_x(end + 6, SK.text_w(vt, vs), cy - vs * 0.45, cy + vs * 0.6), cy + vs * 0.35, vt,
                         "value", what="printed value")
@@ -1307,7 +1467,7 @@ def form_paired_bars(F, var, series):
     return svg, alt, printed
 
 
-FORMS["bars"] = FormSpec(form_paired_bars, (1, 1))       # the K3 one-panel form, kept as an alias
+FORMS["bars"] = FormSpec(form_paired_bars, (1, 1), _bars_check, ITEM_KINDS, ("reps", "domain"), True)  # K3 alias
 
 
 def _dumbbell_check(fig, w):
@@ -1318,7 +1478,7 @@ def _dumbbell_check(fig, w):
         raise SpecError(f"{w} feed: dumbbell_pair needs exactly 2 series")
 
 
-@form("dumbbell_pair", panels=(1, 1), check=_dumbbell_check)
+@form("dumbbell_pair", panels=(1, 1), check=_dumbbell_check, keys=("reps", "domain"))
 def form_dumbbell_pair(F, var, series):
     """One row per x: the first series as a hollow marker, the second as a solid one, joined on one shared
     zero-based axis; "from → to unit" printed right of the row, then the optional computed delta."""
@@ -1424,7 +1584,15 @@ def form_dumbbell_pair(F, var, series):
     return svg, alt, printed
 
 
-@form("dot_strip", panels=(1, 1))
+def _strip_check(fig, w):
+    if fig["panels"][0].get("reps", "dots") != "dots":
+        raise SpecError(f"{w} panels[0]: dot_strip always draws the dots (one per row); drop reps or use paired_bars")
+    if fig["panels"][0]["stat"] == "n":
+        raise SpecError(f"{w} panels[0]: stat 'n' counts rows; dot_strip would draw the metric's values on the count "
+                        f"axis (use paired_bars without reps)")
+
+
+@form("dot_strip", panels=(1, 1), check=_strip_check, items=("reference line",), keys=("reps", "domain"))
 def form_dot_strip(F, var, series):
     """Rows = x (and series, when there is more than one): one dot per rep, a mean tick with the printed mean,
     labelled reference lines; zero-based axis (or the panel's domain)."""
@@ -1467,7 +1635,7 @@ def form_dot_strip(F, var, series):
     for r in refs:
         cv.ref_line(sc(r["value"]), top - 2, bot, r["label"], tip=f"{r['label']} ({r['_prov']})")
         printed.append({"text": r["label"], "kind": "reference", "value": r["value"], "provenance": r["_prov"],
-                        "source": r.get("source", "as written in the spec"), "panel": pi})
+                        "source": r.get("source", "as written in the spec"), "panel": pi, "ref": r})
     yy = top
     for x in var["xs"]:
         xt = x_label(fig, var, x)
@@ -1510,9 +1678,12 @@ def _split_check(fig, w):
     feed = fig.get("feed")
     if feed is not None and "panels" in feed and sorted(feed["panels"]) != list(range(len(fig["panels"]))):
         raise SpecError(f"{w} feed: stacked_split shows every segment (drop feed.panels)")
+    if any("domain" in p for p in fig["panels"][1:]):
+        raise SpecError(f"{w}: stacked_split takes the axis domain from panels[0] only (the segments share one axis)")
+    _zero_based(fig, w, [0])
 
 
-@form("stacked_split", panels=(2, 4), check=_split_check)
+@form("stacked_split", panels=(2, 4), check=_split_check, keys=("color", "domain"), positive=True)
 def form_stacked_split(F, var, series):
     """Rows = x groups, one horizontal stacked bar per series; the segments are the panels (e.g. prompt time,
     generation time) in their own colours with a legend; the total printed at the bar end; zero-based axis."""
@@ -1586,9 +1757,13 @@ def _crossing_check(fig, w):
     feed = fig.get("feed")
     if feed is not None and 0 not in feed.get("panels", [0]):
         raise SpecError(f"{w} feed: crossing needs its rate_model panel 0")
+    if "at" in fig["panels"][0]:
+        raise SpecError(f"{w} panels[0]: 'at' belongs to the measured panel 1 (the n its dots are drawn at)")
+    if len(fig["panels"]) == 2 and "at" in fig["panels"][1] and not _num(fig["panels"][1]["at"]):
+        raise SpecError(f"{w} panels[1]: 'at' must be a number (the n of the measured dots)")
 
 
-@form("crossing", panels=(1, 2), check=_crossing_check)
+@form("crossing", panels=(1, 2), check=_crossing_check, items=("crossing annotation",), keys=("at",))
 def form_crossing(F, var, series):
     """One small plot per x, stacked: y = request time, x = generated tokens n; one dashed (INFERRED) model line
     per series, the measured panel's means as solid dots at n = "at"; the crossing annotation as a dotted
@@ -1797,6 +1972,24 @@ def sources_json(D, outputs, png=None):
 
 
 # ============================================================ commands
+def not_drawn(F, main):
+    """Every derived/annotated item and every reference of the spec must be drawn in the main variant (a feed may
+    hide an x, a panel or a series). A form that accepts an item and leaves it off is refused: the item would be
+    listed in values.md and the table twin without being in the figure."""
+    fig = F["fig"]
+    v, _, printed = main
+    got_items = {id(pr["item"]) for pr in printed if pr.get("item") is not None}
+    got_refs = {id(pr["ref"]) for pr in printed if pr.get("ref") is not None}
+    for it in F["items"]:
+        if it.get("printed") is not None and it["x"] in v["xs"] and id(it) not in got_items:
+            raise SpecError(f"figure {fig['id']}: {it['kind']} {it['text']!r} ({it['id']}, x {it['x']}) is not drawn by "
+                            f"the {fig['form']} form; it would be listed in values.md and the table twin only")
+    for j, r in enumerate(fig.get("refs") or []):
+        if id(r) not in got_refs:
+            raise SpecError(f"figure {fig['id']}: refs[{j}] {r['label']!r} is not drawn by the {fig['form']} form; it "
+                            f"would be listed in values.md only")
+
+
 def build(spec, repo=None, draft=False, only=None):
     """Load, compute, check expect, lay out. Raises SpecError / ExpectError / SK.LayoutError; writes nothing."""
     D = load(spec, repo, draft, only)
@@ -1812,6 +2005,7 @@ def build(spec, repo=None, draft=False, only=None):
             outs.append((v, alt, printed))
             v["svg"] = svg
         rendered.append((F, outs))
+        not_drawn(F, outs[0])
         seen = set()
         for _, _, printed in outs:
             for pr in printed:
@@ -1865,23 +2059,61 @@ def png_jobs(rendered):
     return jobs
 
 
-def write_with_png(D, rendered, out_dir, found):
-    """Stage SVGs and outputs under bench/core/tmp/, rasterise, then move everything into out_dir. Any
-    rasteriser failure leaves out_dir untouched (no partial output). Returns the number of PNGs."""
+class WriteError(Exception):
+    """An I/O error while writing the outputs: exit 1."""
+
+
+def stale_outputs(out_dir, keep, ids):
+    """Files in out_dir that an earlier figures.py render wrote and this one does not: those its sources.json lists
+    (outputs and PNGs), and those named after a figure id of this render (<id>.svg, <id>-feed.svg,
+    <id>-feed-WxH.png, <id>-2x.png, <id>-table.md). Other files (hand-made figures) are never touched."""
+    if not os.path.isdir(out_dir):
+        return []
+    old = set()
+    try:
+        with open(os.path.join(out_dir, "sources.json"), encoding="utf-8") as f:
+            src = json.load(f)
+        old = {o["path"] for o in src.get("outputs", [])} | {p["png"] for p in src.get("png", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    old = {n for n in old if isinstance(n, str) and n == os.path.basename(n) and not n.startswith(".")}
+    pat = re.compile(r"^(?:%s)(?:\.svg|-feed\.svg|-feed-\d+x\d+\.png|-2x\.png|-table\.md)$"
+                     % "|".join(map(re.escape, ids))) if ids else None
+    return sorted(n for n in os.listdir(out_dir)
+                  if n not in keep and os.path.isfile(os.path.join(out_dir, n))
+                  and (n in old or (pat is not None and pat.match(n))))
+
+
+def write_out(D, rendered, out_dir, found=None, png=False):
+    """Stage every output under bench/core/tmp/ (and rasterise there with --png), then move it into out_dir and
+    remove the stale outputs of an earlier render (review #5). A failure before the move leaves out_dir untouched.
+    Returns (number of PNGs, removed stale names)."""
     stage = os.path.join(HERE, "tmp", f"figures-stage-{os.getpid()}-{time.time_ns()}")
     try:
-        write(D, rendered, stage)
-        recs = []
-        for v, name, kw in png_jobs(rendered):
-            rec = svg2png.render(os.path.join(stage, v["file"]), out=os.path.join(stage, name), theme="light",
-                                 surface=SK.THEME_L["surface"], sidecar=False, prereqs=found, **kw)
-            rec["svg"], rec["png"] = v["file"], name
-            recs.append(rec)
-        write(D, rendered, stage, png=recs)
-        os.makedirs(out_dir, exist_ok=True)
-        for name in sorted(os.listdir(stage)):
-            shutil.move(os.path.join(stage, name), os.path.join(out_dir, name))
-        return len(recs)
+        try:
+            write(D, rendered, stage)
+            recs = []
+            if png:
+                for v, name, kw in png_jobs(rendered):
+                    rec = svg2png.render(os.path.join(stage, v["file"]), out=os.path.join(stage, name), theme="light",
+                                         surface=SK.THEME_L["surface"], sidecar=False, prereqs=found, **kw)
+                    rec["svg"], rec["png"] = v["file"], name
+                    recs.append(rec)
+                write(D, rendered, stage, png=recs)
+            keep = set(os.listdir(stage))
+            stale = stale_outputs(out_dir, keep, [F["fig"]["id"] for F, _ in rendered])
+        except OSError as e:
+            raise WriteError(f"writing the staged render failed, nothing written to {out_dir}: {e}")
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            for name in sorted(keep):
+                shutil.move(os.path.join(stage, name), os.path.join(out_dir, name))
+            for name in stale:
+                os.remove(os.path.join(out_dir, name))
+        except OSError as e:
+            raise WriteError(f"moving the staged render into {out_dir} failed part-way, the dir may hold a partial "
+                             f"render (re-run the render): {e}")
+        return len(recs), stale
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
@@ -1904,6 +2136,11 @@ def main(argv=None):
                            "(and article SVGs at 2x when the figure sets article_png) via bench/core/svg2png.py")
     a = ap.parse_args(argv)
     only = [s.strip() for s in a.only.split(",") if s.strip()] if a.only else None
+    if a.cmd == "render" and only and not a.out:       # review #4: values.md/sources.json would lose the others
+        print("figures.py: render --only needs --out DIR: values.md and sources.json are rewritten from the figures "
+              "of this render, so a partial render into img/ would drop the provenance of the others. Render the "
+              "whole spec into img/, or try figures in a scratch dir (--out bench/core/tmp/try/img).", file=sys.stderr)
+        return 2
     found = None
     if a.cmd == "render" and a.png:
         try:                                          # before anything is computed or written
@@ -1940,23 +2177,24 @@ def main(argv=None):
         print("figures.py check: OK (nothing written)")
         return 0
     out = os.path.abspath(a.out) if a.out else os.path.join(os.path.dirname(os.path.abspath(a.spec)), "img")
-    n_png = 0
-    if a.png:
-        if not png_jobs(rendered):
-            print("figures.py: WARN --png: no feed variant and no article_png in the rendered figures; no PNG made",
-                  file=sys.stderr)
-        try:
-            n_png = write_with_png(D, rendered, out, found)
-        except svg2png.PrereqError as e:
-            print(str(e), file=sys.stderr)
-            return 3
-        except (svg2png.RenderError, svg2png.InputError) as e:
-            print(f"figures.py: PNG failed, nothing written: {e}", file=sys.stderr)
-            return 4
-    else:
-        write(D, rendered, out)
+    if a.png and not png_jobs(rendered):
+        print("figures.py: WARN --png: no feed variant and no article_png in the rendered figures; no PNG made",
+              file=sys.stderr)
+    try:
+        n_png, stale = write_out(D, rendered, out, found, a.png)
+    except svg2png.PrereqError as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    except (svg2png.RenderError, svg2png.InputError) as e:
+        print(f"figures.py: PNG failed, nothing written: {e}", file=sys.stderr)
+        return 4
+    except WriteError as e:
+        print(f"figures.py: {e}", file=sys.stderr)
+        return 1
     print(f"figures.py render: wrote {sum(len(o) for _, o in rendered)} SVG(s), {n_png} PNG(s), table twins, "
           f"values.md, sources.json -> {os.path.relpath(out, os.getcwd())}" + (" [DRAFT]" if D["draft"] else ""))
+    if stale:
+        print(f"figures.py render: removed stale output(s) of an earlier render: {', '.join(stale)}")
     return 0
 
 

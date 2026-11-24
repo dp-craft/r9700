@@ -33,7 +33,7 @@ plan replaces one of these when the handoff says so.
   articles' `figures.md` then add only new gaps.
 
 **The article folder** `docs/articles/<id>-<slug>/` is the article's permanent home, committed to git: written,
-reviewed, published and corrected there. Its five files and what each is for:
+reviewed, published and corrected there. Its files and what each is for (`img/` is written by the render step):
 
 | file | what it is | who uses it, when |
 |---|---|---|
@@ -103,6 +103,9 @@ secondary clause goes to the writer as a structure issue.
 **Render what the tools can draw** (owner decision O3, 2026-11-24: no separate approval per run, because it writes
 only the article's `img/`): `python3 bench/core/figures.py check --spec <folder>/figures.json`, then
 `render --png --spec <folder>/figures.json`. Exit 5 (a printed value differs from the rows) goes back to the writer;
+so do exit 6 (layout: a label does not fit or overlaps; shorten it via `short_labels` or the `feed` variant) and exit 2
+(a spec error, e.g. an item the form does not draw; the message names it), except a refused uncommitted input (tell
+the owner);
 exit 3 names a missing prerequisite and its install command (`docs/guides/figures.md#prerequisites`): tell the owner,
 do not work around it. Look at each feed PNG (Read tool) at phone size. Then a writer pass (`mode revise`, task line
 "embed rendered figures") sets each rendered figure `ready` in `figures.md` and embeds the rendered SVG in place of

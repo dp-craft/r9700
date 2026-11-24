@@ -95,7 +95,7 @@ Per-run detail: each campaign's `results/` · full write-ups: [`docs/INDEX.md`](
 | `quality/` | **Coding quality** | `run_capture.sh <campaign>`: capture → `score_typescript.py` (tsc + eslint + vitest) → `aggregate.py` → `make_charts*.py`; `judge.py` (blind judge), `graders/` | "Which model/config writes the best TypeScript at depth, and at what cost?" |
 | `workers/` | Subagent workers | Ornith / Haiku / local-27B task harness (fixtures, scoring) | "Which worker does this kind of task well enough?" |
 | `workloads/` | Prompt fixtures | `build_prompt.py` + tracked `corpus/` (TS+Python, ~565K tok); built fixtures → `workloads/tmp/` | shared stimulus for every track |
-| `core/` | Shared plumbing | `capture_engine.py` (THE prober: probe + tasks), `capture_proxy.py`, `report.py` (campaign → SVG charts + appendix.md + gpu_peaks.json), `gguf_kv.py`, `gen_campaign.py` | capture + visualization + scaffolding |
+| `core/` | Shared plumbing | `capture_engine.py` (THE prober: probe + tasks), `capture_proxy.py`, `report.py` (campaign → SVG charts + appendix.md + gpu_peaks.json), `gguf_kv.py`, `gen_campaign.py`, `figures.py` (article `figures.json` over committed rows → `img/` SVG/PNG + `values.md` + `sources.json`; guide `docs/guides/figures.md`), `svgkit.py` (its SVG frame, presets and layout checks), `svg2png.py` (SVG → PNG at exact feed sizes, headless Chrome) | capture + visualization + scaffolding + article figures |
 
 GPU plumbing (vendor abstraction `gpu_env.sh`, `vram_sampler.py`, `gpu_exclusive.sh`, `monitor.py`) lives in
 `stack/gpu/`; server launchers in `stack/serve/`. Every run writes into a campaign dir

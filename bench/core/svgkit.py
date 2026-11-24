@@ -376,7 +376,8 @@ class Canvas:
         if not alt:
             raise LayoutError("a figure needs alt text")
         self.check_overlaps()
-        need =(content_bottom if content_bottom is not None else self.bottom) + self.m
+        # never below anything drawn: a text placed under content_bottom would be cropped by the SVG itself (review #13)
+        need = max(self.bottom, content_bottom if content_bottom is not None else 0.0) + self.m
         if self.H is None:
             H = int(math.ceil(need))
         else:

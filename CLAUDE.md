@@ -47,7 +47,8 @@ bench/                 ← reusable tools (see bench/README.md); how-to in docs/
   core/                ← gen_campaign.py (spec.json → resumable run.sh + README; kinds throughput | quality |
                          agentic; `vram-ctx`) · gguf_kv.py (KV geometry → guard block) · capture_engine.py
                          (THE prober: `probe` + `tasks`) · capture_proxy.py · report.py (campaign → charts,
-                         appendix.md, gpu_peaks.json)
+                         appendix.md, gpu_peaks.json) · figures.py (article figures.json → img/ SVG/PNG, values.md)
+                         · svgkit.py (its SVG frame, presets, layout checks) · svg2png.py (SVG → PNG, headless Chrome)
   perf/                ← model-bench/ (llama-bench: run.sh grid + sweep.py adaptive optimum, KV ≤5% rule) ·
                          engine-bench/ (run.sh + campaign.sh: MTP×KV×depth×parallel) · hipfire/
   build-check/         ← compare_builds.py: new llama.cpp build vs previous → VERDICT + report

@@ -178,10 +178,11 @@ python3 bench/core/figures.py render --spec … --only F1,F3 --out bench/core/tm
 - **series.** Each names its `source` and selects rows with `label_prefix` or an exact `labels` list. Use `labels`
   when a prefix would also catch a sibling arm (`pf-cr32000` vs `pf-cr32000-q8`): the check names the stray label.
 - **panels.** One metric (or one `derived` series) each, with its statistic, `fmt`, `unit` and `label`; `scale`
-  (0–1 score → 0–100) and `domain` (a fixed axis, e.g. `[0, 100]`) are optional.
+  (0–1 score → 0–100) and `domain` (the axis range, e.g. `[0, 100]`, rounded out to nice ticks; a value outside it is
+  a layout error) are optional. The bar forms are zero-based: their `domain` must start at or below 0 (exit 2); a
+  zoomed axis is for `dot_strip` and `dumbbell_pair`.
 - **rounding.** `half_even` (the default, Python's `format`: an exact binary tie goes to even, 3678.5 → `3,678`) or
-  `half_up` (the row's decimal value rounded half up, 3678.5 → `3,679`, the way a reader or `docs/articles.py stat`
-  rounds). Set it to whatever the article's ledger used; a mismatch shows up as an `expect` failure on a tie.
+  `half_up` (the row's decimal value rounded half up, 3678.5 → `3,679`, the way a reader rounds). Set it to whatever the article's ledger used; a mismatch shows up as an `expect` failure on a tie.
 - **feed.** A phone variant of the same figure: its own preset (`feed-1x1` 540×540, `feed-4x5` 540×675, light only,
   larger minimum font sizes), and optionally fewer x values, panels or series, its own title, subtitle, footer and alt.
   `short_labels` shortens series names and x texts in every variant.
@@ -191,7 +192,8 @@ python3 bench/core/figures.py render --spec … --only F1,F3 --out bench/core/tm
 A panel always names its statistic; nothing is defaulted. `mean`, `median`, `min`, `max`, `n` run over the metric in
 the rows of one label (one x, one series). `rep_mean` is the mean of per-rep means (quality scores: rows grouped by
 `rep_field`, default `rep`). `aggregate_field` reads `field` from the one aggregate row of the label and says so in the
-footer. The engine follows `docs/articles.py stat`, so the ledger's "how checked" number and the chart agree.
+footer. The engine follows `docs/articles.py stat`, so the ledger's "how checked" number and the chart agree, with one
+difference: figures.py skips booleans and non-finite values (NaN, inf), which `articles.py stat` counts (`true` as 1).
 **The trap it exists for:** the mean of request rows and an aggregate row's p50 are different numbers (S5.4, default
 backend at 10k: mean of 3 request rows 16.6 tok/s, aggregate `decode_tok_s_per_stream_p50` 17.07, both MEASURED,
 label `dflash-k7-10000`); `expect` catches a figure that prints the other one.
@@ -258,14 +260,18 @@ for the article SVG when the figure sets `"article_png": true`; the svg2png reco
 | exit | meaning |
 |---|---|
 | 0 | ok |
+| 1 | an I/O error while writing (the render is staged: the output dir is untouched unless the final move failed, and the message says which) |
 | 2 | spec error or refused input |
 | 3 | `--png`: a rasteriser prerequisite is missing (checked before anything is computed or written) |
 | 4 | `--png`: a rasterisation or PNG check failed |
 | 5 | an `expect` value does not match |
 | 6 | layout: a text does not fit its preset, overlaps another, or sits on a reference/marker line |
 
-Nothing is written on a non-zero exit. With `--png` every file is staged under `bench/core/tmp/figures-stage-*` and
-moved into the output dir only when every PNG passed; the stage dir is always removed.
+Nothing is written on a non-zero exit: every file (with `--png` every PNG too) is staged under
+`bench/core/tmp/figures-stage-*` and moved into the output dir only when everything passed; the stage dir is always
+removed. Files an earlier render wrote that this one does not (a dropped feed, a renamed figure, the PNGs of an earlier
+`--png` run; found by the old `sources.json` and the figure ids) are removed, and the render names them. `render
+--only` needs `--out`, since `values.md` and `sources.json` describe the rendered figures only.
 
 ### The loop: check → render → look → fact-check
 

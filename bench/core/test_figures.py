@@ -917,6 +917,266 @@ class DerivedTest(unittest.TestCase):
         shutil.rmtree(SCRATCH, ignore_errors=True)
 
 
+class ReviewFixesTest(unittest.TestCase):
+    """The review of 2026-11-24 (59-opus-review-figure-tools): a figure never prints or omits something silently.
+    A spec item the form cannot draw, a value it cannot place or an input it does not use is a spec error."""
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def rc_of(self, fig, name, *extra, cmd="check"):
+        rc, _, err = run_cli(cmd, "--spec", put_spec(spec_of(fig), f"rv-{name}.json"), *extra)
+        return rc, err
+
+    def refused(self, fig, name, needle):
+        rc, err = self.rc_of(fig, name)
+        self.assertEqual(rc, 2, (name, err))
+        self.assertIn(needle, err, name)
+
+    # ---- 1: items a form does not draw are refused, per form
+    def test_01_items_the_form_does_not_draw_are_refused(self):
+        note = {"panel": 0, "series": "base", "x": 1000, "text": "note (MEASURED)"}
+        tick = {"panel": 0, "series": "base", "x": 1000, "value": 9, "label": "tick (CLAIMED)"}
+        line = {"panel": 0, "value": 40, "label": "line 40 (CLAIMED)"}
+        ratio = {"panel": 0, "x": 1000, "derive": {"fn": "ratio", "of": ["cold", "warm"]}, "fmt": "{:.1f}×",
+                 "text": "{value} (INFERRED)", "expect": "10.0×"}
+        self.refused(fig_strip(annotations=[note]), "strip-note", "dot_strip does not draw a written annotation")
+        self.refused(fig_strip(refs=[tick]), "strip-tick", "dot_strip does not draw a reference tick")
+        self.refused(fig_dumbbell(annotations=[ratio]), "dumb-ratio", "dumbbell_pair does not draw a derived annotation")
+        self.refused(fig_dumbbell(refs=[line]), "dumb-line", "dumbbell_pair does not draw a reference line")
+        self.refused(fig_split(annotations=[note]), "split-note", "stacked_split does not draw a written annotation")
+        self.refused(fig_split(refs=[line]), "split-line", "stacked_split does not draw a reference line")
+        self.refused(fig_cross(annotations=fig_cross()["annotations"] + [note]), "cross-note",
+                     "crossing does not draw a written annotation")
+        self.refused(fig_cross(refs=[line]), "cross-line", "crossing does not draw a reference line")
+        dup = fig_cross()
+        dup["annotations"].append(copy.deepcopy(dup["annotations"][0]))
+        self.refused(dup, "cross-dup", "two crossing annotations at x 1000")
+        # form-specific panel keys the form does not use
+        f = fig_split()
+        f["panels"][1]["reps"] = "dots"
+        self.refused(f, "split-reps", "stacked_split does not use panel key 'reps'")
+        f = fig_cross()
+        f["panels"][0]["domain"] = [0, 30]
+        self.refused(f, "cross-domain", "crossing does not use panel key 'domain'")
+        f = fig_paired()
+        f["panels"][0]["color"] = "accent2"
+        self.refused(f, "paired-color", "paired_bars does not use panel key 'color'")
+        f = fig_strip()
+        f["panels"][0]["reps"] = "none"
+        self.refused(f, "strip-repsnone", "dot_strip always draws the dots")
+        self.refused(fig_paired(missing_text="gone"), "paired-missing", "'missing_text' belongs to the dumbbell_pair")
+        f = fig_paired()
+        f["x"]["labels"] = {"1000": "one"}
+        self.refused(f, "paired-xlabels", "x.labels is for a categorical x")
+        # what paired_bars draws still passes
+        line1 = {"panel": 1, "value": 300, "label": "line (CLAIMED)"}
+        rc, err = self.rc_of(fig_paired(refs=[tick, line1], annotations=fig_paired()["annotations"] + [note]),
+                             "paired-all")
+        self.assertEqual(rc, 0, err)
+
+    def test_01_post_draw_completeness_guard(self):
+        """Belt and braces: if a form accepted an item and did not draw it, build() refuses (exit 2)."""
+        fs = FG.FORMS["dot_strip"]
+        saved = fs.items
+        fs.items = saved | {"written annotation"}
+        try:
+            note = {"panel": 0, "series": "base", "x": 1000, "text": "note (MEASURED)"}
+            rc, err = self.rc_of(fig_strip(annotations=[note]), "guard")
+        finally:
+            fs.items = saved
+        self.assertEqual(rc, 2, err)
+        self.assertIn("is not drawn", err)
+        self.assertIn("note (MEASURED)", err)
+
+    # ---- 2: an annotation or a ref tick at an x the figure does not have
+    def test_02_item_x_not_in_figure_is_refused(self):
+        note = {"panel": 0, "series": "base", "x": 1001, "text": "lost note (MEASURED)"}
+        self.refused(fig_paired(annotations=[note]), "typox-note", "x 1001 is not an x of the figure")
+        tick = {"panel": 0, "series": "base", "x": 1001, "value": 9, "label": "lost tick (CLAIMED)"}
+        self.refused(fig_paired(refs=[tick]), "typox-tick", "x 1001 is not an x of the figure")
+        f = fig_paired()
+        f["x"]["values"] = [2000]
+        f["feed"]["x"] = [2000]
+        for k in ("decode_tok_s", "prefill_tok_s"):
+            for s in f["expect"][k].values():
+                s.pop("1000")
+        self.refused(f, "xvals-derived", "x 1000 is not an x of the figure")
+        # a ref tick on a series with no rows at that x would be skipped with the missing bar: refused
+        g = fig_paired()
+        g["series"][0]["label_prefix"] = "c-2"
+        for k in ("decode_tok_s", "prefill_tok_s"):
+            g["expect"][k]["base"].pop("1000")
+        g["annotations"] = []
+        self.refused(g, "tick-norows", "has no value at x 1000")
+        # hiding an annotated x in the feed is fine
+        h = fig_paired(annotations=fig_paired()["annotations"] + [dict(note, x=2000, text="2k note (MEASURED)")])
+        rc, err = self.rc_of(h, "feed-hides")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 3: negative values in a zero-based bar form
+    def test_03_negative_bar_values_refused(self):
+        f = fig_paired()
+        f["panels"][0]["scale"] = -1
+        f["expect"].pop("decode_tok_s")
+        self.refused(f, "neg-bars", "use dot_strip")
+        g = fig_split()
+        g.pop("total")
+        g["panels"][0]["scale"] = -1
+        g["expect"].pop("ttft_s")
+        self.refused(g, "neg-split", "use dot_strip")
+        s = fig_strip()                                      # a dot strip may go below zero
+        s["panels"][0]["scale"] = -1
+        s["expect"] = {"client_decode": {"base": {"1000": "-10.07", "2000": "-8.00"}}}
+        s["refs"] = [{"panel": 0, "value": -9, "label": "target -9 tok/s (CLAIMED)"}]
+        s["alt"] = "Dot strip, two rows: means -10.07 and -8.00, dashed line at -9."
+        s["feed"]["alt"] = "Means -10.07 and -8.00."
+        rc, err = self.rc_of(s, "neg-strip")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 4: --only rewrites values.md/sources.json: it needs --out
+    def test_04_only_needs_out(self):
+        sp = put_spec(spec_of(fig_paired(), fig_strip()), "rv-two.json")
+        img = os.path.join(SPEC_DIR, "img-two")
+        rc, _, err = run_cli("render", "--spec", sp, "--out", img)
+        self.assertEqual(rc, 0, err)
+        before = {n: rb(os.path.join(img, n)) for n in os.listdir(img)}
+        rc, _, err = run_cli("render", "--spec", sp, "--only", "P1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--only", err)
+        self.assertIn("--out", err)
+        self.assertFalse(os.path.exists(os.path.join(SPEC_DIR, "img")))         # the default out: untouched
+        self.assertEqual({n: rb(os.path.join(img, n)) for n in os.listdir(img)}, before)
+        rc, _, err = run_cli("render", "--spec", sp, "--only", "P1", "--out", os.path.join(SCRATCH, "out-only"))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(run_cli("check", "--spec", sp, "--only", "P1")[0], 0)
+
+    # ---- 5: stale outputs are removed; the SVG path is staged too
+    def test_05_stale_outputs_removed(self):
+        out = os.path.join(SCRATCH, "out-stale")
+        rc, _, err = run_cli("render", "--spec", put_spec(spec_of(fig_paired(), fig_strip()), "rv-st1.json"),
+                             "--out", out)
+        self.assertEqual(rc, 0, err)
+        for n in ("P1-2x.png", "P1-feed-1080x1350.png"):     # PNGs of an earlier --png run
+            write(os.path.join(out, n), "png")
+        write(os.path.join(out, "hand-made.svg"), "<svg/>")  # not ours: kept
+        f = fig_paired()
+        f.pop("feed")
+        rc, so, err = run_cli("render", "--spec", put_spec(spec_of(f), "rv-st2.json"), "--out", out)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(sorted(os.listdir(out)),
+                         ["P1-table.md", "P1.svg", "hand-made.svg", "sources.json", "values.md"])
+        self.assertIn("removed stale", so)
+        self.assertIn("S1.svg", so)
+        src = json.loads(rt(os.path.join(out, "sources.json")))
+        self.assertEqual(sorted(o["path"] for o in src["outputs"]), ["P1-table.md", "P1.svg"])
+
+    def test_05_write_failure_leaves_out_untouched(self):
+        out = os.path.join(SCRATCH, "out-oserror")
+        orig = FG.values_md
+
+        def boom(*a, **k):
+            raise OSError(28, "No space left on device")
+        FG.values_md = boom
+        try:
+            rc, _, err = run_cli("render", "--spec", put_spec(spec_of(fig_paired()), "rv-oserr.json"), "--out", out)
+        finally:
+            FG.values_md = orig
+        self.assertEqual(rc, 1, err)
+        self.assertIn("nothing written", err)
+        self.assertFalse(os.path.exists(out))
+        d = os.path.join(HERE, "tmp")
+        self.assertEqual([n for n in os.listdir(d) if n.startswith("figures-stage-")], [])
+
+    # ---- 6: a cell pooling request and aggregate rows
+    def test_06_mixed_kind_rows_refused(self):
+        s = base_spec()
+        s["figures"][0].pop("where")
+        s["figures"][0]["panels"][0]["metric"] = "prompt_tokens"
+        s["figures"][0].pop("expect")
+        rc, _, err = run_cli("check", "--spec", put_spec(s, "rv-nowhere.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("mixes kind=", err)
+        self.assertIn("where", err)
+
+    # ---- 7: rep_mean over rows without the rep field
+    def test_07_rep_mean_missing_rep_field(self):
+        f = fig_scores()
+        f["panels"][0]["rep_field"] = "seed"
+        self.refused(f, "repmissing", "no 'seed'")
+        with self.assertRaises(FG.SpecError):
+            FG.compute_stat([{"v": 1.0}, {"v": 2.0}], "v", "rep_mean", rep_field="seed")
+
+    # ---- 8: a bar form starts at zero
+    def test_08_bar_domain_must_include_zero(self):
+        f = fig_paired()
+        f["panels"][0]["domain"] = [5, 60]
+        self.refused(f, "dom-bars", "domain must start at or below 0")
+        g = fig_split()
+        g["panels"][0]["domain"] = [1, 20]
+        self.refused(g, "dom-split", "domain must start at or below 0")
+        q = fig_scores()
+        q["panels"][0]["domain"] = [10, 100]                # a dumbbell may zoom
+        rc, err = self.rc_of(q, "dom-dumb")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 9: stat n with dots
+    def test_09_n_with_dots_refused(self):
+        f = fig_paired()
+        f["panels"][0]["stat"] = "n"
+        f["expect"].pop("decode_tok_s")
+        self.refused(f, "nstat", "stat 'n' counts rows")
+        g = fig_strip()                                      # dot_strip always draws its dots
+        g["panels"][0].pop("reps")
+        g["panels"][0]["stat"] = "n"
+        g["expect"] = {}
+        self.refused(g, "nstat-strip", "stat 'n' counts rows")
+
+    # ---- 10: a series that matches no row
+    def test_10_series_without_rows_refused(self):
+        f = fig_paired()
+        f["series"][1]["label_prefix"] = "zz-"
+        f["expect"] = {}
+        f["annotations"] = []
+        self.refused(f, "noseries", "series 'flag' matches no row")
+
+    # ---- 11: wrong JSON types are spec errors, not tracebacks
+    def test_11_bad_types_exit_2(self):
+        cases = {
+            "where": lambda f: f.update(where="kind=request"),
+            "x": lambda f: f.update(x="label"),
+            "series[0]": lambda f: f["series"].__setitem__(0, "base"),
+            "panels[0]": lambda f: f["panels"].__setitem__(0, "decode_tok_s"),
+            "feed": lambda f: f.update(feed="feed-1x1"),
+            "annotations": lambda f: f.update(annotations={"x": 1000}),
+            "refs[0]": lambda f: f.update(refs=[5]),
+            "prefix": lambda f: f.update(prefix=["c-"]),
+            "expect": lambda f: f.update(expect=["10.0"]),
+            "short_labels": lambda f: f.update(short_labels=["a"]),
+        }
+        for needle, fn in cases.items():
+            f = fig_paired()
+            fn(f)
+            rc, err = self.rc_of(f, "badtype")
+            self.assertEqual(rc, 2, (needle, err))
+            self.assertIn(needle, err, needle)
+        rc, _, err = run_cli("check", "--spec", put_spec({"sources": {"c": SRC_C}, "figures": ["P1"]}, "rv-bt.json"))
+        self.assertEqual(rc, 2, err)
+
+    # ---- 12: two x values printing the same text
+    def test_12_x_text_collision_refused(self):
+        f = fig_paired()
+        f["x"]["scale"] = 0.0001                             # 1000 -> "0k", 2000 -> "0k"
+        self.refused(f, "xcollide", "print the same x text")
+        g = fig_paired(short_labels={"1k": "k", "2k": "k"})
+        self.refused(g, "xcollide-short", "print the same x text")
+
+
 class PngTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

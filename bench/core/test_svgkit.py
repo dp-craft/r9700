@@ -321,6 +321,18 @@ class K4Primitives(unittest.TestCase):
         self.assertIn(f'fill-opacity="{SK.INFERRED_OPACITY}"', rects[1])
         self.assertIn("stroke-dasharray", rects[1])
 
+    def test_growing_canvas_never_crops_drawn_text(self):
+        # review 2026-11-24 #13: a text drawn below the y handed to render() was cut off by the SVG height
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.text(100, 400, "drawn low", "note")
+        svg, _ = cv.render("alt", 100)
+        h = float(ET.fromstring(svg).get("height"))
+        self.assertGreaterEqual(h, 400 + cv.size("note") * 0.25 + cv.m - 1)
+        fixed = SK.Canvas("feed-1x1")                                          # a fixed canvas is unchanged
+        fixed.header("T")
+        self.assertEqual(ET.fromstring(fixed.render("alt", 100)[0]).get("height"), "540")
+
 
 if __name__ == "__main__":
     unittest.main()

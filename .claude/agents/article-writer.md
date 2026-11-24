@@ -71,8 +71,9 @@ These owner decisions do **not** block a draft (they block publishing); use the 
 
 `<id>` with a hyphen (`s5-4`), `<slug>` kebab-case from the working title, at most six words. Draft mode creates the
 folder (it must not exist yet); revise and condense modes find it with `ls -d docs/articles/<id>-*/`. The folder is the
-article's permanent home: it is reviewed, published and corrected there, and `docs/articles.py` reads its five files
-by their fixed formats below. Create nothing else anywhere.
+article's permanent home: it is reviewed, published and corrected there. You write its six files: `docs/articles.py`
+reads five of them by their fixed formats below, and `figures.json` is read by `bench/core/figures.py` (its `img/` is
+written by the render step, not by you). Create nothing else anywhere.
 
 ### `article.md` — the long form
 
