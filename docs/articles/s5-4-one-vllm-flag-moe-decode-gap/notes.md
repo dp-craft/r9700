@@ -1,4 +1,4 @@
-# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2)
+# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24)
 
 ## Gate
 
@@ -16,7 +16,8 @@ is a publishing decision per plan §7 ("not a visual dependency"), so the draft 
   source and editor are `[OWNER: …]` placeholders; it states that an LLM agent drafted from the owner's reports.
 - **`MEASURED` declared once per section (§2.4):** used in Results ("All figures in this section are `MEASURED` …
   unless tagged") and in the key-table lead-in. Pending owner approval (exception to iron rule 1 for articles).
-- **G10:** not needed for this post; its image is a chart (F1p), which is blocked on G4 and G1 instead.
+- **G10:** not needed for this post; its image is a chart (F1p). Since the figures.json pass (2026-11-24) F1p is the
+  `feed` variant of F1 in `figures.json`, rendered 2026-11-24 as `img/F1-feed-1080x1080.png` (`ready`).
 - **Owner decision 2 (correctness check):** speed-only. "Correctness not yet checked" is in the subtitle (first
   screen), the summary and the post's caveat. OWNER: if the check runs first, replace the Limits paragraph, the
   subtitle and the post caveat with its result.
@@ -48,8 +49,85 @@ is a publishing decision per plan §7 ("not a visual dependency"), so the draft 
    arms logged `Capturing CUDA graphs (FULL): 0it` while the DFlash arms captured graphs (the MTP K=4 arm, 5 tokens,
    would also fall below 8). `INFERRED` by the writer from `sly-official/_engine.env`; the source docs call the cause
    OPEN. Worth one boot with a capture size of 1 before any article states it.
+10. DECIDED (owner, 2026-11-24): "legyen őszinte amit generálunk" (what we generate must be honest), option (a).
+   The figure tool's `INFERRED` tag on F5's 219.8 / 205.0 / 174.5 stays; the article now says the same thing the
+   figure says: client-clock rates computed from the measured rows, (gen_tokens − 1) ÷ (total_s − ttft_s), not a field
+   the probe stored (the stored fields hold Radiance's server timing). Applied in the correction section's Ornith
+   paragraph, the F5 caption, Appendix B's Radiance paragraph and ledger #64. No tool change, no number change.
+   Writer's extension, for the owner to confirm: the Ornith prefill 13,059 / 8,029 / 5,301 (ledger #65) is computed
+   the same way (prompt ÷ TTFT per request) and printed in the same sentence, so it got the same `INFERRED` tag and
+   description; otherwise one sentence would carry two tags for two numbers of one kind. OWNER: revert #65 to
+   `MEASURED` if the decision was meant for F5's decode only. The vLLM rows' `decode_tok_s` / `prefill_tok_s` are
+   stored fields and stay `MEASURED`.
+11. DECIDED (owner, 2026-11-24): "a claimed nem jelenti, hogy nem lehet tovább optimalizálni, tehát ott szándékosan
+   megálltunk" (CLAIMED does not mean it cannot be optimised further; we deliberately stopped there). The 200 line
+   stays `CLAIMED` as the owner's target, relabelled "~200 tok/s target" in `figures.json` (was "~200 tok/s target,
+   called out of reach"); the F5 alt now ends "a dashed line at the 200 tokens-per-second target". Source check:
+   1746 §Summary says Ornith "reached the target of about 200 t/s decode"; the earlier verdicts were "200 t/s is not
+   demonstrated for any 35B on this card" and "Probably not" (1630 meta and §9) and "no candidate found" (1702, now
+   corrected), so "called out of reach" overstated them and is gone. The thesis that the earlier verdict fell stays
+   (1702's correction box and 1746 §Summary support it). Wording changed so that ~200 tok/s reads as a goal, not a
+   ceiling: the correction section (target = goal, not a limit; for Qwen on Sly "where we stopped, not a proven
+   limit", with 1630 §8's unrun experiments named), the F5 caption, "Where the flag loses" (110.2 is "a measurement,
+   not its limit"), Recommendation 5 ("Do not count on ~200 tok/s from this combination as we ran it ... further
+   tuning is untested either way"), and the post's closing line ("a different 35B setup did reach our decode
+   target"). Ledger #10 relabelled `CLAIMED` (was "MEASURED context"). F5 was re-rendered 2026-11-24 (`figures.py render
+   --png`, every `expect` matched) and is `ready`; the figure-review pass below revised its spec again, so `img/` is
+   stale until the main session re-renders.
+
+## figures.json pass (2026-11-24)
+
+- `figures.json` written for F1–F5; `python3 bench/core/figures.py check --spec <folder>/figures.json` exits 0 on
+  the first run: 37 `expect` checks (27 cell values, 6 stacked totals, 1 ratio, 3 crossings) all match the article,
+  no `no expect` warnings, layout passes for the article preset and the F1 `feed-1x1` variant. `render` not run.
+- `rounding: half_up`, because the ledger prints `EMULATION` prefill at 100k as 3,679 from a mean of exactly 3678.5
+  (half-even would print 3,678). No other printed value sits on a tie.
+- No number in the article changed. The figure titles, subtitles and footers print only numbers already in the
+  ledger (row FJ1 in sources.md lists them).
+- Statistic per figure: mean of `kind=request` rows everywhere; never the aggregate rows' p50 (so 14.22 is never a
+  cell value). F5 uses the derived client-clock decode, not the Radiance rows' `decode_tok_s` field (server timing,
+  219.9 / 205.4 / 175.2).
+- Spec texts that differ from the earlier figures.md plan (to fit the presets): F1 title drops "prefill cost in the
+  second panel" (now in the subtitle); F2 title rephrased with the same numbers; F4 tick label "~150 ms expansion
+  floor (estimate)"; F5 reference label "~200 tok/s target, called out of reach" (dates stay in the caption;
+  relabelled "~200 tok/s target" by owner decision 11, 2026-11-24).
+- Done in the embed pass below: the five spec blocks are replaced by the rendered SVGs; post.md names the PNG.
+
+## Embed pass (2026-11-24)
+
+- The main session rendered F1–F5 with `figures.py render --png` (exit 0, every `expect` matched); this pass did not
+  re-render. article.md embeds `img/F1.svg` … `img/F5.svg`; each block is now the image (the alt text is the image's
+  alt, taken verbatim from `figures.json` / `img/values.md` so the article and the rendered figure carry the same alt)
+  followed by a `**Figure F<n>.**` caption. The figure's title, subtitle and footer are in the image, so the caption
+  no longer repeats a title line. No separate visible "Alt text:" line: it would print the image alt twice.
+- Alt texts changed to the rendered ones: F1 adds "(EMULATION)" and "with 6.6× marked at 10k"; F3 adds the measured
+  256-token totals (17.1/4.4, 27.1/16.1, 43.1/34.7 s, all already in the ledger, #FJ1 and the F2 rows). F2, F4, F5
+  unchanged. Post alt adds "marked 6.6×" (the feed figure prints it).
+- Caption edits, to match what the rendered figures show (no number changed or added):
+  F2 says the generation segment is total minus TTFT, `INFERRED`, drawn lighter (the rendered legend and footer say so);
+  F3 says each panel has its own time scale and that the lines (mean decode rate) end at or slightly below the
+  measured mean totals (the line values at 256 tokens, in `img/F3-table.md`, are 0.0–0.4 s below the dots: averaging
+  rates rather than times across 3 requests);
+  F4 says one run-wide tokens-per-step value per backend is applied to all three depths (the rendered footer);
+  F5 states the client-clock decode definition (the rendered subtitle). (Item 10 was decided later the same day:
+  the caption now gives the tag as well.)
+- **Feed image observation (main session, no tool change asked):** the 1:1 feed PNG `img/F1-feed-1080x1080.png` is
+  about 40% empty space below the bars. Looking at it in this pass: the two bars and the 6.6× label occupy roughly
+  y 430–690 of 1,080 px; there is a band of about 160 px between the subtitle and the bars and about 150 px between
+  the axis title and the footer. A taller bar band (or a 4:5 crop) would use the frame better; for the owner and the
+  figure-tool owners to decide, not changed here.
 
 ## Could not verify / discrepancies found
+
+- **Ornith decode tag: article `INFERRED`, sources `MEASURED` (figure-review fact-check issue 14).** 1746 §Summary
+  ("219.8 t/s and 13,059 t/s (`MEASURED`)"), 1746 §Results and the skeleton (series-s5-vllm-radiance.md, S5.4 Key
+  numbers, "MEASURED, mean of 3") tag 219.8 / 205.0 / 174.5 (and the prefill 13,059 / 8,029 / 5,301) `MEASURED`. The
+  article tags them `INFERRED` by owner decision 10: the Radiance rows' stored `decode_tok_s` / `prefill_tok_s` hold the
+  engine's server timing (unrounded values such as 224.4279…, means 219.93 / 205.40 / 175.17), and the printed values
+  are client-clock rates computed from `gen_tokens`, `ttft_s`, `total_s`. A later errata pass must not "fix" the article
+  back to `MEASURED`. OWNER: decide whether 1746 gets a dated NOTE saying so.
+- **1746's "4.3x" at 100k** is a double rounding; the article prints 4.2× (see the figure-review pass above). OWNER:
+  dated NOTE in 1746.
 
 - **Ornith decode and prefill statistic (1746).** The committed rows' `decode_tok_s` field for the Radiance arm is the
   engine's own server timing; its means are 219.93 / 205.40 / 175.17. 1746 prints 219.8 / 205.0 / 174.5, which the
@@ -154,7 +232,115 @@ Also, by the same rule, the article's disclosure block no longer says "my benchm
 "the author's", so the article never mixes "I" and "we". OWNER: if the disclosure should be in the owner's first
 person, the body's "we" has to be reconsidered with it.
 
+## Figure-review pass (2026-11-24) — fact-check of the figures (VERDICT major) and reader review (VERDICT minor)
+
+Nothing disputed. `figures.py check` exit 0 after the spec edits (render not run, as instructed); `articles.py check`
+0 errors, 0 warnings.
+
+**A number changed: the 100k decode ratio 4.3× → 4.2×.** Annotating the 50k and 100k ratios on F1 (reader issue 4)
+made the tool compute the 100k ratio from the unrounded means: 67.2733 ÷ 15.8400 = 4.247 → 4.2×; `check` stopped with
+exit 5 against the article's 4.3×. The 4.3× was a double rounding (67.3 ÷ 15.8 = 4.26), inherited from 1746 §What moved
+the needle ("6.6x / 6.0x / 4.3x"); the earlier ledger's "unrounded 4.25" was the 2-decimal form of 4.247. Under owner
+decision 10 (the text says what the figure computes) the article now prints 4.2× in all eight places, with a one-line
+rounding note under the key table (67.3 ÷ 15.8 = 4.26 vs 4.247). The other ratios and percentages do not move (6.6,
+6.0, 3.9, 1.7, 1.2, −13.8 / −21.5 / −13.7 recomputed from the unrounded means). OWNER: 1746's "4.3x" needs a dated
+NOTE in an errata pass (this writer may not edit it).
+
+**Must-fix 1 (generation time tag):** article.md "Why it matters" now tags 15 s / 2.3 s `INFERRED` (difference of
+measured times per request, then the mean), as F2 draws it; ledger #32 provenance changed.
+**Must-fix 2 (F5 footer legend vs the CLAIMED target line):** spec-only fix (b): the footer now states the legend
+itself ("INFERRED: hollow dots and mean ticks (from measured times) · dashed line: the owner's ~200 tok/s target
+(CLAIMED), not data"), which suppresses the tool's generic "dashed/lighter = INFERRED" key; the reference label reads
+"~200 tok/s target (CLAIMED)". The underlying tool behaviour stays a tool issue (below).
+**Should-fix 3 (scope of "reached ~200"):** heading "… on this card at 10k and 50k"; correction section adds "above
+the target at 10k and 50k, below it at 100k"; Recommendation 5 rewritten with 219.8 / 205.0 / 174.5 tagged `INFERRED`;
+post "… at 10k and 50k context". Ledger R27.
+**Should-fix 4:** Appendix C tags our 219.8 `INFERRED`; its header now "All `CLAIMED` unless tagged".
+**Should-fix 5:** F1 and F2 captions tag every ratio and percentage `INFERRED`.
+**Should-fix 6:** F2 title "3.9× faster"; footer names the ratios INFERRED.
+**Should-fix 7:** feed subtitle tags 13.8% INFERRED; feed footer adds the drafter (7 draft tokens) and one request at a
+time; feed alt and post alt match (also reader issue 2).
+**Should-fix 8:** F5 subtitle names the MTP head with 3 draft tokens; footer and caption list the drafter among the
+differences.
+**Should-fix 9:** F1 subtitle starts "Qwen3.5-35B-A3B MXFP4".
+**Should-fix 10:** F2 legend "generating the rest of the 256 tokens"; caption "generation time (tokens 2–256 …)".
+**Should-fix 11:** F3 lead-in tags the TTFT differences and per-token savings `INFERRED`.
+**Should-fix 12:** figures.md now points to `figures.json` for every title, subtitle, footer and alt, and quotes them
+only where a choice is explained.
+**Should-fix 13:** item 11's stale sentence replaced.
+**Should-fix 14:** recorded below under "Could not verify / discrepancies".
+**Should-fix 15:** chose the inline tag: the correction section's first mention reads "the owner's target (`CLAIMED`:
+a stated goal, not a measurement)"; the F5 caption and figure label carry `CLAIMED` too. OWNER: iron rule 1 defines
+`CLAIMED` as external with a source; an owner's goal is neither measured nor external. If you prefer "target (a goal,
+not data)" without a provenance key, change the correction section, the F5 caption, the F5 `refs` label and
+provenance, and ledger #10 together (the tool requires a provenance on every `refs` entry, so the spec would need
+another key; a tool question).
+**Should-fix 16 (F5 label beside the target line):** tool issue (below). The axis is now 140–240 (reader issue 10),
+which widens the spread; whether the 174.5 label still lands right of the 200 line shows only after the re-render.
+
+**Reader review (figures), per issue:**
+1. F2 colours: segments now `accent3` (prompt) and `accent2` (generation); grey and blue keep meaning the backends;
+   caption says the segment colours mark phases. Ornith in F5 moved from `accent1` to `accent5` for the same reason.
+2. Feed conditions: fixed (fact-check 7).
+3. "INFERRED" in the feed label: kept, because owner decision 10 asks the figure to say what is computed; the label
+   now reads "6.6× faster (INFERRED, ratio of means)" and the feed footer explains "INFERRED = computed from measured
+   means". F1's footer carries the same key. Partly applied.
+4. Ratios at 50k and 100k: annotated (6.0×, 4.2×); see the 4.3 → 4.2 change above.
+5. Prefill percentages: annotated on the triton_unfused prefill bars via `pct_change` (−13.8 / −21.5 / −13.7,
+   printed with a hyphen-minus by the tool).
+6. "ctx 262,000" → "window 262,000"; footer names "DFlash drafter (speculative decoding), 7 draft tokens · one request
+   at a time".
+7. 50k label detached from the bar end: tool issue.
+8. F2 prompt-time cost not readable: the form takes no segment labels (tool issue); the extra prompt time 0.28 / 2.85 /
+   4.22 s is now in the F2 footer and caption.
+9. F3 axis labelling: footer explains that the legend's "model" lines are an estimate; caption says the 10k crossing
+   sits at the left edge because the lines start 0.28 s apart. The y-axis title, the formula on the x-axis label and
+   the word "model" are hardcoded in the form: tool issue.
+10. F5 scale and label placement: axis domain 140–240 (caption states it and that the scale is not F1's); label
+    placement is a tool issue.
+11. F5 key mismatch: the footer now names hollow dots and mean ticks as INFERRED and the dashed line as the target;
+    drawing mean ticks solid is a tool issue.
+12. Ornith per-request values: new table in Appendix A (9 rows; TTFT, total and prompt tokens `MEASURED`, rates
+    `INFERRED`), ledger R24.
+13. F4 floor on every depth: the reference is now a line across the plot at 150 ms, and the caption says why it
+    applies at every depth.
+14. F5 alt starts with the model and engine.
+15. F1 prefill rep dots removed (spread printed in Appendix A; caption says so).
+16. One INFERRED convention across forms: tool issue; each footer written in this pass names its own marks.
+Reader questions: drafter and concurrency now on F1 (both variants); F3 lines were not extended past 256 tokens (no
+measured reply was longer; a longer line would be a projection beyond the data, and Limits already states the
+direction); F5 scale difference stated in the caption.
+
+### Figure tool issues (for the owner)
+
+`bench/core/figures.py` changes need the owner's yes; none made.
+- (fact-check 2, reader 11, reader 16) Reference lines are drawn dashed, the same style as INFERRED marks, and the
+  generic footer key "dashed/lighter = INFERRED" then covers a CLAIMED or MEASURED reference. Suggest: draw refs in a
+  style the INFERRED key does not use (thin solid `--ink2`), print a non-INFERRED ref's provenance in its label, and draw
+  `dot_strip` mean ticks solid (hollow dots alone carry INFERRED). One INFERRED convention across forms (lighter +
+  dashed outline) with one key text.
+- (fact-check 16, reader 10, reader 7) Value labels next to rep dots: in `dot_strip` the mean label sits right of the
+  farthest dot and is pushed across a reference line (F5 100k "174.5" right of the 200 line); in `paired_bars` the mean
+  label sits right of an outlying dot, away from the bar end (F1 50k "92.9" beside the 111 dot). Suggest a fixed value
+  column, or a leader from the bar end/tick.
+- (reader 8) `stacked_split` cannot label segments or annotate a row; the flag's extra prompt time had to go into the
+  footer.
+- (reader 9) `crossing`: no y-axis title (the unit sits in each panel header), the formula is hardcoded into the
+  x-axis label, and the legend says "(model, INFERRED)" where "estimate" would not be misread as the LLM.
+- (reader 3) A derived annotation always gets the capitalised INFERRED tag; a feed variant might want a plain-language
+  form ("computed") with the key in the footer. Owner decision 10 may settle this the other way.
+- `pct_change` prints a hyphen-minus ("-13.8%") where the article prints a true minus ("−13.8%").
+
 ## Cut candidates (for the condense pass; not applied)
+
+### From the figures reader review (2026-11-24), copied, not applied
+
+- article.md F4 and its caption: F4 is F1's decode bars inverted and scaled by a near-constant (2.88 vs 2.95); its only
+  new content is the ~150 ms floor, which could go into the arithmetic table that already holds ~150 ms vs ~173 ms.
+  About 90 words plus a figure. Keep it if the floor line is meant as the visual proof of the mechanism.
+- article.md F2 or F3: F3's 256-token dots repeat F2's totals. If one goes, F2 is the more replaceable, provided F3
+  gets the TTFT offsets (now in F2's footer and caption). About 70 words. The reviewer lists it, does not demand it.
+
 
 - Appendix D (terms) repeats definitions already given inline; keep only if the reader review asks for it.
 - Appendix C (external figures) is context only; could shrink to the Capicua25x line, the one that corroborates the

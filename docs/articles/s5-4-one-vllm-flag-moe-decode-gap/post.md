@@ -1,4 +1,4 @@
-<!-- post · S5.4 · image: F1 phone variant, not drawn yet -->
+<!-- post · S5.4 · image: img/F1-feed-1080x1080.png -->
 
 One vLLM flag took a 35B-A3B MXFP4 MoE model from 16.6 to 110.2 tok/s decode at 10k context on a single AMD Radeon AI PRO R9700.
 
@@ -10,7 +10,7 @@ The gain narrows with context, and prefill gets slower with the flag, so it is n
 
 Caveat: the faster backend runs BF16 activations instead of the checkpoint's quantized ones, and its output has only had a sanity prompt. Treat it as a speed result until a token-agreement check against the default is done; the article says what that check is.
 
-The article also corrects our own earlier verdict on how fast a 35B can decode on this card.
+The article also corrects an earlier verdict of ours: a different 35B setup did reach our decode target on this card at 10k and 50k context.
 
 Setup: a community vLLM build for RDNA4 (Sly 1.9.1, vLLM 0.32.0), amd/Qwen3.5-35B-A3B-MXFP4 with a speculative-decoding drafter (DFlash), one request at a time, power cap 210 W, cold prompts, mean of 3 requests per depth.
 
@@ -20,8 +20,8 @@ Full stack, commands, row labels and per-request values: <ARTICLE-LINK>
 
 ---
 
-**Image:** Figure F1, phone variant (the 10k pair alone, two bars, 1080×1080, prefill cost in the subtitle); see
-figures.md. Not drawn yet.
+**Image:** `img/F1-feed-1080x1080.png` (Figure F1, phone variant: the 10k pair alone, two bars, 1080×1080 PNG,
+prefill cost in the subtitle, drafter and one-request-at-a-time conditions in the footer; spec revised 2026-11-24,
+re-render pending, source `img/F1-feed.svg`).
 
-**Alt text:** Two horizontal bars for one AMD R9700 at 10k tokens of context: the default MoE backend decodes at 16.6
-tokens per second, the triton_unfused backend at 110.2. Subtitle: prefill is 13.8% slower with the flag.
+**Alt text:** Two horizontal bars for one AMD R9700 at 10k tokens of context, with a speculative-decoding drafter and one request at a time: the default MoE backend decodes at 16.6 tokens per second, the triton_unfused backend at 110.2, marked 6.6× faster. Subtitle: prefill is 13.8% slower with the flag.

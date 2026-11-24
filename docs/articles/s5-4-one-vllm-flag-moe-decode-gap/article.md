@@ -37,7 +37,7 @@ On one R9700, the 35B-A3B mixture-of-experts model `amd/Qwen3.5-35B-A3B-MXFP4` d
 at 10k, 50k and 100k tokens of context under vLLM's default MoE backend for this checkpoint, `EMULATION`. A code
 reading that afternoon predicted why: that backend expands all 256 experts of every layer from 4-bit to BF16 on every
 forward pass, about 96 GB of memory traffic per step (`INFERRED`). Adding one flag, `--moe-backend triton_unfused`,
-lifted decode to 110.2, 92.9 and 67.3 tok/s: 6.6× at 10k and 4.3× at 100k (`INFERRED` ratios of measured means,
+lifted decode to 110.2, 92.9 and 67.3 tok/s: 6.6× at 10k and 4.2× at 100k (`INFERRED` ratios of measured means,
 3 requests per depth, with a speculative-decoding drafter, one request at a time). It costs 13.7–21.5% of prefill speed
 (`INFERRED` from measured means), and its output has had only a sanity prompt, so treat it as a speed result until a
 token-agreement check is run.
@@ -58,17 +58,20 @@ the mean of 3 requests (`MEASURED`). Campaign `2026-11-04-1527-ornith15-radiance
 |---|---:|---:|---:|---|---|---|
 | 10k (10,157–10,159) | 16.6 | **110.2** | 6.6× (`INFERRED`) | 5,739 → 4,946 (−13.8%, `INFERRED`) | ~173 → ~27 ms | `dflash-k7-10000`, `dflash-unfused-10000` |
 | 50k (49,324–49,327) | 15.4 | **92.9** | 6.0× (`INFERRED`) | 4,740 → 3,721 (−21.5%, `INFERRED`) | ~187 → ~32 ms | `dflash-k7-50000`, `dflash-unfused-50000` |
-| 100k (97,950–97,953) | 15.8 | **67.3** | 4.3× (`INFERRED`) | 3,679 → 3,175 (−13.7%, `INFERRED`) | ~182 → ~44 ms | `dflash-k7-100000`, `dflash-unfused-100000` |
+| 100k (97,950–97,953) | 15.8 | **67.3** | 4.2× (`INFERRED`) | 3,679 → 3,175 (−13.7%, `INFERRED`) | ~182 → ~44 ms | `dflash-k7-100000`, `dflash-unfused-100000` |
 
 KV cache capacity at boot (`MEASURED`, server log): 305,666 tokens with `EMULATION`, 448,702 with `triton_unfused`.
 Peak VRAM per run (`MEASURED`, sampled): 31,597 and 31,327 MiB of 32,624. The step time is tokens produced per step
-(2.88 and 2.95, from the server's draft counters) divided by the decode rate.
+(2.88 and 2.95, from the server's draft counters) divided by the decode rate. Ratios and percentage changes are
+computed from the unrounded means, so a ratio of the printed values can differ in the last digit: at 100k, 67.3 ÷ 15.8
+gives 4.26, while the unrounded means (67.273 and 15.840) give 4.247, printed 4.2×.
 
 ## Why it matters: a 3B-active model that decoded like a much larger one
 
 The request shape is an agent's turn: a code-review prompt of 10k to 100k tokens, and a reply that starts with the
 model's reasoning. At 10k, generating a 256-token reply took about 15 seconds after the prompt was read under the
-default backend, and about 2.3 seconds with the flag (`MEASURED`, mean of total time minus time to first token).
+default backend, and about 2.3 seconds with the flag (`INFERRED` from the measured times: the mean of total time minus time to
+first token per request).
 
 The model is a mixture of experts (MoE): 35B parameters in total, about 3B active per token (the "A3B" in its name),
 because each token is routed to 8 of 256 experts per layer (`CLAIMED`, model name and `config.json`). Its weights are
@@ -140,11 +143,12 @@ probe are in Appendix B.
 
 All figures in this section are `MEASURED` means of 3 requests from the two runs in the key table unless tagged.
 
-### Decode rose 6.6× at 10k and 4.3× at 100k with one flag
+### Decode rose 6.6× at 10k and 4.2× at 100k with one flag
 
 `EMULATION` held decode between 15.4 and 16.6 tok/s across an about tenfold change in context. `triton_unfused`
 decoded at 110.2 tok/s at 10k, 92.9 at 50k and 67.3 at 100k. The ratio is 6.6× at 10k (110.2 vs 16.6), 6.0× at 50k
-(92.9 vs 15.4) and 4.3× at 100k (67.3 vs 15.8), all `INFERRED` from the row pairs in the key table. Quote the pair
+(92.9 vs 15.4) and 4.2× at 100k (67.3 vs 15.8), all `INFERRED` from the unrounded means of the row pairs in the key
+table. Quote the pair
 with the depth; the 10k ratio does not hold at 100k.
 
 The flat line under `EMULATION` is a clue in itself. A cost that does not grow with context is a cost paid per forward
@@ -162,17 +166,14 @@ The step time tells the same story in different units (`INFERRED`): about 173 ms
 `EMULATION`, about 27 ms with the flag (about 6.5× shorter, `INFERRED`). Tokens per step barely changed (2.88 vs 2.95), so the drafter's acceptance is
 not what moved; the cost of each step is.
 
-> **FIGURE F1 (spec, not drawn yet):** One vLLM flag: 35B-A3B MXFP4 decode 16.6 → 110.2 tok/s at 10k (Sly 1.9.1,
-> R9700); prefill cost in the second panel
->
-> *Caption:* Decode rate per request for the two MoE backends at three context depths (bars: mean of 3 requests; dots:
-> each request), with prefill rate in the aligned right panel. The decode gain is 6.6× at 10k (110.2 vs 16.6 tok/s)
-> and narrows to 4.3× at 100k (67.3 vs 15.8); prefill is 13.7–21.5% slower with the flag (`INFERRED`). Three depths,
-> so no curve is fitted.
->
-> *Alt text:* Paired horizontal bar chart, three rows for 10k, 50k and 100k tokens of context. Default backend bars
-> at 16.6, 15.4 and 15.8 tokens per second; triton_unfused bars at 110.2, 92.9 and 67.3. A second panel shows prefill
-> falling from 5,739 to 4,946, 4,740 to 3,721 and 3,679 to 3,175 tokens per second.
+![Paired horizontal bar chart, three rows for 10k, 50k and 100k tokens of context. Default backend (EMULATION) decode bars at 16.6, 15.4 and 15.8 tokens per second; triton_unfused bars at 110.2, 92.9 and 67.3, marked 6.6×, 6.0× and 4.2× faster. A second panel shows prefill falling from 5,739 to 4,946, 4,740 to 3,721 and 3,679 to 3,175 tokens per second, marked −13.8%, −21.5% and −13.7%.](img/F1.svg)
+
+> **Figure F1.** Decode rate for the two MoE backends at three context depths (bars: mean of 3 requests; dots: each
+> request), with the mean prefill rate in the aligned right panel (no dots there: the three requests of a cell differ
+> by a few tok/s, Appendix A). The decode gain is 6.6× at 10k (110.2 vs 16.6 tok/s), 6.0× at 50k and narrows to 4.2× at
+> 100k (67.3 vs 15.8); prefill is 13.8%, 21.5% and 13.7% slower with the flag (ratios and percentages `INFERRED`, from
+> the unrounded means). Every bar is with the DFlash drafter, one request at a time. Three depths, so no curve is
+> fitted.
 
 ### Prefill got 13.7–21.5% slower, and the per-request gain shrank from 3.9× to 1.2× with depth
 
@@ -187,39 +188,35 @@ no explanation for that, and the per-request prefill values are tight (Appendix 
 For a whole request (cold prompt plus 256 generated tokens) the two effects pull in opposite directions. Total time
 fell from 17.1 to 4.4 s at 10k (3.9× faster), from 27.1 to 16.1 s at 50k (1.7×) and from 43.1 to 34.7 s at 100k
 (1.2×) (ratios `INFERRED`). At 100k the cold prompt takes most of the request, so the decode gain moves the total much
-less than the 4.3× decode ratio suggests.
+less than the 4.2× decode ratio suggests.
 
-> **FIGURE F2 (spec, not drawn yet):** Where a request's time goes: prompt reading vs generation, per backend, at 10k,
-> 50k and 100k (Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700)
->
-> *Caption:* Each bar is one backend at one depth, split into time to first token (reading the prompt) and generation
-> time (256 tokens), means of 3 requests. The flag shrinks the generation segment at every depth and lengthens the
-> prompt segment; at 100k the request is 1.2× faster in total (43.1 vs 34.7 s), against 3.9× at 10k (17.1 vs 4.4 s).
->
-> *Alt text:* Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and
-> generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k.
+![Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k.](img/F2.svg)
+
+> **Figure F2.** Each bar is one backend at one depth, split into time to first token (reading the prompt) and
+> generation time (tokens 2–256; the first token arrives with the time to first token), means of 3 requests; the
+> generation segment is total time minus time to first token (`INFERRED`, drawn lighter). The two segment colours mark
+> the two phases, not the backends of the other figures. The flag shrinks the generation segment at every depth and
+> lengthens the prompt segment, by 0.28, 2.85 and 4.22 s at 10k, 50k and 100k (`INFERRED`, differences of the means); at
+> 100k the request is 1.2× faster in total (43.1 vs 34.7 s), against 3.9× at 10k (17.1 vs 4.4 s) (ratios `INFERRED`).
 
 ### The flag won total time at every depth once a reply passed about 7, 53 or 88 tokens
 
 The decision is decode against prefill, and the two meet at a reply length. With the flag, the prompt costs extra
-seconds (0.28 s at 10k, 2.85 s at 50k, 4.22 s at 100k: the TTFT differences of the means) and every generated token
-saves time (about 51, 54 and 48 ms per token at the measured decode rates). The flag pays for itself once a reply is
+seconds (0.28 s at 10k, 2.85 s at 50k, 4.22 s at 100k: the TTFT differences of the means, `INFERRED`) and every
+generated token saves time (about 51, 54 and 48 ms per token at the measured decode rates, `INFERRED`). The flag pays for itself once a reply is
 longer than about 7 tokens at 10k, 53 tokens at 50k and 88 tokens at 100k (`INFERRED`: 1 + extra TTFT ÷ saving per
 token, from the means, where the 1 counts the first token, which arrives with the TTFT; the estimate assumes a cold
 prompt and a constant decode rate over the reply). All three break-even points sit
 inside the 256 tokens we measured, and the measured totals agree: the flag won every depth.
 
-> **FIGURE F3 (spec, not drawn yet):** When the flag pays: total request time against reply length, both backends, at
-> 10k, 50k and 100k (Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700, cold prompts)
->
-> *Caption:* Three small panels, one per depth. Each line is TTFT + (reply length − 1) ÷ decode rate for one backend
-> (the first token arrives with the TTFT), from the measured means, over 1–256 generated tokens; the measured
-> 256-token totals are marked as points. The lines cross at about 7, 53 and 88 tokens (`INFERRED`); past the crossing
-> the flag is faster.
->
-> *Alt text:* Three line charts of request time against reply length from 1 to 256 tokens. In each, the default
-> backend starts lower and rises steeply; triton_unfused starts higher and rises slowly. The lines cross at about 7
-> tokens at 10k, 53 at 50k and 88 at 100k.
+![Three line charts of request time against reply length from 1 to 256 tokens. In each, the default backend starts lower and rises steeply; triton_unfused starts higher and rises slowly. The lines cross at about 7 tokens at 10k, 53 at 50k and 88 at 100k. Measured 256-token totals: 17.1 and 4.4 seconds at 10k, 27.1 and 16.1 at 50k, 43.1 and 34.7 at 100k.](img/F3.svg)
+
+> **Figure F3.** Three small panels, one per depth, each with its own time scale. Each line is TTFT + (reply length − 1)
+> ÷ decode rate for one backend (the first token arrives with the TTFT), from the measured means, over 1–256 generated
+> tokens; the dots are the measured 256-token totals. The lines use the mean decode rate of the 3 requests, so they
+> end at or slightly below the measured mean totals. The legend calls the lines "model": they are this estimate, not
+> measurements (`INFERRED`, drawn dashed). The lines cross at about 7, 53 and 88 tokens (`INFERRED`); past the crossing
+> the flag is faster. At 10k the two lines start 0.28 s apart, so the crossing sits at the left edge of its panel.
 
 ### The KV pool grew by about half, and at least 1 GiB of VRAM stayed free
 
@@ -282,24 +279,21 @@ is arithmetic on estimates (`INFERRED`), not a profile. Two corollaries held: de
 (15.4–16.6 tok/s), and prefill stayed fast (5,739 tok/s at 10k), because the same fixed cost is spread over thousands
 of prompt tokens per forward pass.
 
-> **FIGURE F4 (spec, not drawn yet):** Time per decode step: `EMULATION` stays at ~173–187 ms at every depth,
-> `triton_unfused` grows from ~27 to ~44 ms (Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700)
->
-> *Caption:* Estimated time per decode step for each backend at 10k, 50k and 100k (`INFERRED`: tokens per step from
-> the server's counters ÷ measured mean decode rate). A dashed tick on the 10k `EMULATION` bar marks ~150 ms, the
-> bandwidth floor of the expert expansion at 640 GB/s and full efficiency (an estimate, not a profile). The default
-> backend's step is flat with depth, as a fixed per-pass cost would be; with the flag, the remaining step grows with
-> context.
->
-> *Alt text:* Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and
-> 182 milliseconds, with a marker at 150 on the first; triton_unfused steps of about 27, 32 and 44 milliseconds.
+![Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a dashed line at 150 across all rows; triton_unfused steps of about 27, 32 and 44 milliseconds.](img/F4.svg)
+
+> **Figure F4.** Estimated time per decode step for each backend at 10k, 50k and 100k (`INFERRED`: tokens per step
+> from the server's counters ÷ measured mean decode rate; one run-wide tokens-per-step value per backend, applied to
+> all three depths). A dashed line at ~150 ms marks the bandwidth floor of the expert expansion at 640 GB/s and full
+> efficiency (an estimate, not a profile, `INFERRED`); it crosses all three `EMULATION` bars because the expansion is
+> paid once per forward pass at every depth. The default backend's step is flat with depth, as a fixed per-pass cost
+> would be; with the flag, the remaining step grows with context.
 
 **Why the flag helps.** `triton_unfused` is vLLM's unfused Triton MoE backend. It passes the device check on RDNA
 cards and accepts this model's SiLU activation, but it does not take MXFP4 activations, so vLLM falls back to BF16
 activations with it. The log line reads: `No Mxfp4 MoE backend supports activation=QuantKey(u8,...) for the deployment
 configuration. Falling back to 'TRITON_UNFUSED' with BF16 activations.` Our reading is that it works from the 4-bit
 weights of the experts a step actually routes to instead of expanding all of them first (`INFERRED`; we did not
-profile it). The 4.3× at 100k against 6.6× at 10k fits that picture: once the fixed dequantization cost is gone, work
+profile it). The 4.2× at 100k against 6.6× at 10k fits that picture: once the fixed dequantization cost is gone, work
 that grows with context becomes a visible share of each step (step time ~27 ms at 10k, ~44 ms at 100k, both
 `INFERRED`).
 
@@ -307,23 +301,31 @@ that grows with context becomes a visible share of each step (step time ~27 ms a
 time of 40–60 ms and decode of 40–80 tok/s. The test gave about 27 ms and 110.2 tok/s at 10k. The direction was right;
 the size was underestimated.
 
-## A correction to our own verdict: a different 35B did reach ~200 tok/s on this card
+## A correction to our own verdict: a different 35B did reach ~200 tok/s on this card at 10k and 50k
 
 This section corrects our own earlier written conclusion, as it happened on 2026-11-04. The ~200 tok/s figure was the
-owner's target: roughly twice the decode of the dense 27B we ran on the same image. We do not quote that 27B figure
-here, because three of our reports disagree on it.
+owner's target (`CLAIMED`: a stated goal, not a measurement): roughly twice the decode of the dense 27B we ran on the same image. We do not quote that 27B figure
+here, because three of our reports disagree on it. It is a goal, not a limit: it marks where we meant to stop
+optimising, and nothing in this article measures how fast this card can decode a 35B at best.
 
 At 16:30 our diagnosis report concluded that "200 t/s is not demonstrated for any 35B on this card" and put a
 realistic target at 110–170 tok/s. At 17:02 a follow-up report, written after the flag test, answered "does an
 alternative have a big chance of ~200 t/s?" with "no candidate found". Its step time was itself wrong: it used about
 37 ms per step at 10k, corrected at 17:46 to about 27 ms. Even at 27 ms, 200 tok/s needs about 5.4 tokens per step
-against the 2.95 measured here (`INFERRED`), so its conclusion for this model on this engine stands.
+against the 2.95 measured here (`INFERRED`), so this model on this engine, with the settings we ran, did not get
+there. That is where we stopped, not a proven limit: the diagnosis report ranked further experiments after the flag (a
+different checkpoint format, a sweep of drafters and draft lengths), and we did not run them once another setup had
+reached the target.
 
 A run started at 17:30 overturned the wider verdict, and the correction was written at 17:46.
 `keptn/ornith-1.5-35b-a3b-w4a8`, a different 35B-A3B model, served by native Radiance 1.16.0 with the model's own
 multi-token-prediction head proposing 3 tokens per step, decoded at **219.8, 205.0 and 174.5 tok/s** at 10k, 50k and
-100k on the same card, the same 210 W cap and the same probe (`MEASURED`, mean of 3 requests per depth). Its prefill
-was 13,059, 8,029 and 5,301 tok/s.
+100k on the same card, the same 210 W cap and the same probe (mean of 3 requests per depth): above the target at 10k
+and 50k, below it at 100k. Its prefill was 13,059,
+8,029 and 5,301 tok/s. These rates are `INFERRED`: we computed them from the measured times of each request, on the
+client clock, exactly as for the vLLM runs (decode: (generated tokens − 1) ÷ (total time − time to first token);
+prefill: prompt tokens ÷ time to first token), because the rate fields this probe stored for Radiance hold the
+engine's own server-side timing instead (Appendix B). Figure F5 carries the same tag.
 
 The conclusion for Qwen on Sly held; the search had missed a candidate. The 17:02 report's row for native Radiance
 covered only a Qwen3.6 FP8 file that does not fit on one card, and missed the Ornith 1.5 w4a8 entry in Radiance's own
@@ -334,15 +336,16 @@ What this does **not** show: that Radiance beats vLLM on the same model. Model, 
 precision all change together between these runs, and this data cannot separate them. Coding quality of the Ornith
 model is untested as well.
 
-> **FIGURE F5 (spec, not drawn yet):** Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: decode per request at 10k,
-> 50k and 100k against the ~200 tok/s target (R9700, 210 W)
->
-> *Caption:* Each dot is one request, the tick is the mean of 3 (219.8, 205.0, 174.5 tok/s); the dashed line is the
-> ~200 tok/s target our own report had called out of reach. A different model on a different engine; not a
-> comparison with the bars in Figure F1.
->
-> *Alt text:* Dot plot of nine requests at 10k, 50k and 100k tokens of context, with mean ticks at 219.8, 205.0 and
-> 174.5 tokens per second and a dashed line at 200.
+![Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a dashed line at the 200 tokens-per-second target.](img/F5.svg)
+
+> **Figure F5.** Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0, with the model's own multi-token-prediction head
+> proposing 3 tokens per step. Each dot is one request, the tick is the mean of 3 (219.8, 205.0, 174.5 tok/s). The rates
+> are computed from each request's measured times on the client clock, as for the vLLM runs: (generated tokens − 1) ÷
+> (total time − time to first token); hence the `INFERRED` tag and the hollow dots (each request is listed in
+> Appendix A). The dashed line is our ~200 tok/s target (`CLAIMED`), the goal at which we meant to stop optimising, not
+> a limit of the card; our earlier reports had judged it unlikely for a 35B here. The axis runs from 140 to 240 tok/s,
+> not from zero, so the spread between requests is visible; its scale is not that of Figure F1. Model, engine, weight
+> format, activations and drafter all differ from Figure F1: not a comparison with its bars.
 
 ## Where the flag loses or does nothing
 
@@ -352,7 +355,8 @@ model is untested as well.
 - **Long cold prompts.** At 100k, a request with a 256-token reply was only 1.2× faster in total (43.1 → 34.7 s).
 - **Arithmetic precision.** The checkpoint was quantized for MXFP4 activations; with this flag the experts run BF16
   activations. That is not the arithmetic the model was calibrated for, and its effect on output is unmeasured.
-- **The ~200 tok/s target.** Not reached with this model on this engine; the best was 110.2 tok/s at 10k.
+- **The ~200 tok/s target.** Not reached with this model on this engine; the best we measured was 110.2 tok/s at
+  10k. We stopped tuning this combination there, so that is a measurement, not its limit.
 - **Multi-token prediction.** On a related checkpoint (Ornith 1.5 MXFP4, whose prediction head's experts are
   unquantized BF16), vLLM refused to load the head with this backend (`not supported for unquantized MoE`), and two
   other backends refused it as well (`triton`: no SiLU support; `aiter`: device not supported), three boots in all.
@@ -415,7 +419,7 @@ the KV cache, from 11.37 GiB to about 9.5 GiB (`INFERRED`); its effect on speed 
   would apply to the new tokens of each turn, not the whole context (`INFERRED`); prefix reuse with this backend is
   untested.
 - **Three requests per depth, one boot per backend.** Two cells have wide spreads (above). *What it changes:* the
-  6.6× and 4.3× are ratios of means of 3; per-request values are printed so the spread can be judged.
+  6.6× and 4.2× are ratios of means of 3; per-request values are printed so the spread can be judged.
 - **One model, one image, one card, MXFP4 only.** The selection logic was read in this image's vLLM 0.32.0, for a
   checkpoint with MXFP4 weights and activations. *What it changes:* whether another vLLM build, another checkpoint or
   another GPU lands on `EMULATION` must be checked in its own log; the diagnostic line is in the Recommendation.
@@ -439,8 +443,10 @@ request at a time, 10k–100k-token prompts:
    change from the checkpoint's 4-bit format to BF16.
 4. **If you serve several users at once, measure at your concurrency first;** the gap should narrow there and we did
    not test it.
-5. **Do not expect ~200 tok/s from this combination.** On this card we measured that only with a different model on a
-   different engine (Ornith 1.5 w4a8 on native Radiance 1.16.0), whose coding quality is also untested. If you try
+5. **Do not count on ~200 tok/s from this combination as we ran it.** The best we measured with it was 110.2 tok/s
+   at 10k, and we stopped tuning it there; further tuning is untested either way. On this card only a different model
+   on a different engine reached the target: 219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k (`INFERRED`, client
+   clock; Ornith 1.5 w4a8 on native Radiance 1.16.0), and its coding quality is also untested. If you try
    native Radiance on a card that also drives your desktop, raise `--gpu-headroom-mib` above its default of 96.
 
 ## Reproduce
@@ -463,8 +469,8 @@ report, made on 2026-11-04, before this article was written.
 
 ## Appendix A — every request
 
-All `MEASURED`. Client-side clock; decode = (256 − 1) ÷ (total − TTFT); prefill = prompt tokens ÷ TTFT. Request 0 at
-10k is the first timed request after the warm-up.
+The two vLLM runs: all `MEASURED`. Client-side clock; decode = (256 − 1) ÷ (total − TTFT); prefill = prompt tokens ÷
+TTFT. Request 0 at 10k is the first timed request after the warm-up.
 
 <!-- ledger: 103 -->
 | Row label | Request | Prompt tokens | TTFT (s) | Total (s) | Prefill (tok/s) | Decode (tok/s) |
@@ -494,6 +500,26 @@ one summary row per depth with medians; this article quotes means of the request
 Server counters over each whole run (`MEASURED`): `EMULATION` 807 draft steps, 5,649 drafted tokens, 1,518 accepted
 (26.9%); `triton_unfused` 888 draft steps, 6,216 drafted, 1,734 accepted (27.9%), 482,494 prompt tokens, 0 cached.
 The `triton_unfused` counters include the 300-token sanity prompt.
+
+**The Ornith run** (the correction section; run `2026-11-04-1730-ornith15-w4a8-radiance` of the same campaign). Prompt
+tokens, TTFT and total are `MEASURED`; the two rate columns are `INFERRED`, computed by us from them with the same
+client-clock definitions as above. Every request generated 256 tokens.
+
+<!-- ledger: R24 -->
+| Row label | Request | Prompt tokens | TTFT (s) | Total (s) | Prefill (tok/s, `INFERRED`) | Decode (tok/s, `INFERRED`) |
+|---|---:|---:|---:|---:|---:|---:|
+| `ornith15-w4a8-10000` | 0 | 10,158 | 0.775 | 1.912 | 13,107.1 | 224.27 |
+| `ornith15-w4a8-10000` | 1 | 10,158 | 0.7788 | 1.906 | 13,043.1 | 226.22 |
+| `ornith15-w4a8-10000` | 2 | 10,158 | 0.7797 | 2.001 | 13,028.1 | 208.79 |
+| `ornith15-w4a8-50000` | 0 | 49,328 | 6.2782 | 7.472 | 7,857.0 | 213.60 |
+| `ornith15-w4a8-50000` | 1 | 49,327 | 6.0287 | 7.291 | 8,182.0 | 202.01 |
+| `ornith15-w4a8-50000` | 2 | 49,326 | 6.1283 | 7.408 | 8,048.9 | 199.27 |
+| `ornith15-w4a8-100000` | 0 | 97,952 | 18.4916 | 19.817 | 5,297.1 | 192.39 |
+| `ornith15-w4a8-100000` | 1 | 97,950 | 18.4511 | 20.067 | 5,308.6 | 157.81 |
+| `ornith15-w4a8-100000` | 2 | 97,949 | 18.4936 | 19.964 | 5,296.4 | 173.42 |
+
+Means of these rows give the figures in the correction section: decode 219.8 / 205.0 / 174.5 and prefill 13,059 /
+8,029 / 5,301 tok/s.
 
 ## Appendix B — configuration and commands
 
@@ -561,18 +587,20 @@ radiance --model /models/ornith-1.5-35b-a3b-w4a8.rad --host 127.0.0.1 --port 800
 ```
 
 Same probe, same fixtures. Its decode and prefill figures use the same client-clock definitions as the vLLM rows,
-computed from `gen_tokens`, `ttft_s` and `total_s`. The rows' own `decode_tok_s` and `prefill_tok_s` fields hold
-Radiance's server-side timing (decode means 219.9 / 205.4 / 175.2 tok/s), which we do not quote.
+computed by us from the measured `gen_tokens`, `ttft_s` and `total_s` of each request (so they are tagged
+`INFERRED`, in the text and in Figure F5). The rows' own `decode_tok_s` and `prefill_tok_s` fields hold Radiance's
+server-side timing (decode means 219.9 / 205.4 / 175.2 tok/s), which we do not quote.
 
 ## Appendix C — external figures, for context only
 
-All `CLAIMED`; different setups, not comparable one-to-one with ours.
+All `CLAIMED` unless tagged; different setups, not comparable one-to-one with ours.
 
 - `Capicua25x/Ornith-1.5-35B-A3B-MXFP4-Quark-RDNA4` model card: on two R9700s, about 22 tok/s on the emulation
   backend, and 92.5 tok/s with a DFlash drafter and 60.5 tok/s without one on `triton_unfused`, short prompts, one
   client. The same pattern as ours on a different checkpoint and two cards.
 - `keptn/ornith-1.5-35b-a3b-w4a8` model card: 228.8 tok/s decode on one card and 10,323 tok/s prefill at 24k, median,
-  R9700 at 215 W, Radiance 1.8.1 plus a pull request. Our 219.8 tok/s at 10k is close.
+  R9700 at 215 W, Radiance 1.8.1 plus a pull request. Our 219.8 tok/s at 10k (`INFERRED`, client clock, the Ornith
+  run of this article) is close.
 - vLLM issue #49446 and pull request #54202 concern `triton_unfused` together with multi-token prediction; both were
   open as of our 2026-11-04 report.
 
