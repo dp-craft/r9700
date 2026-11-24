@@ -43,7 +43,7 @@
 **Do not claim**
 - Any context length other than ~131K, any needle count other than 8, run-to-run variance (single run at temp 1.0).
 - "Ties Gemini 3.1 Pro / Sonnet 4.6": the CI spans 0.74–0.96 and the published rows are cumulative aggregates.
-- "Clearly ahead of Gemma 4 31B": Gemma's 0.664 is the same cumulative aggregate; the doc now says this comparison is not clean (CORRECTED 2026-11-23).
+- "Clearly ahead of Gemma 4 31B": Gemma's 0.664 is the same cumulative aggregate; the doc now says this comparison is not clean (CORRECTED 2026-11-23: a note under the heading, a note on conclusion 3, and the meta takeaway reads "not a like-for-like subset"). The section heading still reads "The comparison that *is* clean": do not copy it.
 - "Q6_K does not hurt long-context retrieval": only Q6_K ran; there is no Q4 or Q8 arm (the doc's conclusion 4 now reads "At Q6_K, long-context retrieval showed no visible break" and says the run cannot say what Q6_K costs).
 - A lost-in-the-middle effect (or its absence): n≈7 per position band.
 - Anything about tool-assisted MRCR; any build other than master `6fdd0ac`.

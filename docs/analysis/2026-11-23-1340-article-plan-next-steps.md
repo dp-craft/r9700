@@ -17,7 +17,8 @@ Read with it: `2026-11-23-0830-article-series-analysis.md` (the plan: series, ti
 | Errata pass on the source reports | done 2026-11-23: 29 docs, two independent reviews; `CANDIDATES.md` §4 tags each entry |
 | Index and catalog | current (`catalog.py stale` prints nothing) |
 | The four published articles | not edited yet (S3.0, section 3 step 1) |
-| Skeleton updates after the errata pass | done by three workers, not reviewed by a second reader (section 3 step 2) |
+| Skeleton updates after the errata pass | done by three workers, then reviewed by three independent readers against the source reports; 39 issues found (12 major), all applied the same day |
+| Follow-up corrections from that review | six source reports corrected again (section 2, item 7) |
 
 ## 2. Owner decisions of 2026-11-23
 
@@ -30,6 +31,17 @@ Read with it: `2026-11-23-0830-article-series-analysis.md` (the plan: series, ti
 5. Articles live in `docs/articles/` for now: the full article `YYYY-MM-DD-<slug>.md`, the short post
    `linkedin/<same name>.md`, chart PNGs in `assets/`. The `CLAUDE.md` map says so.
 6. Commit after the small fixes. Done on branch `restructure`.
+7. Review the skeleton changes. Done: three independent reviews, each row checked against its source report. The
+   review also found defects in the reports themselves, corrected the same day with dated markers:
+   - the hardest-tasks report and the recommendation doc still printed the 35B's budget-4096 figures (worst-of-3 11,
+     Δ −5.1) beside the new budget-16384 recommendation; at 16384 they are 19 and −0.8 (`MEASURED`, hardest-tasks
+     Fluctuation table and Axis 2 row);
+   - the 2026-10-31 preserved-thinking research doc said keep-newest at δ 0 was never run on our workload; one capped
+     n=1 run exists (2026-10-31 redhat191-sharpsly2-w208-blind), and the errata pass had copied the stale sentence
+     into the meta;
+   - the MRCR report's conclusion 3 and meta still called the Gemma comparison clean;
+   - the 2026-07-13 quality-tuning report printed its MiB peaks as "18.7/20.7 GiB" (18.3/20.2 GiB);
+   - the 2026-10-30 dpf-brief-fix report's "~38 % decode" had no tag (it is the upper end of an `INFERRED` range).
 
 ## 3. Next steps, in order
 
@@ -49,9 +61,9 @@ Read with it: `2026-11-23-0830-article-series-analysis.md` (the plan: series, ti
 
 - Order: the table in §5 of the series analysis. The first seven are tier A: S1.1, S2.1, S1.2, S5.4, S6.2, S5.2, S3.1.
   S3.1 carries the corrections of step 1, so step 1 comes before it.
-- Per article, the writer starts from its skeleton and works through its "Before writing" list. Rows marked `quotable`
-  are still checked against the source report at writing time: the skeleton updates had no second review, so this check
-  is the review.
+- Per article, the writer starts from its skeleton and works through its "Before writing" list. The skeletons were
+  reviewed row by row against the source reports on 2026-11-23, but the reviewers sampled the rows the errata pass had
+  not touched (at least one in three), so the writer still opens the source for every number an article prints.
 - Rules for every article: §6.1 of the series analysis (provenance tag and source doc beside every number; engine build,
   model, quant, ctx and KV type stated; ≥4 depths and the exponent for any depth claim).
 - Before S5.4 (C3): decide whether the short correctness check runs first (series analysis §7 item 2).
@@ -86,7 +98,9 @@ fixed (the 0900 and 1746 Radiance reports).
 | Sly version of the arms-speed campaign | `docs/articles/TOPIC-MAP.md` T07 says 1.9.1, the campaign `spec.json` pins 1.11.0-rocm10.1 | owner decides which is stale |
 | "~7 min per agent switch" tagged `MEASURED` | `docs/articles/TOPIC-MAP.md` T10 | tag to check |
 | C15 hook tags review quality `MEASURED` | `docs/articles/CANDIDATES.md` | blocks one S6.1 row |
-| δ 0 decode cost "38 %" | catalog only, not in the report | blocks one S5.3 row |
+| ROCm `-fa on` on `b11448-rocm`: crash or clean? | 2026-10-07 rocm-fa-hsa-memory-fault says it crashes on a free GPU; 2026-10-08 15:55 llamacpp-b11448-build-check says a standalone run with `-fa on` completed | found in the skeleton review; reconcile before S2.4 or S1.3 says it faults |
+| 512-token decode on ROCm 10: 156.9 tok/s | only in the committed `results/rocm10-dflash-on-nosidecar.jsonl` of the hipfire campaign, in no report; llama.cpp was not re-measured beside it | S4.1 quotes the ROCm 7.13 pair only, with the SUPERSEDED note |
+| 200K f16 load in 31 s | 2026-07-12 27b-maxctx-f16 banner tags it `MEASURED`; no committed row of the campaign holds a 200K config | S1.2 cites the banner |
 | vllm-radiance 0.9.3 also ran with `VLLM_ROCM_USE_AITER=1` | `docs/research/vllm/2026-07-12-2300-rdna4-vllm-aiter-fp8-status.md` | found by the review, outside the listed erratum; owner's call |
 | The four incidents that exist only as `CLAUDE.md` prose | needs a findings note under `docs/findings/` | unlocks S1.3 (tier D) |
 | Stale operational files | findings file §5 (`versions.md`, `models.yaml`, `GUIDE.md`, one campaign README) | matter for S1.1 and S6.3 |

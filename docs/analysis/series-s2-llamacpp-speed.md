@@ -29,7 +29,7 @@
 **Key numbers**
 | claim | number | tag | source doc (label, section) | status |
 |---|---|---|---|---|
-| real cold prefill vs depth (Qwen3.6-27B Q4_K_M, b9950 Vulkan, f16, no MTP) | 830.8 / 756.3 / 666.1 tok/s at 8K / 32K / 64K | `MEASURED` | 2026-07-13 27b-serving-substrate, §Results | quotable |
+| real cold prefill vs depth (Qwen3.6-27B Q4_K_M, b9950 Vulkan, f16, no MTP) | 830.8 / 756.3 / 666.1 tok/s at 8K / 32K / 64K | `MEASURED` | 2026-07-13 27b-serving-substrate, §Results | quotable (3 depths: below iron rule 16's ≥4, no exponent) |
 | warm vs cold 32K TTFT, llama.cpp (identical prompt) | 42.66 s → 3.12 s, 13.7x | `MEASURED` | 2026-07-13 27b-serving-substrate, §Results / §Consequences 2 | quotable |
 | partial (~25 changed tail tokens) ≈ full hit | llama.cpp 3.341 vs 3.357 s; radiance 2.526 vs 2.428 s; cold 38.167 / 44.312 s | `MEASURED` | 2026-09-12 vllm-radiance-r9700-evaluation, finding 23 | quotable; no winner (findings 19 vs 23 disagree) |
 | radiance warm prefix, byte-identical 32,294-token prompt | 43.93 s → 2.53 s, 17.4x | `MEASURED` | same doc, finding 17 | quotable |
@@ -79,7 +79,7 @@
 | same pair on b11448 | — | — | new campaign | to measure (AN §4.3 row S2.2) |
 | host cost per token | +1.97 / +2.07 / +1.95 ms/tok | `MEASURED` | 2026-07-16 mtp-sampler-tax, §Summary | quotable; Ryzen 5 3600 + b9950 |
 | depth confirm at ~132.9k | +1.37/+1.29 (MTP off), +1.94/+1.69 ms/tok (MTP on) | `MEASURED` | same doc, §Depth confirm | quotable; n=2, one prompt |
-| p_min sweep | 159.9 / 146.9 / 125.9 / 106.5 tok/s | `MEASURED` | 2026-07-16 spec-draft-p-min-mtp | quotable; seed 42, scouting |
+| p_min sweep | 159.9 / 146.9 / 125.9 / 106.5 tok/s | `MEASURED` | `campaigns/perf/2026-07-16-0927-mtp-sampler-tax/results/2026-07-16-1111-spec-draft-pmin-mtp/analysis.md` (also in the ERRATUM table of 2026-07-16 spec-draft-p-min-mtp, a research doc) | quotable; seed 42, scouting |
 | n-max 8 worse than MTP off | 80.2 vs 107.6 tok/s | `MEASURED` | 2026-07-16 mtp-sampler-tax, §n-max | quotable; n=1, ctx 4096 |
 | acceptance under pp 1.5 | 83 → 66 (sampler-tax depth confirm, seed r1; r2 64 → 47, n=2) vs 81.5 → 77.4 (hardest-tasks `t10` vs `qwen-gen`, n=15 replies each, ~132.9k) | `MEASURED` | sampler-tax §Depth confirm; hardest-tasks finding 4 and §penalty tax | quotable with the open conflict stated (hardest-tasks OPEN CONFLICT, noted 2026-11-23: both measured, different conditions, a pp 0 vs 1.5 rerun with more seeds would settle it) |
 
@@ -106,7 +106,7 @@
 
 ## S2.3 — q8_0 KV: free in quality, not in speed, and the answer moved with the build
 **Tier:** C · **Sources:** C12 / T05 (T06, T14) · **Publishing slot:** after the first ten (before S2.4) · **Size:** long form ~115 lines, teaser ~1,500 chars
-**Hook:** "The same q8_0 KV cache that shows no measurable KL cost at Q6 cut our MoE's prefill by 39.8% at 200K tokens — on a July build. Two months later it tied f16. Which one is true today?"
+**Hook:** "The same q8_0 KV cache that shows no measurable KL cost at Q6 cut our MoE's prefill by 39.8% at 200K tokens — on a July build. Two months later, on a dense 27B and a newer build, it tied f16 up to 18.4k tokens. Which one is true today?"
 **Thesis:** Every quality measurement says 8-bit KV costs nothing resolvable on average; the July prefill penalty may be gone on current builds, and only a ≥4-depth curve on b11448 can say.
 
 **Outline** (written around the b11448 curve that would exist; departs from C12 by leading with the new curve and moving the July rows to history)
@@ -125,7 +125,7 @@
 | KV cost in KL, Qwen3.8-27B | Q6: −0.00003 [−0.00031, +0.00031] n.r.; Q4_K_XL: +0.0009 [+0.0002, +0.0018], f16 further | `MEASURED` | 2026-11-09 27b-arms-kld, §1 Summary | quotable; quote both arms (AN §6.5); f16 arms also changed ctx/slots |
 | per-task tail at 128k (Qwen3.6-27B) | lru-cache 78 → 47 (un; jr 66 → 45); expr-eval 58 → 23 (jr), reps=2 | `MEASURED` | 2026-07-13 27b-quality-at-depth-detailed, §3.3 | quotable (§8 now says "Prefer q8 at 128k for headroom, but only after validating stateful/parser tasks", CORRECTED 2026-11-23) |
 | 35B prefill/decode penalty at 200K, b9950 | −39.8% / −21.7%; TTFT 171.7 → 285.5 s | `MEASURED` | 2026-07-11 deep-context-35b, §KV decision | quotable as history; one point |
-| 27B prefill penalty, b9950 | −11.8% at 32K, −19.1% at 64K | `MEASURED` | 2026-07-13 27b-serving-substrate, §KV decision | quotable as history |
+| 27B prefill penalty, b9950 | −11.8% at 32K, −19.1% at 64K | `MEASURED` | 2026-07-13 27b-serving-substrate, §KV decision | quotable as history (2 depths: below iron rule 16's ≥4, no exponent) |
 | decay exponents, f16 vs q8_0 | −0.294 vs −0.499, 4 depths 18k–73k | `MEASURED` | 2026-09-10 hipfire-final-analysis, §3.2 | quotable; state that doc's llama.cpp build |
 | b10909 tie | prefill tie to 18.4k; decode −1.5/−3.7%; −4799 MiB | `MEASURED` | 2026-09-11 benchy-ideas-27b, §Consequences 4 | quotable; one depth pair (0, 16384) |
 | f16 vs q8_0 curve on b11448 | — | — | new campaign | to measure (AN §4.3 row S2.3) |
@@ -152,12 +152,12 @@
 
 ## S2.4 — Vulkan or ROCm on RDNA4? It depends on model, build and depth
 **Tier:** C (L) · **Sources:** C14 / T02, T01, T03, T13 · **Publishing slot:** after the first ten (after S2.3) · **Size:** long form ~125 lines plus decision table, teaser ~1,600 chars
-**Hook:** "The same patch set lifted ROCm prefill 20.1% at 32K tokens and cut Vulkan prefill 11.9%. On this card, 'which backend is faster' has had three answers in four months."
+**Hook:** "Two ROCm builds of llama.cpp differ by 40% in prefill at 30K tokens, while Vulkan moved 4% (b10375 → b10909 ROCm, b10655 → b10909 Vulkan, r=3). On this card, 'which backend is faster' has had three answers in four months."
 **Thesis:** There is no stable backend answer on this card: pin the build in every number and re-measure per model.
 
 **Outline** (written around the same-commit curve that would exist; departs from C14 by making the new curve the spine and demoting the July rows to history)
 1. **July: Vulkan wins, but depth flips prefill.** One binary pair, Qwen3.6-35B-A3B: pp8192 depth 0 ROCm 3880 vs Vulkan 3381; depth 32768 Vulkan 2166 vs ROCm 1412; decode 115.0 vs 75.2 (`MEASURED`, synthetic llama-bench, reps 3, 2026-07-11 sweep-35b-rocm-vs-vulkan §Cross-backend). Per-backend optimum: ROCm `-ub 4096`, Vulkan `-ub 2048`; `-fa on` +9.1% / +5.6% (`MEASURED`, same doc).
-2. **Build drift: +40% between two ROCm builds.** b10375-rocm → b10909-rocm, Qwen3.8-27B Q4_K_XL, q8_0 KV: pp at 30720 489.6 → 686.2 (+40.2%); Vulkan 736.5 → 765.7 (+4.0%); Vulkan still ahead at that depth, 765.7 vs 686.2, decode 28.4 vs 25.3 (`MEASURED`, r=3, 2026-09-11 llamacpp-b10909-build-check §Results per depth).
+2. **Build drift: +40% between two ROCm builds.** b10375-rocm → b10909-rocm, Qwen3.8-27B Q4_K_XL, q8_0 KV: pp at 30720 489.6 → 686.2 (+40.2%); Vulkan b10655 → b10909 736.5 → 765.7 (+4.0%); Vulkan still ahead at that depth, 765.7 vs 686.2, decode 28.4 vs 25.3 (`MEASURED`, r=3, 2026-09-11 15:37 llamacpp-b10909-build-check §Results per depth; the 17:16 doc of the same name is r=1). Its 4-depth fit over 4096–30720: ROCm prefill exponent −0.315 (R² 0.95) → −0.210 (R² 0.80).
 3. **Patches are per backend.** stew675: ROCm +14.4% to +20.1% prefill, Vulkan −0.0 to −3.1% and −11.9% at 32768; decode ±1.5% (`MEASURED`, REPS=1, 2026-09-15 stew675-buildcmp). The stock arms were different commits (b10969 Vulkan, b10909 ROCm; patch on fork point 790cf51aa), so say "patched vs that stock build", not "the patch".
 4. **When the driver chooses.** Gemma-4-31B device-lost on RADV at ~65.5k (ctx 163840) / ~24.5k (ctx 140000); ROCm completes, 56.6% TS n=1, decode 11.6 tok/s (`MEASURED`, 2026-07-19 ornith-vs-gemma). Not re-tested on Mesa 26.2.4.
 5. **Check what a binary actually loads.** Both ROCm builds resolve core-10.0 although ROCm 10.1 is active (`MEASURED`, 2026-10-07 rocm-10.1-vs-10.0-7.13); one ROCm build carried three names (b9949-rocm / b1295 / b9950). The July "ROCm ~92x slower" came from a killed probe (~8.1 vs 756 tok/s, 2026-07-13 27b-serving-substrate) and did not hold (2026-07-19 ornith-vs-gemma: ROCm prefill ~650 → 200 tok/s): quote both or neither.
@@ -168,8 +168,8 @@
 **Key numbers**
 | claim | number | tag | source doc (label, section) | status |
 |---|---|---|---|---|
-| depth flips prefill; Vulkan owns decode (Qwen3.6-35B-A3B, July) | depth 0: 3880 vs 3381; 32768: 2166 vs 1412; decode 115.0 vs 75.2 | `MEASURED` | 2026-07-11 sweep-35b-rocm-vs-vulkan, §Cross-backend | fix first: ROCm build label (b9949-rocm called b1295 and b9950) |
-| ROCm build drift b10375 → b10909 at 30720 | 489.6 → 686.2 (+40.2%); Vulkan +4.0% | `MEASURED` | 2026-09-11 llamacpp-b10909-build-check, §Results per depth | quotable; r=3, llama-bench, no MTP |
+| depth flips prefill; Vulkan owns decode (Qwen3.6-35B-A3B, July) | depth 0: 3880 vs 3381; 32768: 2166 vs 1412; decode 115.0 vs 75.2 | `MEASURED` | 2026-07-11 sweep-35b-rocm-vs-vulkan, §Cross-backend | fix first: ROCm build label (b9949-rocm called b1295 and b9950); 2 depths, below iron rule 16's ≥4, no exponent |
+| ROCm build drift b10375 → b10909 at 30720 | 489.6 → 686.2 (+40.2%); Vulkan +4.0% | `MEASURED` | 2026-09-11 15:37 llamacpp-b10909-build-check, §Results per depth | quotable; r=3, llama-bench, no MTP; the Vulkan baseline is b10655, not b10375 |
 | stew675 at 32768 | ROCm 827.6 → 994.1 (+20.1%); Vulkan 828.9 → 730.2 (−11.9%) | `MEASURED` | 2026-09-15 stew675-buildcmp, §Results | fix first: REPS=1; stock arms are different commits (b10969 vs b10909) |
 | Gemma-4-31B on RADV vs ROCm | device loss ~65.5k / ~24.5k; ROCm decode 11.6 tok/s, 56.6% TS n=1 | `MEASURED` | 2026-07-19 ornith-vs-gemma, §Gemma-4-31B-it-qat | quotable; Mesa of that date; the doc's Ornith-vs-35B ratios now read ~1.7× decode (70.9 vs 120.1 t/s) and ~1.8× full reply (`INFERRED`, CORRECTED 2026-11-23); its 35B row is reused from the 2026-07-14 campaign (CORRECTED 2026-11-23) |
 | ROCm builds load the old runtime | core-10.0 resolved, 10.1 active | `MEASURED` | 2026-10-07 rocm-10.1-vs-10.0-7.13, §What this means… | quotable |
@@ -189,6 +189,7 @@
 **Before writing**
 - [ ] Clear the precondition: llama.cpp ROCm `-fa on` aborts with a permission fault on ROCm 10.0 and 10.1, clean with `-fa off` (`MEASURED`, 2026-10-07 rocm-fa-hsa-memory-fault; TOPIC-MAP T12). Run the T12 kernarg test first: `investigation` campaign, b11448-rocm `-fa on`, default vs `HIP_FORCE_DEV_KERNARG=0`, 10 boots each (AN §4.3 row S2.4).
 - [ ] Isolate ROCm arms: the second ROCm arm of a sequential compare faults on its first kernel even on a clean GPU (`MEASURED`, 2026-10-08 llamacpp-b11448-build-check 15:55); `gpu_exclusive.sh` before each arm.
+- [ ] Reconcile two reports before stating that `-fa on` currently faults: 2026-10-07 rocm-fa-hsa-memory-fault says a clean `b11448-rocm` with `-fa on` crashes on a free GPU, 2026-10-08 15:55 llamacpp-b11448-build-check says a standalone `b11448-rocm` run with `-fa on` completed (found in the skeleton review 2026-11-23).
 - [ ] Run the same-commit curve via `gen_campaign.py` throughput kind, builds by `/llamacpp-build` (several nights, `INFERRED`; AN §4.1 table).
 - [ ] Fix the build-label errata (b9949-rocm / b1295 / b9950) and resolve the 2026-10-08 build-check contradiction (AN §6.2, build-checks row; CANDIDATES §4 findings/llamacpp).
 - [ ] Commit the CASK log before using the T13 sidebar (AN §3.8).

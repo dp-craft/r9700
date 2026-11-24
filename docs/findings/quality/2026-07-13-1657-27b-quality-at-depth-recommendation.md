@@ -187,8 +187,8 @@ llama-server \
 runaway (one reply ran to 31k think tokens, 77 → 45). Vary `seed` per rerun for best-of-N.
 
 **When to use:** primary for an **agentic loop**. Quality is statistically tied with the 27B (paired Δ
-−5.1, t=−1.70, ns), it is **1.6–2.2× faster** to a full answer (⚠️ **CORRECTED 2026-11-23:** was "2.6–3.7× faster to a full answer", which is the decode ratio 120.1 / 46.1 and 120.1 / 32.6; full answer at Config 3's budget 16384 is 156.9 / 96.2 s and 212.6 / 96.2 s, At-a-glance table, `INFERRED` ratios), and the loop's natural best-of-N + repair
-turns cancel its only weakness (a fluctuating floor of 11 vs the 27B's 57 — but best-of-3 here costs ~1.4× the
+−0.8, ns at this config's budget 16384; −5.1, t=−1.70, ns at 4096), it is **1.6–2.2× faster** to a full answer (⚠️ **CORRECTED 2026-11-23:** was "2.6–3.7× faster to a full answer", which is the decode ratio 120.1 / 46.1 and 120.1 / 32.6; full answer at Config 3's budget 16384 is 156.9 / 96.2 s and 212.6 / 96.2 s, At-a-glance table, `INFERRED` ratios), and the loop's natural best-of-N + repair
+turns cancel its only weakness (a fluctuating floor of 19 at budget 16384, 11 at 4096, vs the 27B's 57 (⚠️ **CORRECTED 2026-11-23:** the Δ and the floor printed here were the rb4096 cell's, −5.1 and 11, while Config 3 runs 16384; hardest-tasks Axis 2 row and Fluctuation table) — but best-of-3 here costs ~1.4× the
 wall-time of **one** Q6_K reply (⚠️ **CORRECTED 2026-11-23:** was "costs less wall-time than one Q6_K reply"; at budget 16384, 3 × 96.2 s = 288.6 s > 212.6 s, At-a-glance table, `INFERRED`; the claim holds only at budget 4096: 3 × 60.9 s = 182.7 s, hardest-tasks row `a3b-d128-f16-rb4096`)). (INFERRED synthesis.)
 
 ---

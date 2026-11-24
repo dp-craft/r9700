@@ -790,7 +790,7 @@ still open. Errata found after this list was written: `docs/analysis/2026-11-23-
   possibly overstated by contention. → C13, C14
 
 **findings/quality/**
-- **[fixed in the doc 2026-11-23; open: the meta `campaign:` line (owner decision); "Q5_K_M f16 77.5 = 35B 77.5" is no error (77.49 vs 77.51, two rows)]** `2026-07-13-1657-27b-quality-at-depth-recommendation.md`: meta cites campaign 2026-07-13-1657, numbers come
+- **[fixed in the doc 2026-11-23, the meta `campaign:` line too (owner decision: it now names the hardest-tasks campaign); "Q5_K_M f16 77.5 = 35B 77.5" is no error (77.49 vs 77.51, two rows)]** `2026-07-13-1657-27b-quality-at-depth-recommendation.md`: meta cites campaign 2026-07-13-1657, numbers come
   from 2026-07-14-0000; "2.6–3.7x faster to a full answer" is the decode ratio (full answer 1.6–2.2x at
   rb16384); "best-of-3 35B < one Q6_K reply" fails at rb16384 (3 × 96.2 > 212.6) but holds at rb4096
   (3 × 60.9 = 182.7, hardest-tasks L441–443, *spot check*); 35B −4.3 read as a benefit; Q5_K_M f16 77.5 =
