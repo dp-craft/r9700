@@ -16,6 +16,9 @@ Statistic: INFERRED: total_s − ttft_s per row; mean of 3 rows (kind=request).
 
 | derived / annotated | series | x | printed | provenance |
 |---|---|---|---|---|
+| annotation (difference) | triton_unfused | 10k | +0.28 s prompt time with the flag (INFERRED) | INFERRED |
+| annotation (difference) | triton_unfused | 50k | +2.85 s prompt time with the flag (INFERRED) | INFERRED |
+| annotation (difference) | triton_unfused | 100k | +4.22 s prompt time with the flag (INFERRED) | INFERRED |
 | total (total) | EMULATION (default) | 10k | 17.1 s | MEASURED |
 | total (total) | EMULATION (default) | 50k | 27.1 s | MEASURED |
 | total (total) | EMULATION (default) | 100k | 43.1 s | MEASURED |

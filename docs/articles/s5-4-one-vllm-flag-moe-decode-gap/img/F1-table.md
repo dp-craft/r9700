@@ -19,6 +19,6 @@ Statistic: mean of 3 rows (kind=request).
 | annotation (ratio) | triton_unfused | 10k | 6.6× faster (INFERRED, ratio of means) | INFERRED |
 | annotation (ratio) | triton_unfused | 50k | 6.0× faster (INFERRED, ratio of means) | INFERRED |
 | annotation (ratio) | triton_unfused | 100k | 4.2× faster (INFERRED, ratio of means) | INFERRED |
-| annotation (pct_change) | triton_unfused | 10k | -13.8% (INFERRED) | INFERRED |
-| annotation (pct_change) | triton_unfused | 50k | -21.5% (INFERRED) | INFERRED |
-| annotation (pct_change) | triton_unfused | 100k | -13.7% (INFERRED) | INFERRED |
+| annotation (pct_change) | triton_unfused | 10k | −13.8% (INFERRED) | INFERRED |
+| annotation (pct_change) | triton_unfused | 50k | −21.5% (INFERRED) | INFERRED |
+| annotation (pct_change) | triton_unfused | 100k | −13.7% (INFERRED) | INFERRED |

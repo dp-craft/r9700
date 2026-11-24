@@ -1,4 +1,4 @@
-# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24)
+# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
 
 ## Gate
 
@@ -313,23 +313,56 @@ direction); F5 scale difference stated in the caption.
 
 ### Figure tool issues (for the owner)
 
-`bench/core/figures.py` changes need the owner's yes; none made.
-- (fact-check 2, reader 11, reader 16) Reference lines are drawn dashed, the same style as INFERRED marks, and the
-  generic footer key "dashed/lighter = INFERRED" then covers a CLAIMED or MEASURED reference. Suggest: draw refs in a
-  style the INFERRED key does not use (thin solid `--ink2`), print a non-INFERRED ref's provenance in its label, and draw
-  `dot_strip` mean ticks solid (hollow dots alone carry INFERRED). One INFERRED convention across forms (lighter +
-  dashed outline) with one key text.
-- (fact-check 16, reader 10, reader 7) Value labels next to rep dots: in `dot_strip` the mean label sits right of the
-  farthest dot and is pushed across a reference line (F5 100k "174.5" right of the 200 line); in `paired_bars` the mean
-  label sits right of an outlying dot, away from the bar end (F1 50k "92.9" beside the 111 dot). Suggest a fixed value
-  column, or a leader from the bar end/tick.
-- (reader 8) `stacked_split` cannot label segments or annotate a row; the flag's extra prompt time had to go into the
-  footer.
-- (reader 9) `crossing`: no y-axis title (the unit sits in each panel header), the formula is hardcoded into the
-  x-axis label, and the legend says "(model, INFERRED)" where "estimate" would not be misread as the LLM.
-- (reader 3) A derived annotation always gets the capitalised INFERRED tag; a feed variant might want a plain-language
-  form ("computed") with the key in the footer. Owner decision 10 may settle this the other way.
-- `pct_change` prints a hyphen-minus ("-13.8%") where the article prints a true minus ("−13.8%").
+RESOLVED 2026-11-24 except reader 3. The owner approved the fixes; `bench/core/figures.py` was changed (uncommitted on
+branch figure-tool-fixes at the time of this pass; record `notes/tmp/2026-11-23-0801-e67339d6/67-opus-figure-tool-fixes.md`),
+and this folder's texts were aligned with it in the tool-fix pass below.
+- RESOLVED (fact-check 2, reader 11, reader 16) Reference lines and ticks are thin solid `--ink2`, never the INFERRED
+  style, and their label prints their provenance; `dot_strip` mean ticks are solid; one INFERRED key text for every
+  form ("dashed or hollow marks = INFERRED (computed, not measured)").
+- RESOLVED (fact-check 16, reader 10, reader 7) Value column: values beside rep dots or crossed by a reference print
+  in one column right of the plot (F1 decode panel, F5).
+- RESOLVED (reader 8) `stacked_split` takes annotations; F2 now prints the extra prompt time under each
+  `triton_unfused` bar.
+- RESOLVED (reader 9) `crossing` draws a y-axis title, takes `y_title` / `n_title` / `line_label` from the spec, and
+  the legend reads "(estimate, INFERRED)"; the formula is no longer hardcoded on the x axis (F3 carries it in the
+  footer).
+- OPEN, owner declined (reader 3) Plain-language "computed" instead of the INFERRED tag on a feed variant: the owner
+  decided the tags stay explicit (owner decision 10).
+- RESOLVED `pct_change` and every negative value print a true minus ("−13.8%").
+
+## Tool-fix pass (2026-11-24) — footers, alt texts and captions aligned with the fixed figure tool
+
+Task: align the hand-written figure texts with the fixed `figures.py` (list in
+`notes/tmp/2026-11-23-0801-e67339d6/67-opus-figure-tool-fixes.md`, section "Hand-written footers, alt texts and
+captions that now duplicate or contradict the tool"). No number changed. `figures.py check` exit 0 (F1 18, F2 9, F3 9,
+F4 6, F5 3 expect matches); scratch render `--png --out bench/core/tmp/s54-footers` exit 0, no warnings; the
+article's `img/` was not written and is stale against the spec until the main session re-renders.
+- F1: `expect` for the prefill changes written with the true minus ("−13.8%" etc.), as the figure now prints; texts
+  unchanged (nothing contradicted).
+- F2: three `difference` annotations under the `triton_unfused` bars ("+0.28 s / +2.85 s / +4.22 s prompt time with
+  the flag (INFERRED)", `expect` checked, ledger T1); footer clause "and the flag's extra prompt time, 0.28 / 2.85 /
+  4.22 s at 10k / 50k / 100k" dropped; alt text (spec and article.md) names the three annotations; caption says they
+  are printed under the flag's bars.
+- F3: footer lost 'Lines ("model") are an estimate, INFERRED' and now reads "Lines: T(n) = TTFT + (n − 1) / decode,
+  from the mean TTFT and mean decode rate, assuming a constant rate and a cold prompt · dots: MEASURED means of 3
+  requests · …". Decision: the formula goes in the footer, not `n_title`, because the footer already states the
+  assumptions and the axis title stays short; the defaults for `y_title`, `n_title` and `line_label` are kept. The
+  footer no longer names INFERRED (the legend does), so the tool appends its key "dashed or hollow marks = INFERRED
+  (computed, not measured)", which is true of the dashed lines. Caption: "The legend calls the lines "model"" became
+  "The legend marks the lines "estimate, INFERRED" … (drawn dashed; the formula is in the figure's footer)".
+- F4: footer "INFERRED (all bars, lighter; the dashed line)" → "INFERRED (all bars, drawn lighter)"; the line clause
+  keeps only what the label does not say (640 GB/s CLAIMED bandwidth, full efficiency, every depth). Alt text: "a
+  dashed line at 150" → "a line at 150 across all rows marking the estimated expansion floor". Caption: "A dashed
+  line" → "A thin line".
+- F5: footer "INFERRED: hollow dots and mean ticks … · dashed line: the owner's ~200 tok/s target (CLAIMED), not
+  data" → "INFERRED (hollow dots, and the means): client-clock rates computed from measured times · line at 200: the
+  owner's target, not data" (the label already prints "(CLAIMED)"; the solid tick is no longer called an INFERRED
+  mark, the values stay INFERRED under owner decision 10). Alt text and caption: "dashed line" → "line" / "vertical
+  line at 200".
+- post.md: unchanged; its alt text and image note did not describe a changed mark. The post image (F1 feed) changes
+  only in layout (value column) after the re-render.
+- OWNER: the main session re-renders `img/` (`figures.py render --png`); the PNG of F2 will grow taller (one
+  annotation line per depth).
 
 ## Cut candidates (for the condense pass; not applied)
 

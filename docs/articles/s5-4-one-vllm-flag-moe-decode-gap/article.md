@@ -190,13 +190,14 @@ fell from 17.1 to 4.4 s at 10k (3.9× faster), from 27.1 to 16.1 s at 50k (1.7×
 (1.2×) (ratios `INFERRED`). At 100k the cold prompt takes most of the request, so the decode gain moves the total much
 less than the 4.2× decode ratio suggests.
 
-![Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k.](img/F2.svg)
+![Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k. Under each triton_unfused bar, the extra prompt time with the flag: +0.28, +2.85 and +4.22 seconds.](img/F2.svg)
 
 > **Figure F2.** Each bar is one backend at one depth, split into time to first token (reading the prompt) and
 > generation time (tokens 2–256; the first token arrives with the time to first token), means of 3 requests; the
 > generation segment is total time minus time to first token (`INFERRED`, drawn lighter). The two segment colours mark
 > the two phases, not the backends of the other figures. The flag shrinks the generation segment at every depth and
-> lengthens the prompt segment, by 0.28, 2.85 and 4.22 s at 10k, 50k and 100k (`INFERRED`, differences of the means); at
+> lengthens the prompt segment, by 0.28, 2.85 and 4.22 s at 10k, 50k and 100k (`INFERRED`, differences of the means,
+> printed under the flag's bars); at
 > 100k the request is 1.2× faster in total (43.1 vs 34.7 s), against 3.9× at 10k (17.1 vs 4.4 s) (ratios `INFERRED`).
 
 ### The flag won total time at every depth once a reply passed about 7, 53 or 88 tokens
@@ -214,8 +215,8 @@ inside the 256 tokens we measured, and the measured totals agree: the flag won e
 > **Figure F3.** Three small panels, one per depth, each with its own time scale. Each line is TTFT + (reply length − 1)
 > ÷ decode rate for one backend (the first token arrives with the TTFT), from the measured means, over 1–256 generated
 > tokens; the dots are the measured 256-token totals. The lines use the mean decode rate of the 3 requests, so they
-> end at or slightly below the measured mean totals. The legend calls the lines "model": they are this estimate, not
-> measurements (`INFERRED`, drawn dashed). The lines cross at about 7, 53 and 88 tokens (`INFERRED`); past the crossing
+> end at or slightly below the measured mean totals. The legend marks the lines "estimate, INFERRED": they are this
+> calculation, not measurements (drawn dashed; the formula is in the figure's footer). The lines cross at about 7, 53 and 88 tokens (`INFERRED`); past the crossing
 > the flag is faster. At 10k the two lines start 0.28 s apart, so the crossing sits at the left edge of its panel.
 
 ### The KV pool grew by about half, and at least 1 GiB of VRAM stayed free
@@ -279,11 +280,11 @@ is arithmetic on estimates (`INFERRED`), not a profile. Two corollaries held: de
 (15.4–16.6 tok/s), and prefill stayed fast (5,739 tok/s at 10k), because the same fixed cost is spread over thousands
 of prompt tokens per forward pass.
 
-![Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a dashed line at 150 across all rows; triton_unfused steps of about 27, 32 and 44 milliseconds.](img/F4.svg)
+![Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a line at 150 across all rows marking the estimated expansion floor; triton_unfused steps of about 27, 32 and 44 milliseconds.](img/F4.svg)
 
 > **Figure F4.** Estimated time per decode step for each backend at 10k, 50k and 100k (`INFERRED`: tokens per step
 > from the server's counters ÷ measured mean decode rate; one run-wide tokens-per-step value per backend, applied to
-> all three depths). A dashed line at ~150 ms marks the bandwidth floor of the expert expansion at 640 GB/s and full
+> all three depths). A thin line at ~150 ms marks the bandwidth floor of the expert expansion at 640 GB/s and full
 > efficiency (an estimate, not a profile, `INFERRED`); it crosses all three `EMULATION` bars because the expansion is
 > paid once per forward pass at every depth. The default backend's step is flat with depth, as a fixed per-pass cost
 > would be; with the flag, the remaining step grows with context.
@@ -336,13 +337,13 @@ What this does **not** show: that Radiance beats vLLM on the same model. Model, 
 precision all change together between these runs, and this data cannot separate them. Coding quality of the Ornith
 model is untested as well.
 
-![Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a dashed line at the 200 tokens-per-second target.](img/F5.svg)
+![Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a line at the 200 tokens-per-second target.](img/F5.svg)
 
 > **Figure F5.** Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0, with the model's own multi-token-prediction head
 > proposing 3 tokens per step. Each dot is one request, the tick is the mean of 3 (219.8, 205.0, 174.5 tok/s). The rates
 > are computed from each request's measured times on the client clock, as for the vLLM runs: (generated tokens − 1) ÷
 > (total time − time to first token); hence the `INFERRED` tag and the hollow dots (each request is listed in
-> Appendix A). The dashed line is our ~200 tok/s target (`CLAIMED`), the goal at which we meant to stop optimising, not
+> Appendix A). The vertical line at 200 is our ~200 tok/s target (`CLAIMED`), the goal at which we meant to stop optimising, not
 > a limit of the card; our earlier reports had judged it unlikely for a 35B here. The axis runs from 140 to 240 tok/s,
 > not from zero, so the spread between requests is visible; its scale is not that of Figure F1. Model, engine, weight
 > format, activations and drafter all differ from Figure F1: not a comparison with its bars.

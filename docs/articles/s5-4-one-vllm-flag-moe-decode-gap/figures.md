@@ -1,4 +1,4 @@
-# Figures — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; figure-review pass 2026-11-24)
+# Figures — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
 
 Revise pass: walked every Results subsection, the method and "Why it happens" under the no-quota rule. Added F3
 (break-even reply length) and F4 (step time per depth); the Ornith verdict figure moved from F3 to F5 because the
@@ -24,6 +24,18 @@ block below). `figures.py check` exits 0 (F1 18, F2 6, F3 9, F4 6, F5 3 expect m
 by this writer: `img/` is stale against the spec until the main session re-renders; the five stay `ready` as
 instructed. Titles, subtitles, footers and alt texts are **as in `figures.json`**; the blocks below quote them only
 where a choice needs explaining (review issue: manifest texts had drifted from the spec).
+
+**Tool-fix pass (2026-11-24, footers):** `bench/core/figures.py` was fixed (owner-approved): reference lines and ticks
+are thin solid `--ink2` and print their provenance in the label; `dot_strip` mean ticks are solid (hollow dots alone
+mark INFERRED); one key text, "dashed or hollow marks = INFERRED (computed, not measured)", appended only when a
+derived panel is drawn and the footer does not name INFERRED; values beside rep dots sit in a value column;
+`stacked_split` takes annotations; `crossing` takes `y_title` / `n_title` / `line_label` (defaults "request time
+(s)", "generated tokens n", "estimate"); negatives print a true minus. This pass aligned the hand-written footers, alt
+texts and captions with the new drawing: F2 gained three annotations (+0.28 / +2.85 / +4.22 s, `difference`, with
+`expect`) and lost the footer clause they replace; F3's footer lost the word "model" and now carries the formula; F4
+and F5 lost "dashed line"; F1's `expect` uses the true minus. `figures.py check` exit 0 (F1 18, F2 9, F3 9, F4 6, F5 3
+expect matches); a scratch render (`--out bench/core/tmp/s54-footers`) exit 0. `img/` is stale against the spec until
+the main session re-renders; the five stay `ready`.
 
 Rules checked against plan §3 (C1–C20). All paths below were checked with `ls` on 2026-11-24.
 
@@ -63,7 +75,8 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   request at a time · window 262,000" (was "ctx 262,000", read as a request depth) and carries the INFERRED key; the
   prefill panel has no rep dots (three overlapping dots read as one blob at phone width; spread is in Appendix A).
 - **Annotations (C11, G8):** since the figure-review pass, at every depth: decode "6.6× / 6.0× / 4.2× faster (INFERRED,
-  ratio of means)" and prefill "-13.8% / -21.5% / -13.7% (INFERRED)" (`pct_change`; the tool prints a hyphen-minus).
+  ratio of means)" and prefill "−13.8% / −21.5% / −13.7% (INFERRED)" (`pct_change`; since the tool-fix pass the tool
+  prints a true minus, as the article does, and the `expect` values are written with it).
   The reader review asked for all three ratios, since the text says the 10k ratio does not hold at 100k. Adding the
   100k annotation surfaced a double-rounding error: the ratio of the unrounded means is 4.247 → 4.2×; the article had
   printed 4.3× (67.3 / 15.8). The article now prints 4.2× everywhere (ledger #5, R25). The operand form "{a} / {b}" was
@@ -85,8 +98,10 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   with depth".
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F2.svg`; embedded in article.md. Spec: form `stacked_split`: segments `ttft_s` (mean, grey) and derived `gen_time` (mean of
   total_s − ttft_s per row, INFERRED, drawn lighter); measured `total` = mean `total_s` (the tool checks that the
-  segments add up to it), totals printed with `expect`. Segment values are not printed (the form has no segment
-  labels or annotations; reader issue 8 is a tool issue, the extra prompt time is in the footer and caption instead). Command: `python3 bench/core/figures.py render --spec docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json --png` (run by the main session 2026-11-24; this writer did not run it). Title is the
+  segments add up to it), totals printed with `expect`. Segment values are not printed. Since the tool-fix pass three
+  annotations, one under each `triton_unfused` bar: the flag's extra prompt time, derived `difference` of mean
+  `ttft_s` (`triton_unfused` − `EMULATION`, panel 0), fmt "+{:.2f} s", printed "+0.28 s / +2.85 s / +4.22 s prompt
+  time with the flag (INFERRED)" with `expect` (reader issue 8, resolved in the figure). Command: `python3 bench/core/figures.py render --spec docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json --png` (run by the main session 2026-11-24; this writer did not run it). Title is the
   takeaway (as in `figures.json`; "3.9× faster", matching the text).
   Was `gap` (new capability).
 - **Data source:** the same two files and labels as F1; fields `ttft_s` and `total_s` of `kind=request` rows; mean
@@ -97,12 +112,13 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   rows (C2, C3), segments "reading the prompt (TTFT)" and "generating the rest of the 256 tokens" (the first token
   arrives with the TTFT), total printed at each bar end. Figure-review pass: segment colours `accent3` (prompt) and
   `accent2` (generation), used nowhere else, so grey and blue keep meaning `EMULATION` and `triton_unfused`.
-- **Takeaway title, subtitle, footer:** as in `figures.json`. The footer names what is INFERRED (lighter segment, ratios,
-  the flag's extra prompt time 0.28 / 2.85 / 4.22 s), so the tool's generic key is not appended.
-- **Annotations:** none beyond printed totals (the form takes none).
+- **Takeaway title, subtitle, footer:** as in `figures.json`. The footer names what is INFERRED (lighter segment,
+  ratios), so the tool's generic key is not appended; the extra-prompt-time clause was dropped in the tool-fix pass
+  because the annotations print those values with their own INFERRED tag.
+- **Annotations:** printed totals plus the three extra-prompt-time annotations above (computed, `expect` checked).
 - **Phone variant:** not needed (not a post image).
-- **Alt text:** "Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and
-  generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k."
+- **Alt text:** as in `figures.json` and article.md: the totals, then "Under each triton_unfused bar, the extra prompt
+  time with the flag: +0.28, +2.85 and +4.22 seconds." (added in the tool-fix pass).
 - **Main misreading risk:** reading the total-time ratio as the decode ratio, or as what an agent session would see:
   the footer states cold prompts and 256-token replies.
 
@@ -126,14 +142,18 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   grey, `triton_unfused` accent; the crossing marked with a vertical dotted line and its value; measured totals as
   solid dots at 256.
 - **Takeaway title, subtitle, footer:** as in `figures.json` (the rendered title ends "(cold prompts)"; model, engine
-  and card are in the subtitle). Figure-review pass: the footer says the legend's "model" lines are an estimate. The
-  missing y-axis title, the formula on the x-axis label and the word "model" in the legend are hardcoded in the
-  `crossing` form (tool issues, notes.md).
+  and card are in the subtitle). Tool-fix pass: the form now draws the y-axis title (default "request time (s)"), the
+  x-axis title (default "generated tokens n", no formula) and the legend "<series> (estimate, INFERRED)"; the spec
+  keeps all three defaults. The formula went into the footer ("Lines: T(n) = TTFT + (n − 1) / decode, from the mean
+  TTFT and mean decode rate, assuming a constant rate and a cold prompt"), not into `n_title`: the footer already
+  carries the assumptions, so formula and assumptions stay in one sentence, and the axis title stays short. The footer
+  no longer names INFERRED (the legend does), so the tool appends its one key, "dashed or hollow marks = INFERRED
+  (computed, not measured)", which describes the dashed lines correctly.
 - **Phone variant:** not planned.
 - **Alt text (as rendered):** the earlier text plus "Measured 256-token totals: 17.1 and 4.4 seconds at 10k, 27.1 and
   16.1 at 50k, 43.1 and 34.7 at 100k."; same in article.md.
 - **Main misreading risk:** the lines read as measured curves. Only the 256-token dots are measurements; the footer and
-  a lighter line style for the model lines carry that.
+  the legend ("estimate, INFERRED") with the dashed line style carry that.
 
 ## F4 — time per decode step, per depth
 
@@ -150,12 +170,16 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   (`EMULATION` 1 + 1,518 ÷ 807 = 2.881; `triton_unfused` 1 + 1,734 ÷ 888 = 2.953). Expected: 173.1 / 187.4 / 181.9 ms
   and 26.8 / 31.8 / 43.9 ms → print ~173 / ~187 / ~182 and ~27 / ~32 / ~44. Reference tick: ~150 ms (1630's floor,
   96 GB ÷ 640 GB/s, `CLAIMED` bandwidth).
-- **Form:** paired horizontal bars per depth, zero-based ms axis, values printed, dashed line at 150 across the plot.
-- **Takeaway title, footer:** as in `figures.json` (the footer adds "(2.88, 2.95)", the 640 GB/s clause and, since the
-  figure-review pass, which marks are INFERRED and that the line applies at every depth).
+- **Form:** paired horizontal bars per depth, zero-based ms axis, values printed, a thin solid reference line at 150
+  across the plot (tool-fix pass; was dashed).
+- **Takeaway title, footer:** as in `figures.json` (the footer adds "(2.88, 2.95)", which marks are INFERRED, and what
+  the line assumes: 640 GB/s `CLAIMED` bandwidth, full efficiency, every depth). Tool-fix pass: "the dashed line"
+  removed from the INFERRED list (the line is no longer drawn in the INFERRED style; its label carries "(estimate,
+  INFERRED)"), and the footer no longer repeats the label's "~150 ms expansion floor".
 - **Phone variant:** not planned.
-- **Alt text:** as in article.md.
-- **Main misreading risks:** (1) read as a profiler measurement: footer; (2) the 150 ms tick read as measured
+- **Alt text:** as in `figures.json` and article.md ("a line at 150 across all rows marking the estimated expansion
+  floor"; was "a dashed line").
+- **Main misreading risks:** (1) read as a profiler measurement: footer; (2) the 150 ms line read as measured
   expansion time: label says estimate; (3) per-depth acceptance differences hidden by the one run-wide figure: footer.
 
 ## F5 — the fallen verdict: Ornith 1.5 w4a8 on native Radiance against the ~200 tok/s target
@@ -169,7 +193,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   figure-review pass (was 0–250; the per-request spread was squeezed into the right fifth), series colour `accent5`
   (blue is `triton_unfused` elsewhere), one reference line at 200 labelled "~200 tok/s target (CLAIMED)" (provenance key CLAIMED: the owner's target as stated in 1746
   §Summary, a goal at which optimisation was meant to stop, not a limit). The tool tags every derived value INFERRED
-  and draws it lighter; since owner decision 10 (2026-11-24) the article text, the caption and ledger #64 carry the
+  and draws its dots hollow (the mean tick is solid since the tool-fix pass); since owner decision 10 (2026-11-24) the article text, the caption and ledger #64 carry the
   same INFERRED tag (client-clock rates computed from the MEASURED rows). Was `gap` (G5, G8).
 - **Data source:** `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl`,
   labels `ornith15-w4a8-{10000,50000,100000}`, `kind=request` rows. **Statistic trap specific to this file:** the
@@ -178,13 +202,16 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   (total_s − ttft_s), mean of 3 (recomputed 2026-11-24: 219.76 / 204.96 / 174.54). The chart must compute the
   client-clock rate from `gen_tokens`, `total_s`, `ttft_s`, or it contradicts the article and mixes definitions.
 - **Form:** dot plot, three depth rows, three request dots per row, mean tick with printed value, axis 140–240 (not
-  zero-based; the caption says so and that its scale is not F1's), one dashed vertical reference line at 200 labelled
-  "~200 tok/s target (CLAIMED)" (owner decision 11, 2026-11-24: a target, never drawn or worded as a ceiling).
+  zero-based; the caption says so and that its scale is not F1's), one thin solid vertical reference line at 200
+  labelled "~200 tok/s target (CLAIMED)" (owner decision 11, 2026-11-24: a target, never drawn or worded as a ceiling).
+  Since the tool-fix pass the mean ticks are solid and the printed means sit in a value column right of 240, so
+  "174.5" no longer lands beside the 200 line.
 - **Takeaway title, subtitle, footer:** as in `figures.json` (the rendered title has no "(R9700, 210 W, mean of 3)";
-  that sits in the subtitle). Figure-review pass: the subtitle names the MTP head with 3 draft tokens; the footer
-  states the legend itself ("INFERRED: hollow dots and mean ticks … dashed line: the owner's ~200 tok/s target
-  (CLAIMED), not data"), so the tool's generic "dashed/lighter = INFERRED" key, which would have covered the CLAIMED
-  target line, is no longer appended; it lists the drafter among the differences from F1.
+  that sits in the subtitle). Figure-review pass: the subtitle names the MTP head with 3 draft tokens; the footer lists
+  the drafter among the differences from F1. Tool-fix pass: the footer reads "INFERRED (hollow dots, and the means):
+  client-clock rates computed from measured times · line at 200: the owner's target, not data"; it no longer calls
+  the line dashed or repeats its "(CLAIMED)" (the label prints it), and it names the means as INFERRED values without
+  calling the solid tick an INFERRED mark. Because it names INFERRED, the tool's generic key is not appended.
 - **Phone variant:** not planned (the post does not use it).
 - **Alt text:** as in `figures.json`; since the figure-review pass it starts with the model and engine.
 - **Main misreading risk:** reading it beside F1 as "Radiance is 2× vLLM"; second, reading the 200 line as the
@@ -207,7 +234,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 - Key table (arms × depths, provenance column).
 - KV pool and memory per backend (two values per backend, per run).
 - The traffic arithmetic in "Why it happens" (`INFERRED` estimates; a chart of an estimate would read as a
-  measurement). Its one comparable value, the ~150 ms floor, appears only as a dashed tick on F4.
+  measurement). Its one comparable value, the ~150 ms floor, appears only as a labelled reference line on F4.
 - "Other defaults that cost us" (three rows, different runs and models).
 - Appendix A, every request.
 
