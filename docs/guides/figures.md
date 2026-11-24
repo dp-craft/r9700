@@ -202,20 +202,75 @@ label `dflash-k7-10000`); `expect` catches a figure that prints the other one.
 
 Every form honours the preset's minimum sizes and safe margin, raises a layout error (exit 6) instead of drawing
 outside the margin, on top of another label or across a reference line, and lists every value it prints for
-`values.md`. INFERRED (derived) values are drawn lighter, dashed or hollow; their axis title carries `· INFERRED`, and
-the footer gets `dashed/lighter = INFERRED (computed, not measured)` unless it already names INFERRED.
+`values.md`.
+
+**One INFERRED convention, one key.** In every form an INFERRED (derived) value is drawn lighter with a dashed outline
+(bars, segments), dashed (lines) or hollow (dots). Mean ticks are always solid (in `dot_strip` the hollow dots alone
+carry INFERRED), and measured rep dots are always solid. The axis title of a derived panel carries `· INFERRED`, and
+when a derived panel is drawn the footer gets the one key `dashed or hollow marks = INFERRED (computed, not measured)`,
+unless the footer already names INFERRED.
+
+Two exceptions, both open design questions (not yet decided):
+- **`dumbbell_pair` state markers.** The hollow "from" / solid "to" markers encode the state, which the legend
+  explains, not the provenance. On a derived panel both markers stay hollow / solid although both are INFERRED (they
+  carry `data-provenance="INFERRED"` in the SVG; the connector is dashed, the rep dots hollow, the axis title says
+  `· INFERRED`). The automatic key then reads true for the connector, the rep dots and the hollow marker, but does
+  not cover the solid "to" marker, and a measured dumbbell elsewhere also has a hollow "from". So for a derived
+  dumbbell write a footer that names INFERRED and says every marker is computed (it replaces the automatic key).
+  Unifying this needs a marker shape for "from" other than hollow.
+- **`crossing` y-axis title.** With a measured panel the axis is shared by the measured dots and the estimate lines,
+  so the title carries no `· INFERRED`; the legend tags each line `(…, INFERRED)`. Without a measured panel (or in a
+  feed variant that hides it) only estimate lines are drawn, and the title gets `· INFERRED` (unless it names
+  INFERRED already).
+
+**Reference marks are not data.** `refs` lines and ticks are drawn thin and solid in `--ink2`, never in the INFERRED
+style, so the key never describes them. Their label is the only carrier of their provenance: a label that does not
+name its tag gets ` (<provenance>)` appended (`"label": "~200 tok/s target", "provenance": "CLAIMED"` prints
+`~200 tok/s target (CLAIMED)`; a label that already says `(CLAIMED)` is printed as written). A mark has one
+provenance: a tag counts only as a whole word (`unCLAIMED` names none), a label (or a written annotation's text) that
+names a tag other than its `provenance` key, or two tags without a key, is exit 2. Write `measured` in lower case when
+a label describes its inputs (`"INFERRED from measured rows: 9"`).
+
+**Value column.** In `paired_bars` and `dot_strip`, a panel that draws rep dots (`dot_strip` always), or whose
+bar-end value would be crossed by a reference line or tick, prints its values right-aligned in one column right of
+the plot, past the axis maximum. An outlying dot can then never sit between a value and its bar end or mean tick
+(S5.4 F1, 50k: "92.9" beside the 111 dot), and no value is pushed across a reference line (S5.4 F5, 100k: "174.5"
+printed right of the 200 line). "Crossed" counts from the bar end, so a line in the 6 px gap between a bar end and
+its value switches the panel too. Panels without dots or crossing references keep the value at the bar end. In a
+column panel a reference tick's label (in the row gap above its bar) goes left of the tick when the previous row's
+value in the column is in its way.
+
+**Negative values** print a true minus `−` (U+2212), as the articles print them: computed values (cells, `pct_change`
+and other derived labels, totals), x texts and axis ticks. To sign a value both ways write the sign in the format,
+`{:+.2f}` (`+0.28` / `−0.50`); a literal `+{:.2f}` also prints `−0.50` for a negative value, never `+−0.50`. A
+`short_labels` key may write an x text's minus either way (`"-5k"` shortens the printed `−5k`).
 
 | form | panels | shows | minimal spec beyond id/title/alt/x/series |
 |---|---|---|---|
 | `paired_bars` (`bars` = one panel) | 1–2 | rows = x groups, one bar per series, value at the bar end, rep dots, ref ticks/lines, annotations on their own line; a 2nd panel (cost) shares the rows | `"panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}, {"metric": "prefill_tok_s", "stat": "mean", "fmt": "{:,.0f}", "unit": "tok/s"}]` |
 | `dumbbell_pair` | 1 | exactly 2 series (from → to) per x row: hollow "from", solid "to", `from → to unit`, optional computed `delta`, `missing_text` where one state has no rows | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "reps": "dots"}], "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)", "expect": {"32000": "13.7×"}}, "missing_text": "cold only"` |
-| `dot_strip` | 1 | one dot per rep, a mean tick, the printed mean, labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
-| `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
-| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed model lines T(n), the crossing marked and labelled, measured dots at the model's last n | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
+| `dot_strip` | 1 | one dot per rep, a solid mean tick, the printed mean (in the value column), labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
+| `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end; annotations (written, or derived from one segment, e.g. the flag's extra prompt time) on their own line under the bar | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
+| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed estimate lines T(n), the crossing marked and labelled, measured dots at the model's last n; y-axis title, x-axis title and legend wording from panel 0 (`y_title`, default `<label> (<unit>)`; `n_title`, default `generated tokens n`, no formula; `line_label`, default `estimate`, printed as `<series> (estimate, INFERRED)`) | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
 
 `stacked_split` with a measured `total` refuses segments that do not add up to it (exit 2); without one the total is
-the segment sum, tagged INFERRED. Reference marks (`refs`) are written values: each needs a provenance (key or tag in
-its label). A line without `series`/`x` crosses the plot; with them it is a tick across that one bar.
+the segment sum, tagged INFERRED. Its annotations take `panel` (the segment a `derive` reads, default 0), `series` and
+`x`, and are checked like annotations in `paired_bars`: an unknown series, panel or x, or a written text without a
+provenance, is exit 2; a derived value that differs from its `expect` is exit 5. For example
+`{"panel": 0, "series": "triton_unfused", "x": 10000, "derive": {"fn": "difference", "of": ["triton_unfused", "EMULATION (default)"]}, "fmt": "{:+.2f} s", "text": "{value} prompt time with the flag", "expect": "+0.28 s"}`
+prints `+0.28 s prompt time with the flag (INFERRED)` under the triton_unfused bar at 10k. Reference marks (`refs`)
+are written values: each needs a provenance (key or tag in its label). A line without `series`/`x` crosses the plot;
+with them it is a tick across that one bar.
+
+**Allowed keys.** An annotation, its `derive` and a reference take only these keys; any other key (a misspelt
+`"expext"`, which would otherwise leave the value unchecked) is exit 2:
+
+| item | keys |
+|---|---|
+| written annotation | `panel`, `series`, `x`, `text`, `provenance` |
+| derived annotation (incl. `crossing`) | `panel`, `series`, `x`, `derive`, `fmt`, `text`, `expect`, `provenance` (INFERRED only) |
+| `derive` | `fn`, `of`, `panel` |
+| reference (line or tick) | `panel`, `value`, `label`, `provenance`, `source`, `series` + `x` (tick only) |
 
 ### Derived series
 
@@ -230,7 +285,7 @@ rows go to `values.md`.
 | `rate_model` | panel | T(n) = TTFT + (n − 1) / decode over `"n": [n0, n1]`; the cell value is T(n1) |
 | `ratio` | pair | A / B |
 | `difference` | pair | A − B |
-| `pct_change` | pair | (A − B) / B × 100 |
+| `pct_change` | pair | (A − B) / B × 100; a drop prints with a true minus, `−13.8%` |
 | `crossing` | pair | the n where two rate_model lines cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B) |
 
 A panel series replaces `metric` (`"derived": "client_decode"`); the panel's statistic applies to the per-row values.
@@ -245,6 +300,9 @@ the spec (not computed); use "derive"".
 `total.expect` do the same for computed labels. `check` and `render` compare at the printed precision and stop with
 exit 5 on the first table of mismatches, e.g.
 `F3 annotations[0] (crossing) 'default (EMULATION)' x 10000: expected '6', computed '7' (…formula…, raw 6.56)`.
+A negative value prints with a true minus (`−13.8%`); its `expect` may be written with either sign, `"-13.8%"` or
+`"−13.8%"`, so specs written before 2026-11-24 still match. Only the `expect` side is folded: a hyphen that is still
+in the printed text (e.g. after a letter, `x-5.0`) does not match a true minus in the `expect`.
 A printed value or a derived label with no `expect` is a warning, not an error, so a draft can be looked at before the
 ledger exists; a published figure should have none.
 

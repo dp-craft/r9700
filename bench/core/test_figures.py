@@ -566,7 +566,7 @@ def fig_strip(**kw):
                      "label": "client-clock decode"}],
          "expect": {"client_decode": {"base": {"1000": "10.07", "2000": "8.00"}}},
          "refs": [{"panel": 0, "value": 9, "label": "target 9 tok/s (CLAIMED)"}],
-         "alt": "Dot strip, two rows: means 10.07 and 8.00 tokens per second, dashed line at 9.",
+         "alt": "Dot strip, two rows: means 10.07 and 8.00 tokens per second, a target line at 9.",
          "feed": {"preset": "feed-1x1", "title": "Client-clock decode", "footer": "synthetic c1",
                   "alt": "Means 10.07 and 8.00."}}
     f.update(kw)
@@ -744,7 +744,7 @@ class FormsTest(unittest.TestCase):
         self.assertIn("INFERRED", rt(os.path.join(out, "values.md")))
         md = rt(os.path.join(out, "values.md"))
         self.assertIn("1000 × 2 (INFERRED, doc §3)", md)
-        self.assertTrue(any("dashed/lighter = INFERRED" in t for t in tx))   # footer note added
+        self.assertIn(FG.INFERRED_NOTE, " ".join(tx))                       # footer note added (one key, all forms)
         bad = copy.deepcopy(f)
         bad["panels"][1]["constant"]["base"].pop("source")
         rc, _, err = run_cli("check", "--spec", put_spec(spec_of(bad), "const-nosource.json"))
@@ -949,7 +949,8 @@ class ReviewFixesTest(unittest.TestCase):
         self.refused(fig_strip(refs=[tick]), "strip-tick", "dot_strip does not draw a reference tick")
         self.refused(fig_dumbbell(annotations=[ratio]), "dumb-ratio", "dumbbell_pair does not draw a derived annotation")
         self.refused(fig_dumbbell(refs=[line]), "dumb-line", "dumbbell_pair does not draw a reference line")
-        self.refused(fig_split(annotations=[note]), "split-note", "stacked_split does not draw a written annotation")
+        self.assertEqual(self.rc_of(fig_split(annotations=[note]), "split-note")[0], 0)   # drawn since 2026-11-24
+        self.refused(fig_split(annotations=[ratio]), "split-ratio", "'of' must name two series")
         self.refused(fig_split(refs=[line]), "split-line", "stacked_split does not draw a reference line")
         self.refused(fig_cross(annotations=fig_cross()["annotations"] + [note]), "cross-note",
                      "crossing does not draw a written annotation")
@@ -1034,7 +1035,7 @@ class ReviewFixesTest(unittest.TestCase):
         s["panels"][0]["scale"] = -1
         s["expect"] = {"client_decode": {"base": {"1000": "-10.07", "2000": "-8.00"}}}
         s["refs"] = [{"panel": 0, "value": -9, "label": "target -9 tok/s (CLAIMED)"}]
-        s["alt"] = "Dot strip, two rows: means -10.07 and -8.00, dashed line at -9."
+        s["alt"] = "Dot strip, two rows: means -10.07 and -8.00, a target line at -9."
         s["feed"]["alt"] = "Means -10.07 and -8.00."
         rc, err = self.rc_of(s, "neg-strip")
         self.assertEqual(rc, 0, err)
@@ -1175,6 +1176,380 @@ class ReviewFixesTest(unittest.TestCase):
         self.refused(f, "xcollide", "print the same x text")
         g = fig_paired(short_labels={"1k": "k", "2k": "k"})
         self.refused(g, "xcollide-short", "print the same x text")
+
+
+def text_boxes(path):
+    """[(text, x0, x1, x_attr, anchor, y)] of every <text> in an SVG (the svgkit width estimate)."""
+    root, _ = svg_texts(path)
+    out = []
+    for t in root.iter(SVG_NS + "text"):
+        s = "".join(t.itertext())
+        fs = float(t.get("font-size"))
+        w = (SK.text_wb if t.get("font-weight") == "600" or t.get("class") == "t" else SK.text_w)(s, fs)
+        x, a = float(t.get("x")), t.get("text-anchor")
+        x0 = x - (w if a == "end" else w / 2 if a == "middle" else 0)
+        out.append((s, x0, x0 + w, x, a, float(t.get("y"))))
+    return out
+
+
+class FigureToolFixesTest(unittest.TestCase):
+    """The S5.4 figure review (64-opus-facts / 65-opus-reader, fixes owner-approved 2026-11-24): reference marks
+    out of the INFERRED style, one INFERRED key, a value column beside rep dots, stacked_split annotations,
+    crossing axis titles and legend from the spec, a true minus."""
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def render(self, fig, name):
+        sp = put_spec(spec_of(fig), f"fx-{name}.json")
+        out = os.path.join(SCRATCH, "out-fx-" + name)
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 0, err)
+        return sp, out
+
+    def rc_of(self, fig, name):
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(fig), f"fx-{name}.json"))
+        return rc, err
+
+    def kinds(self, path):
+        root, tx = svg_texts(path)
+        k = {}
+        for e in root.iter():
+            if e.get("data-kind"):
+                k.setdefault(e.get("data-kind"), []).append(e)
+        return k, tx
+
+    # ---- 1: reference marks, the INFERRED convention and its key
+    def test_1_refs_solid_and_print_their_provenance(self):
+        f = fig_strip(refs=[{"panel": 0, "value": 9, "label": "target 9 tok/s", "provenance": "CLAIMED"}])
+        sp, out = self.render(f, "ref-prov")
+        k, tx = self.kinds(os.path.join(out, "S1.svg"))
+        self.assertIsNone(k["ref-line"][0].get("stroke-dasharray"))          # not the INFERRED (dashed) style
+        self.assertEqual(k["ref-line"][0].get("stroke"), "var(--ink2)")
+        self.assertIn("target 9 tok/s (CLAIMED)", tx)                         # provenance printed on the figure
+        md = rt(os.path.join(out, "values.md"))
+        self.assertTrue(any(l.startswith("| target 9 tok/s (CLAIMED) |") for l in md.splitlines()), md)
+        # a label that already carries its tag is printed as written (no second tag)
+        _, out = self.render(fig_strip(), "ref-tagged")
+        _, tx = self.kinds(os.path.join(out, "S1.svg"))
+        self.assertIn("target 9 tok/s (CLAIMED)", tx)
+        self.assertFalse(any("(CLAIMED) (CLAIMED)" in t for t in tx))
+        # an INFERRED ref is no longer drawn in the INFERRED style, so its label carries the tag too
+        g = fig_paired(refs=[{"panel": 0, "series": "base", "x": 1000, "value": 8, "label": "floor 8",
+                              "provenance": "INFERRED"}])
+        _, out = self.render(g, "ref-inf")
+        k, tx = self.kinds(os.path.join(out, "P1.svg"))
+        self.assertIn("floor 8 (INFERRED)", tx)
+        self.assertIsNone(k["ref-tick"][0].get("stroke-dasharray"))
+        self.assertEqual(k["ref-tick"][0].get("stroke"), "var(--ink2)")
+
+    def test_1_one_inferred_key_for_every_form(self):
+        note = FG.INFERRED_NOTE
+        for word in ("dashed", "hollow", "INFERRED"):
+            self.assertIn(word, note)
+        self.assertNotIn("dashed/lighter =", note)                           # the old key covered dashed refs
+        inf = fig_paired()
+        inf.pop("feed")
+        inf["panels"] = [inf["panels"][0], {"id": "step", "derived": "step_ms", "of": "decode_tok_s", "stat": "mean",
+                                            "fmt": "{:.0f}", "unit": "ms", "label": "time per step",
+                                            "constant": {"value": 2.0, "provenance": "INFERRED", "source": "doc"}}]
+        inf["expect"] = {"decode_tok_s": inf["expect"]["decode_tok_s"]}
+        cross = fig_cross(footer="synthetic campaign c1")
+        for fig, name in ((fig_strip(), "S1"), (inf, "P1"), (fig_split(), "T1"), (cross, "X1")):
+            _, out = self.render(fig, f"key-{name}")
+            _, tx = self.kinds(os.path.join(out, f"{name}.svg"))
+            self.assertIn(note, " ".join(tx), name)
+
+    def test_1_dot_strip_mean_ticks_solid_dots_hollow(self):
+        _, out = self.render(fig_strip(), "ticks")
+        k, _ = self.kinds(os.path.join(out, "S1.svg"))
+        for t in k["mean-tick"]:
+            self.assertIsNone(t.get("stroke-dasharray"))
+            self.assertEqual(t.get("data-provenance"), "INFERRED")
+        self.assertTrue(all(d.get("fill") == "var(--surface)" for d in k["rep-dot"]))
+
+    def test_1_measured_rep_dots_are_never_hollow(self):
+        _, out = self.render(fig_dumbbell(), "dumb-dots")
+        k, _ = self.kinds(os.path.join(out, "D1.svg"))
+        for d in k["rep-dot"]:
+            self.assertNotEqual(d.get("fill"), "var(--surface)")             # hollow = INFERRED in every form
+            self.assertIsNone(d.get("data-provenance"))
+        self.assertEqual(k["point-from"][0].get("fill"), "var(--surface)")   # the from/to state markers stay
+
+    # ---- 2: printed values beside rep dots and reference lines
+    def column(self, path, texts):
+        b = {t[0]: t for t in text_boxes(path)}
+        got = [b[t] for t in texts]
+        self.assertEqual(len({(t[3], t[4]) for t in got}), 1, got)           # one value column: same x, same anchor
+        return min(t[1] for t in got)
+
+    def test_2_dot_strip_values_in_a_column_right_of_dots_and_refs(self):
+        _, out = self.render(fig_strip(), "col-strip")
+        p = os.path.join(out, "S1.svg")
+        k, _ = self.kinds(p)
+        left = self.column(p, ["10.07 tok/s", "8.00 tok/s"])
+        line_x = float(k["ref-line"][0].get("x1"))
+        far = max(float(d.get("cx")) + float(d.get("r")) for d in k["rep-dot"] + k["mean-tick"]
+                  if d.get("cx")) if k["rep-dot"] else 0
+        self.assertGreater(left, line_x)
+        self.assertGreater(left, far)
+        _, fout = self.render(fig_strip(), "col-strip-feed")
+        self.column(os.path.join(fout, "S1-feed.svg"), ["10.07 tok/s", "8.00 tok/s"])
+
+    def test_2_paired_bars_values_in_a_column_when_the_panel_has_dots(self):
+        _, out = self.render(fig_paired(), "col-paired")
+        p = os.path.join(out, "P1.svg")
+        k, _ = self.kinds(p)
+        left = self.column(p, ["10.0", "8.0", "50.0", "25.0"])
+        dots = [d for d in k["rep-dot"] if d.get("data-panel") == "decode_tok_s"]
+        self.assertGreater(left, max(float(d.get("cx")) + float(d.get("r")) for d in dots))
+        self.column(p, ["1,000", "900", "800", "700"])
+
+    def test_2_paired_bars_without_dots_keeps_bar_end_labels_unless_a_ref_crosses(self):
+        f = fig_paired()
+        f["panels"][1].pop("reps")                                           # prefill: no dots, no refs
+        _, out = self.render(f, "col-nodots")
+        p = os.path.join(out, "P1.svg")
+        k, _ = self.kinds(p)
+        b = {t[0]: t for t in text_boxes(p)}
+        for v, s, x in (("1,000", "base", "1000"), ("700", "flag", "2000")):
+            bar = [e for e in k["bar"] if e.get("data-panel") == "prefill_tok_s" and e.get("data-series") == s
+                   and e.get("data-x") == x][0]
+            self.assertAlmostEqual(b[v][1], float(bar.get("x")) + float(bar.get("width")) + 6, delta=0.2)
+        g = fig_paired(refs=[{"panel": 0, "value": 12, "label": "line 12 (CLAIMED)"}], annotations=[])
+        g["panels"] = [dict(g["panels"][0])]
+        g["panels"][0].pop("reps")
+        g["expect"] = {"decode_tok_s": g["expect"]["decode_tok_s"]}
+        g["feed"]["panels"] = [0]
+        _, out = self.render(g, "col-refcross")
+        p = os.path.join(out, "P1.svg")
+        k, _ = self.kinds(p)
+        left = self.column(p, ["10.0 tok/s", "8.0 tok/s", "50.0 tok/s", "25.0 tok/s"])
+        self.assertGreater(left, float(k["ref-line"][0].get("x1")))
+        # review 68 #1: a line in the 6 px between a bar end and its value (50.0 bar, line at 50.5) also switches the
+        # panel to the column; the value never lands on the far side of a line it is below
+        g["refs"] = [{"panel": 0, "value": 50.5, "label": "line 50.5 (CLAIMED)"}]
+        _, out = self.render(g, "col-refgap")
+        p = os.path.join(out, "P1.svg")
+        k, _ = self.kinds(p)
+        left = self.column(p, ["10.0 tok/s", "8.0 tok/s", "50.0 tok/s", "25.0 tok/s"])
+        self.assertGreater(left, float(k["ref-line"][0].get("x1")))
+
+    # ---- 3: stacked_split annotations
+    def split_note(self, **kw):
+        a = {"panel": 0, "series": "flag", "x": 1000, "derive": {"fn": "difference", "of": ["flag", "base"]},
+             "fmt": "+{:.2f} s", "text": "{value} prompt", "expect": "+0.50 s"}
+        a.update(kw)
+        return a
+
+    def test_3_stacked_split_draws_annotations(self):
+        written = {"panel": 0, "series": "base", "x": 2000, "text": "slowest prompt (MEASURED)"}
+        f = fig_split(annotations=[self.split_note(), written])
+        sp, out = self.render(f, "split-note")
+        joined = " | ".join(self.kinds(os.path.join(out, "T1.svg"))[1])
+        self.assertIn("+0.50 s prompt (INFERRED)", joined)
+        self.assertIn("slowest prompt (MEASURED)", joined)
+        md = rt(os.path.join(out, "values.md"))
+        row = [l for l in md.splitlines() if l.startswith("| +0.50 s prompt (INFERRED) |")]
+        self.assertEqual(len(row), 1, md)
+        self.assertIn("ok (+0.50 s)", row[0])
+        self.assertIn("difference", row[0])
+        assert_inside_preset(self, os.path.join(out, "T1-feed.svg"))
+        _, ftx = self.kinds(os.path.join(out, "T1-feed.svg"))
+        self.assertIn("+0.50 s prompt (INFERRED)", " | ".join(ftx))
+        rc, err = self.rc_of(fig_split(annotations=[self.split_note(expect="+0.40 s")]), "split-bad")
+        self.assertEqual(rc, 5, err)
+        self.assertIn("expected '+0.40 s', computed '+0.50 s'", err)
+        for bad, needle in (({"series": "nope"}, "unknown series 'nope'"), ({"panel": 5}, "panel 5 out of range"),
+                            ({"x": 1500}, "x 1500 is not an x of the figure"),
+                            ({"derive": {"fn": "ratio", "of": ["flag", "nope"]}}, "'of' must name two series")):
+            rc, err = self.rc_of(fig_split(annotations=[self.split_note(**bad)]), "split-badref")
+            self.assertEqual(rc, 2, (bad, err))
+            self.assertIn(needle, err, bad)
+        rc, err = self.rc_of(fig_split(annotations=[{"panel": 0, "series": "base", "x": 1000, "text": "no tag"}]),
+                             "split-noprov")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("provenance", err)
+        rc, err = self.rc_of(fig_split(refs=[{"panel": 0, "value": 5, "label": "line (CLAIMED)"}]), "split-ref")
+        self.assertEqual(rc, 2, err)                                          # refs: still not drawn by the form
+
+    # ---- 4: crossing axis titles and legend from the spec
+    def test_4_crossing_titles_and_legend(self):
+        _, out = self.render(fig_cross(), "cross-default")
+        tx = self.kinds(os.path.join(out, "X1.svg"))[1]
+        self.assertIn("request time (s)", tx)                                 # y title, default from label + unit
+        self.assertIn("generated tokens n", tx)                               # x title, no formula hardcoded
+        self.assertFalse(any("T(n) =" in t for t in tx), tx)
+        self.assertIn("base (estimate, INFERRED)", tx)
+        self.assertIn("flag (estimate, INFERRED)", tx)
+        self.assertFalse(any("model" in t for t in tx), tx)
+        f = fig_cross()
+        f["panels"][0].update(y_title="time per request (s)", n_title="reply length (tokens)", line_label="fitted line")
+        _, out = self.render(f, "cross-spec")
+        tx = self.kinds(os.path.join(out, "X1.svg"))[1]
+        for t in ("time per request (s)", "reply length (tokens)", "base (fitted line, INFERRED)"):
+            self.assertIn(t, tx)
+        self.assertNotIn("request time (s)", tx)
+        g = fig_cross()
+        g["panels"][1]["y_title"] = "x"
+        rc, err = self.rc_of(g, "cross-p1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("y_title", err)
+        h = fig_paired()
+        h["panels"][0]["n_title"] = "n"
+        rc, err = self.rc_of(h, "paired-ntitle")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("does not use panel key 'n_title'", err)
+
+    # ---- 5: a true minus in printed values; expect accepts either minus
+    def test_5_true_minus(self):
+        self.assertEqual(FG.fmt_value("{:.1f}%", -13.82), "−13.8%")
+        self.assertEqual(FG.fmt_value("{:.1f}%", -13.85, "half_up"), "−13.9%")
+        self.assertEqual(FG.fmt_value("{:g}", 1e-05), "1e-05")                # an exponent keeps its hyphen
+        self.assertEqual(FG.fmt_value("{:g}", -1e-05), "−1e-05")
+        self.assertEqual(FG.fmt_value("{:.1f}", 13.8), "13.8")
+        pct = {"panel": 1, "series": "flag", "x": 1000, "derive": {"fn": "pct_change", "of": ["flag", "base"]},
+               "fmt": "{:.1f}%", "text": "{value} (INFERRED)"}
+        for want in ("-20.0%", "−20.0%"):                                # both minus signs match
+            f = fig_paired(annotations=[dict(pct, expect=want)])
+            sp, out = self.render(f, "minus")
+            tx = self.kinds(os.path.join(out, "P1.svg"))[1]
+            self.assertIn("−20.0% (INFERRED)", tx)
+            self.assertFalse(any("-20.0" in t for t in tx))
+        rc, err = self.rc_of(fig_paired(annotations=[dict(pct, expect="-21.0%")]), "minus-bad")
+        self.assertEqual(rc, 5, err)
+        s = fig_strip()                                                      # a negative cell and its expect
+        s["panels"][0]["scale"] = -1
+        s["expect"] = {"client_decode": {"base": {"1000": "-10.07", "2000": "−8.00"}}}
+        s["refs"] = [{"panel": 0, "value": -9, "label": "target (CLAIMED)"}]
+        _, out = self.render(s, "minus-cells")
+        tx = self.kinds(os.path.join(out, "S1.svg"))[1]
+        self.assertIn("−10.07 tok/s", tx)
+        self.assertIn("−8.00 tok/s", tx)
+        self.assertTrue(any(t.startswith("−") for t in tx if t.replace("−", "").replace(",", "").isdigit()))
+
+    # ---- review 68 of these fixes (VERDICT minor, owner-approved): #2-#8
+    def test_r2_ref_tick_label_stays_out_of_the_value_column(self):
+        g = fig_paired(refs=[{"panel": 0, "series": "flag", "x": 2000, "value": 48, "label": "floor 48 (CLAIMED)"}])
+        g.pop("feed")                                  # a tick near the axis maximum on a dots (column) panel
+        _, out = self.render(g, "tick-col")
+        p = os.path.join(out, "P1.svg")
+        k, _ = self.kinds(p)
+        b = {t[0]: t for t in text_boxes(p)}
+        tick_x = float(k["ref-tick"][0].get("x1"))
+        lab = b["floor 48 (CLAIMED)"]
+        self.assertEqual(lab[4], "end")                # placed left of its tick, not into the column
+        self.assertLess(lab[2], tick_x)
+        col_left = min(b[t][1] for t in ("10.0", "8.0", "50.0", "25.0"))
+        self.assertLess(lab[2], col_left)
+
+    def test_r3_ref_and_note_tags_agree_with_the_provenance_key(self):
+        for name, ref in (("clash", {"label": "target 9 (CLAIMED)", "provenance": "MEASURED"}),
+                          ("two-tags", {"label": "INFERRED from MEASURED rows: 9"})):
+            rc, err = self.rc_of(fig_strip(refs=[dict(ref, panel=0, value=9)]), f"tag-{name}")
+            self.assertEqual(rc, 2, (name, err))
+            self.assertIn("one provenance", err, name)
+        rc, err = self.rc_of(fig_strip(refs=[{"panel": 0, "value": 9, "label": "unCLAIMED target"}]), "tag-word")
+        self.assertEqual(rc, 2, err)                   # a tag counts only as a whole word
+        self.assertIn("needs its provenance", err)
+        note = {"panel": 0, "series": "base", "x": 1000, "text": "floor (CLAIMED)", "provenance": "MEASURED"}
+        rc, err = self.rc_of(fig_paired(annotations=[note]), "tag-note")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("one provenance", err)
+        _, out = self.render(fig_strip(refs=[{"panel": 0, "value": 9, "label": "INFERRED from measured rows: 9"}]),
+                             "tag-one")
+        tx = self.kinds(os.path.join(out, "S1.svg"))[1]
+        self.assertIn("INFERRED from measured rows: 9", tx)    # one tag, named: printed as written
+        md = rt(os.path.join(out, "values.md"))
+        row = [l for l in md.splitlines() if l.startswith("| INFERRED from measured rows: 9 |")]
+        self.assertEqual(len(row), 1, md)
+        self.assertIn("INFERRED", row[0].split("|", 2)[2])
+
+    def dumbbell_derived(self):
+        f = fig_dumbbell(series=copy.deepcopy(TWO_ARMS), x=dict(XK),
+                         panels=[{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s",
+                                  "label": "client decode", "reps": "dots"}],
+                         expect={"client_decode": {"base": {"1000": "10.1"}, "flag": {"1000": "50.0"}}})
+        for k in ("delta", "missing_text", "feed"):
+            f.pop(k)
+        return f
+
+    def test_r4_dumbbell_inferred_markers_are_tagged(self):
+        _, out = self.render(self.dumbbell_derived(), "dumb-inf")
+        k, tx = self.kinds(os.path.join(out, "D1.svg"))
+        for kind in ("point-from", "point-to", "rep-dot"):
+            self.assertTrue(k[kind] and all(e.get("data-provenance") == "INFERRED" for e in k[kind]), kind)
+        self.assertEqual(k["point-from"][0].get("fill"), "var(--surface)")    # the state encoding is kept
+        self.assertNotEqual(k["point-to"][0].get("fill"), "var(--surface)")
+        self.assertTrue(all(d.get("fill") == "var(--surface)" for d in k["rep-dot"]))
+        self.assertTrue(any(t.endswith("· INFERRED") for t in tx), tx)
+        _, out = self.render(fig_dumbbell(), "dumb-meas")
+        k, _ = self.kinds(os.path.join(out, "D1.svg"))
+        for kind in ("point-from", "point-to"):
+            self.assertTrue(all(e.get("data-provenance") is None for e in k[kind]), kind)
+
+    def test_r5_unknown_keys_in_annotations_and_refs_exit_2(self):
+        cases = (("ann", fig_split(annotations=[dict(self.split_note(), expext="+0.40 s")]), "'expext'"),
+                 ("derive", fig_split(annotations=[self.split_note(derive={"fn": "difference", "of": ["flag", "base"],
+                                                                          "pannel": 0})]), "'pannel'"),
+                 ("written", fig_paired(annotations=[{"panel": 0, "series": "base", "x": 1000,
+                                                      "text": "slow (MEASURED)", "expect": "slow"}]), "'expect'"),
+                 ("ref", fig_strip(refs=[{"panel": 0, "value": 9, "label": "t (CLAIMED)", "provenence": "CLAIMED"}]),
+                  "'provenence'"))
+        for name, fig, needle in cases:
+            rc, err = self.rc_of(fig, f"keys-{name}")
+            self.assertEqual(rc, 2, (name, err))
+            self.assertIn("unknown key", err, name)
+            self.assertIn(needle, err, name)
+        tick = {"panel": 0, "series": "base", "x": 1000, "value": 8, "label": "floor", "provenance": "CLAIMED",
+                "source": "doc"}                       # every documented key still passes
+        rc, err = self.rc_of(fig_paired(refs=[tick]), "keys-ok")
+        self.assertEqual(rc, 0, err)
+
+    def test_r6_a_literal_plus_before_a_negative_value(self):
+        self.assertEqual(FG.fmt_value("+{:.2f} s", -0.5), "−0.50 s")       # not "+−0.50 s"
+        self.assertEqual(FG.fmt_value("+{:.2f} s", 0.5), "+0.50 s")
+        self.assertEqual(FG.fmt_value("{:+.2f} s", -0.5), "−0.50 s")
+        self.assertEqual(FG.fmt_value("{:+.2f} s", 0.5), "+0.50 s")
+        self.assertTrue(FG.same_printed("-13.8%", "−13.8%"))
+        self.assertTrue(FG.same_printed("−13.8%", "−13.8%"))
+        self.assertTrue(FG.same_printed("1e-05", "1e-05"))
+        self.assertTrue(FG.same_printed("-1e-05", "−1e-05"))
+        self.assertFalse(FG.same_printed("x−5.0", "x-5.0"))   # a hyphen left in the printed text is not a minus
+        note = self.split_note(derive={"fn": "difference", "of": ["base", "flag"]}, series="base", expect="-0.50 s")
+        _, out = self.render(fig_split(annotations=[note]), "plus-minus")
+        tx = self.kinds(os.path.join(out, "T1.svg"))[1]
+        self.assertIn("−0.50 s prompt (INFERRED)", tx)
+
+    def test_r7_crossing_without_a_measured_panel_tags_its_y_title(self):
+        f = fig_cross(footer="synthetic campaign c1")
+        f["panels"] = [f["panels"][0]]
+        f.pop("expect")
+        _, out = self.render(f, "cross-only")
+        tx = self.kinds(os.path.join(out, "X1.svg"))[1]
+        self.assertIn("request time (s) · INFERRED", tx)
+        f["panels"][0]["y_title"] = "time per request (s)"
+        _, out = self.render(f, "cross-only-title")
+        self.assertIn("time per request (s) · INFERRED", self.kinds(os.path.join(out, "X1.svg"))[1])
+        _, out = self.render(fig_cross(), "cross-meas")          # measured dots share the axis: no tag
+        tx = self.kinds(os.path.join(out, "X1.svg"))[1]
+        self.assertIn("request time (s)", tx)
+        self.assertFalse(any("· INFERRED" in t for t in tx), tx)
+
+    def test_r8_short_labels_of_a_negative_x(self):
+        f = fig_paired(short_labels={"-1k": "neg1", "-2k": "neg2"})
+        f["x"] = dict(XK, scale=-0.001)
+        f["feed"]["short_labels"] = {"-1k": "m1"}
+        _, out = self.render(f, "short-minus")
+        tx = self.kinds(os.path.join(out, "P1.svg"))[1]
+        self.assertIn("neg1", tx)
+        self.assertIn("neg2", tx)
+        self.assertIn("m1", self.kinds(os.path.join(out, "P1-feed.svg"))[1])
 
 
 class PngTest(unittest.TestCase):

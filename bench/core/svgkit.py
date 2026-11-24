@@ -21,11 +21,14 @@ What it gives a form:
   - text_w / gutter / wrap: the headless-Chrome-calibrated width estimate from bench/quality/make_charts.py
     (same glyph classes and constants; test_svgkit.py pins parity).
   - ticks: nice linear ticks (1/2/2.5/5 x 10^n) and log ticks (decades, plus 2 and 5 inside <= 2 decades).
-  - marks: bar, reference line (vertical, dashed, labelled), reference tick (short dashed mark with label),
-    rep dots (one circle per measured repetition, each with a <title> tooltip), dot (solid or hollow state
-    marker), polyline (dashed for a model line), vline (crossing / marker line), mean tick, y axis, legend
-    (swatch / dash / hollow / solid + direct text). INFERRED (derived) marks are drawn lighter and dashed
-    (bars), hollow (dots) or dashed (lines, mean ticks) and carry data-provenance="INFERRED".
+  - marks: bar, reference line (vertical, thin solid --ink2, labelled), reference tick (short thin solid --ink2
+    mark with label), rep dots (one circle per measured repetition, each with a <title> tooltip), dot (solid or
+    hollow state marker), polyline (dashed for a model line), vline (crossing / marker line), mean tick (always
+    solid), y axis, legend (swatch / dash / hollow / solid + direct text). ONE INFERRED convention: derived
+    marks are drawn lighter with a dashed outline (bars, segments), dashed (lines) or hollow (dots) and carry
+    data-provenance="INFERRED". Reference marks are written values, not data: they never use that style (their
+    label carries their provenance), so the INFERRED key never describes them.
+  - fmt_tick prints a true minus (U+2212) for a negative tick, as the articles print it.
   - an overlap check at render(): two text boxes drawn on top of each other are a LayoutError.
 
 Every data mark gets a <title> (tooltip) and a data-kind attribute so tests can find it.
@@ -175,10 +178,13 @@ def log_ticks(lo, hi):
 
 
 def fmt_tick(v):
-    """Original-unit tick text: integers with thousands separators, else the shortest float."""
+    """Original-unit tick text: integers with thousands separators, else the shortest float; a negative tick
+    gets a true minus (U+2212)."""
     if abs(v - round(v)) < 1e-9 and abs(v) < 1e15:
-        return f"{int(round(v)):,}"
-    return f"{v:g}"
+        t = f"{int(round(v)):,}"
+    else:
+        t = f"{v:g}"
+    return "\u2212" + t[1:] if t.startswith("-") else t
 
 
 class Linear:
@@ -432,13 +438,14 @@ class Canvas:
         self.el("line", dict(x1=f"{x:.1f}", y1=f"{y0:.1f}", x2=f"{x:.1f}", y2=f"{y1:.1f}", stroke=color,
                              stroke_width=self.p["stroke"], stroke_dasharray=dash, data_kind=kind), tip)
 
-    def mean_tick(self, x, cy, half, tip, kind="mean-tick", data=None, dashed=False):
-        """A short vertical bar marking a mean among rep dots."""
+    def mean_tick(self, x, cy, half, tip, kind="mean-tick", data=None, inferred=False):
+        """A short vertical bar marking a mean among rep dots. Always solid: the hollow rep dots alone carry
+        INFERRED (a dashed tick read like a reference line); inferred=True only tags data-provenance."""
         a = dict(x1=f"{x:.1f}", y1=f"{cy - half:.1f}", x2=f"{x:.1f}", y2=f"{cy + half:.1f}", stroke="var(--ink)",
                  stroke_width=self.p["stroke"] + 1.5, data_kind=kind,
                  **{f"data_{k}": v for k, v in (data or {}).items()})
-        if dashed:
-            a.update(stroke_dasharray="3 2", data_provenance="INFERRED")
+        if inferred:
+            a.update(data_provenance="INFERRED")
         self.el("line", a, tip)
 
     def y_axis(self, scale, ticks, x_left, x_right, label=None, fmt=fmt_tick):
@@ -507,24 +514,35 @@ class Canvas:
         return y
 
     def ref_line(self, x, y0, y1, label, tip=None, anchor="middle"):
-        """Vertical dashed reference line with its label above the top end."""
+        """Vertical thin solid --ink2 reference line with its label above the top end (never dashed: dashed is the
+        INFERRED data style; the label names the reference's provenance)."""
         self.rules.append((x, min(y0, y1), max(y0, y1), "reference line"))
         self.el("line", dict(x1=f"{x:.1f}", y1=f"{y0:.1f}", x2=f"{x:.1f}", y2=f"{y1:.1f}", stroke="var(--ink2)",
-                             stroke_width=self.p["stroke"], stroke_dasharray="5 4", data_kind="ref-line"),
+                             stroke_width=self.p["stroke"] - 0.5, data_kind="ref-line"),
                 tip or label)
         ns = self.size("note")
         w = text_w(label, ns)
         tx = min(max(x, self.m + (w / 2 if anchor == "middle" else 0)), self.W - self.m - (w / 2 if anchor == "middle" else w))
         self.text(tx, y0 - 4, label, "note", anchor, what="reference label")
 
-    def ref_tick(self, x, cy, half, label, tip=None):
-        """Short dashed vertical mark across a bar at x, label to its right (or left if no room)."""
+    def overlaps_text(self, x0, x1, y0, y1, tol=1.0):
+        """True when the box overlaps a text already drawn (the check_overlaps test, before drawing)."""
+        return any(min(x1, bx1) - max(x0, bx0) > tol and min(y1, by1) - max(y0, by0) > tol
+                   for bx0, bx1, by0, by1, _, _ in self.boxes)
+
+    def ref_tick(self, x, cy, half, label, tip=None, left_if_overlap=False):
+        """Short thin solid --ink2 vertical mark across a bar at x, label to its right (or left if no room). With
+        left_if_overlap the label also goes left when its right-hand box would overlap a text already drawn (a
+        value column: the label sits in the row gap, beside the previous row's value)."""
         self.rules.append((x, cy - half, cy + half, "reference tick"))
         self.el("line", dict(x1=f"{x:.1f}", y1=f"{cy - half:.1f}", x2=f"{x:.1f}", y2=f"{cy + half:.1f}",
-                             stroke="var(--ink)", stroke_width=self.p["stroke"] + 0.5, stroke_dasharray="3 2",
-                             data_kind="ref-tick"), tip or label)
+                             stroke="var(--ink2)", stroke_width=self.p["stroke"], data_kind="ref-tick"), tip or label)
         ns = self.size("note")
-        if x + 6 + text_w(label, ns) <= self.W - self.m:
+        w, y = text_w(label, ns), cy - half - 3
+        right = x + 6 + w <= self.W - self.m
+        if right and left_if_overlap and self.overlaps_text(x + 6, x + 6 + w, y - ns * 0.8, y + ns * 0.25):
+            right = False
+        if right:
             self.text(x + 6, cy - half - 3, label, "note", "start", what="reference label")
         else:
             self.text(x - 6, cy - half - 3, label, "note", "end", what="reference label")

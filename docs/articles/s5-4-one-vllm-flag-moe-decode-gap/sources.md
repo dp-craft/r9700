@@ -1,4 +1,4 @@
-# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24)
+# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
 
 **Abbreviations.**
 `1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` ·
@@ -218,7 +218,7 @@ spec's written texts (titles, subtitles, footers, reference labels, step constan
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
-| FJ1 | F1: 16.6 → 110.2, 3, 256, 7, 262,000, 210 W (feed: 13.8%, 5,739 → 4,946, 7, 210 W, 3); F2: 3.9×, 17.1 → 4.4 s, 1.2×, 43.1 → 34.7 s, 3, 256, footer 0.28 / 2.85 / 4.22 s (R4); F3: 7, 53, 88, 3, 256; F4: ~173–187 ms, ~27 → ~44 ms, 2.88, 2.95, 2.881, 2.953, ~150 ms, 640 GB/s, 3; F5: 219.8 / 205.0 / 174.5, 210 W, 3 (draft tokens, #66; mean of 3, #6), ~200 tok/s, axis domain 140–240 (R26). The computed annotations (F1 6.6× / 6.0× / 4.2× and −13.8% / −21.5% / −13.7%; F3 7 / 53 / 88) carry `expect` and are listed in `img/values.md` after a render | figure titles, subtitles, footers, reference values and step_ms constants in `figures.json` | as their rows | #1, #2, #3, #6, #13, #16, #23–#26, #39, #42–#43, #52, #54, #64, #10, #71–#72, R3, R19 | as their rows | each value matched to its ledger row; computed values of the same numbers pass `expect` |
+| FJ1 | F1: 16.6 → 110.2, 3, 256, 7, 262,000, 210 W (feed: 13.8%, 5,739 → 4,946, 7, 210 W, 3); F2: 3.9×, 17.1 → 4.4 s, 1.2×, 43.1 → 34.7 s, 3, 256 (the footer's 0.28 / 2.85 / 4.22 s was removed in the tool-fix pass: the F2 annotations print them, T1); F3: 7, 53, 88, 3, 256, footer formula T(n) = TTFT + (n − 1) / decode (the 1 as R21; tool-fix pass); F4: ~173–187 ms, ~27 → ~44 ms, 2.88, 2.95, 2.881, 2.953, ~150 ms (reference label), 150 ms and 640 GB/s (footer), 3; F5: 219.8 / 205.0 / 174.5, 210 W, 3 (draft tokens, #66; mean of 3, #6), ~200 tok/s, axis domain 140–240 (R26). The computed annotations (F1 6.6× / 6.0× / 4.2× and −13.8% / −21.5% / −13.7%; F3 7 / 53 / 88) carry `expect` and are listed in `img/values.md` after a render | figure titles, subtitles, footers, reference values and step_ms constants in `figures.json` | as their rows | #1, #2, #3, #6, #13, #16, #23–#26, #39, #42–#43, #52, #54, #64, #10, #71–#72, R3, R19 | as their rows | each value matched to its ledger row; computed values of the same numbers pass `expect` |
 
 ## Embed pass (2026-11-24) — rendered alt texts and captions
 
@@ -240,6 +240,14 @@ Reviews: fact-check of the rendered figures (VERDICT major) and reader review of
 | R25 | 67.3 ÷ 15.8 gives 4.26; 67.273 and 15.840; 4.247; 4.2× | the rounding note under the key table | INFERRED (arithmetic on MEASURED means) | #2, #1 unrounded: 67.2733, 15.8400; 67.2733 / 15.84 = 4.2470; 67.3 / 15.8 = 4.2595 | — | recomputed |
 | R26 | 140 to 240 tok/s | Figure F5 axis range (caption and alt) | spec (`domain` [140, 240]) | `figures.json` F5 panel 0 `domain`; per-request values 157.81–226.22 (R24) lie inside | — | `figures.py check` exit 0 (a value outside the domain is a layout error) |
 | R27 | 219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k; "at 10k and 50k" (heading, post, Recommendation 5, correction section) | scope of "reached the target" | INFERRED values (#64); target CLAIMED (#10) | 1746 §Summary ("reached the target of about 200 t/s decode … at 10k depth: 219.8 t/s … Decode stays near 200 at 50k and falls to 174.5 at 100k"); #64 | quotable | read; fact-check issue 3 |
-| R28 | 0.28, 2.85 and 4.22 s (F2 caption, F2 footer) | extra prompt time with the flag | INFERRED | as R4 | — | — |
+| R28 | 0.28, 2.85 and 4.22 s (F2 caption; the F2 footer no longer prints them since the tool-fix pass, see T1) | extra prompt time with the flag | INFERRED | as R4 | — | — |
 | R29 | 6.0× at 50k, 4.2× at 100k, 13.8% / 21.5% / 13.7% (F1 caption); 6.0×, 4.2×, −13.8%, −21.5%, −13.7% (F1 alt) | F1 annotations, newly drawn at every depth | INFERRED | #4, #5, #16; computed by `figures.py` (`ratio`, `pct_change` of the unrounded means) with `expect` | — | `figures.py check` exit 0, 18 F1 expect matches |
 
+## Tool-fix pass (2026-11-24) — numbers added to the figures
+
+`bench/core/figures.py` gained `stacked_split` annotations. No number in the article's prose changed; the F1 `expect`
+values for the prefill changes are now written with a true minus (same numbers).
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| T1 | +0.28 s / +2.85 s / +4.22 s (F2 annotations, "… prompt time with the flag (INFERRED)"); +0.28, +2.85 and +4.22 seconds (F2 alt text in article.md and `figures.json`) | the flag's extra prompt time at 10k / 50k / 100k, printed under each `triton_unfused` bar | INFERRED (difference of MEASURED means) | as R4: mean `ttft_s` of `kind=request` rows, `dflash-unfused-{10000,50000,100000}` minus `dflash-k7-{10000,50000,100000}`: 2.0538 − 1.7701 = 0.2837; 13.2546 − 10.4056 = 2.8490; 30.8467 − 26.6287 = 4.2180 | — | `figures.py check` exit 0, F2 annotations[0–2] derived `difference` match `expect` "+0.28 s", "+2.85 s", "+4.22 s"; means taken from the F3 rate_model lines of the same check (TTFT 1.77007 / 10.4056 / 26.6287 and 2.05377 / 13.2546 / 30.8467) |

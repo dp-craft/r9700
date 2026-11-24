@@ -1,13 +1,13 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "9221a46ded22178059d8d79096440d585e11611d",
-  "dirty": false,
+  "git_rev": "963722f7a46fbd8b1bc56683bc1368a72b9abb69",
+  "dirty": true,
   "python": "3.14.4"
  },
  "spec": {
   "path": "docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json",
-  "sha256": "ed776085070cb3b58aa5d475210f3deab1a13895850fc7a05cafb2911b86de70"
+  "sha256": "c0d287d79c09f92cbbac98d1282f6f1b2af53a602882812c179f155460ced930"
  },
  "draft": false,
  "inputs": [
@@ -33,33 +33,33 @@
  "outputs": [
   {
    "path": "F1.svg",
-   "sha256": "dec3cd51f55a26ee6ee20a5d0183ae0a089a9334b57efb5ebf3a1583d118c394",
+   "sha256": "fd36706b8d73c23d291c58bd2c8f1477bfa45b0e8696660595f5da2203b0d678",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F1-feed.svg",
-   "sha256": "130417745d3c1420ee45b52f501d76d767a1a86ad6f65d2ec6af5a9bd44d6947",
+   "sha256": "bfac35b2802e2b8c627a61f7b86fa68b2824caf46bbf9c0927c42aa2a9c99b60",
    "preset": "feed-1x1",
    "font": "'Noto Sans',sans-serif"
   },
   {
    "path": "F1-table.md",
-   "sha256": "846c77f3af2d3dd667a1f330a69baee7dd824aa5d6c80647406de484d242c999"
+   "sha256": "193c305d927def226b6321b4ea33c26140bd53d8628b6b60870b0cdb27308c83"
   },
   {
    "path": "F2.svg",
-   "sha256": "4abd0bd8d6f54032d5ecacf6b610d683c15e3232d7a411d83e8ce810c19210bf",
+   "sha256": "4bb10defa97354569a561449deb267b2e64ba0d03b714c4e8a145247c7f59b1e",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F2-table.md",
-   "sha256": "aee13500f6ec534810eb6014613f7f440114154a8351644350b90f56bed90967"
+   "sha256": "4800f43ab0cb5dd38b8caa6f60fad7946a47055cf1fc47ff1506d65f18b999e8"
   },
   {
    "path": "F3.svg",
-   "sha256": "0e802d99c0d7cfe08e49ae0a543c1dbdab35050476c5ac3a628c7cb6f596a1a7",
+   "sha256": "e75fea06182d34a6535bb8c7fa2d364286949d1f538530428ffecb56244174e9",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
@@ -69,7 +69,7 @@
   },
   {
    "path": "F4.svg",
-   "sha256": "1b3a550a99ecfd0d01f5028d4df2a2492a34e01d1005140db16f41b39dd2427d",
+   "sha256": "6e811a2efa0a18ab1fc5be1f61dd7368ed3df603160a35e19fc8368ba95323a3",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
@@ -79,7 +79,7 @@
   },
   {
    "path": "F5.svg",
-   "sha256": "b68630e8bdceac87a3617097fd68e873eea397175e67470157af1116986499b4",
+   "sha256": "7626db245af9d8f5c865a6fe779b1589a824dcc69fef561b7406d80e82d8faaa",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
@@ -93,9 +93,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1.svg",
    "png": "F1-2x.png",
-   "svg_sha256": "dec3cd51f55a26ee6ee20a5d0183ae0a089a9334b57efb5ebf3a1583d118c394",
-   "png_sha256": "f1ff47ac066803f68f79da34c11a12c0dfb256a7d927958f184f1bd18c62a591",
-   "png_bytes": 214977,
+   "svg_sha256": "fd36706b8d73c23d291c58bd2c8f1477bfa45b0e8696660595f5da2203b0d678",
+   "png_sha256": "efe9535fa9e4894f04caa3f1eb5adaf598e4a2d41ac0b1f7b2ff1d94a7354fef",
+   "png_bytes": 214115,
    "svg_size": [
     640,
     626
@@ -121,9 +121,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1-feed.svg",
    "png": "F1-feed-1080x1080.png",
-   "svg_sha256": "130417745d3c1420ee45b52f501d76d767a1a86ad6f65d2ec6af5a9bd44d6947",
-   "png_sha256": "f72838a7da7e94de8252054026c4b3ccb3fc07afe900999cbc85cd0349a8c3f5",
-   "png_bytes": 132412,
+   "svg_sha256": "bfac35b2802e2b8c627a61f7b86fa68b2824caf46bbf9c0927c42aa2a9c99b60",
+   "png_sha256": "002447b46498733b40a41d9fa2c87bc08577b50c4380930fbc8c4bc42c84654a",
+   "png_bytes": 132424,
    "svg_size": [
     540,
     540

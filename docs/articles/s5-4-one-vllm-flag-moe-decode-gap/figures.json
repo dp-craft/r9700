@@ -149,7 +149,7 @@
           },
           "fmt": "{:.1f}%",
           "text": "{value} (INFERRED)",
-          "expect": "-13.8%"
+          "expect": "−13.8%"
         },
         {
           "panel": 1,
@@ -164,7 +164,7 @@
           },
           "fmt": "{:.1f}%",
           "text": "{value} (INFERRED)",
-          "expect": "-21.5%"
+          "expect": "−21.5%"
         },
         {
           "panel": 1,
@@ -179,7 +179,7 @@
           },
           "fmt": "{:.1f}%",
           "text": "{value} (INFERRED)",
-          "expect": "-13.7%"
+          "expect": "−13.7%"
         }
       ],
       "feed": {
@@ -202,8 +202,8 @@
       "preset": "article",
       "title": "Cold request time: 3.9× faster with the flag at 10k (17.1 → 4.4 s), only 1.2× at 100k (43.1 → 34.7 s)",
       "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · each bar: mean of 3 requests, split into prompt time and generation time",
-      "footer": "INFERRED: the lighter segment (total − TTFT), the ratios (of means) and the flag's extra prompt time, 0.28 / 2.85 / 4.22 s at 10k / 50k / 100k · cold prompts, 256 generated tokens; longer replies not measured · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
-      "alt": "Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k.",
+      "footer": "INFERRED: the lighter segment (total − TTFT) and the ratios (of means) · cold prompts, 256 generated tokens; longer replies not measured · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
+      "alt": "Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k. Under each triton_unfused bar, the extra prompt time with the flag: +0.28, +2.85 and +4.22 seconds.",
       "where": {
         "kind": "request"
       },
@@ -270,7 +270,54 @@
             "100000": "34.7"
           }
         }
-      }
+      },
+      "annotations": [
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 10000,
+          "derive": {
+            "fn": "difference",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "+{:.2f} s",
+          "text": "{value} prompt time with the flag (INFERRED)",
+          "expect": "+0.28 s"
+        },
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 50000,
+          "derive": {
+            "fn": "difference",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "+{:.2f} s",
+          "text": "{value} prompt time with the flag (INFERRED)",
+          "expect": "+2.85 s"
+        },
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 100000,
+          "derive": {
+            "fn": "difference",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "+{:.2f} s",
+          "text": "{value} prompt time with the flag (INFERRED)",
+          "expect": "+4.22 s"
+        }
+      ]
     },
     {
       "id": "F3",
@@ -278,7 +325,7 @@
       "preset": "article",
       "title": "The flag pays once a reply passes about 7 tokens at 10k, 53 at 50k, 88 at 100k (cold prompts)",
       "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · lines from the means of 3 requests; dots: measured 256-token totals",
-      "footer": "Lines (\"model\") are an estimate, INFERRED: T(n) from the mean TTFT and mean decode rate, assuming a constant rate and a cold prompt; dots are MEASURED means of 3 requests · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
+      "footer": "Lines: T(n) = TTFT + (n − 1) / decode, from the mean TTFT and mean decode rate, assuming a constant rate and a cold prompt · dots: MEASURED means of 3 requests · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
       "alt": "Three line charts of request time against reply length from 1 to 256 tokens. In each, the default backend starts lower and rises steeply; triton_unfused starts higher and rises slowly. The lines cross at about 7 tokens at 10k, 53 at 50k and 88 at 100k. Measured 256-token totals: 17.1 and 4.4 seconds at 10k, 27.1 and 16.1 at 50k, 43.1 and 34.7 at 100k.",
       "where": {
         "kind": "request"
@@ -398,8 +445,8 @@
       "preset": "article",
       "title": "Time per decode step: EMULATION flat at ~173–187 ms, triton_unfused ~27 → ~44 ms with depth",
       "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · tokens per step (server draft counters) ÷ mean decode of 3 requests",
-      "footer": "INFERRED (all bars, lighter; the dashed line): one run-wide tokens-per-step value per backend (2.88, 2.95) applied to every depth; not a profile · line: ~150 ms expansion floor at 640 GB/s (CLAIMED bandwidth), an estimate that applies at every depth",
-      "alt": "Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a dashed line at 150 across all rows; triton_unfused steps of about 27, 32 and 44 milliseconds.",
+      "footer": "INFERRED (all bars, drawn lighter): one run-wide tokens-per-step value per backend (2.88, 2.95) applied to every depth; not a profile · the 150 ms line assumes 640 GB/s (CLAIMED bandwidth) at full efficiency and applies at every depth",
+      "alt": "Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a line at 150 across all rows marking the estimated expansion floor; triton_unfused steps of about 27, 32 and 44 milliseconds.",
       "where": {
         "kind": "request"
       },
@@ -483,8 +530,8 @@
       "preset": "article",
       "title": "Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0 decodes 219.8 / 205.0 / 174.5 tok/s at 10k / 50k / 100k",
       "subtitle": "R9700, 210 W · MTP head, 3 draft tokens · dots: each request; tick: mean of 3 · client-clock decode, (generated − 1) ÷ (total − TTFT)",
-      "footer": "INFERRED: hollow dots and mean ticks (from measured times) · dashed line: the owner's ~200 tok/s target (CLAIMED), not data · model, engine, weights, activations and drafter all differ from Figure F1: not a Radiance-vs-vLLM comparison · quality untested · 3 depths, no fit · rows ornith15-w4a8-*",
-      "alt": "Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a dashed line at the 200 tokens-per-second target.",
+      "footer": "INFERRED (hollow dots, and the means): client-clock rates computed from measured times · line at 200: the owner's target, not data · model, engine, weights, activations and drafter all differ from Figure F1: not a Radiance-vs-vLLM comparison · quality untested · 3 depths, no fit · rows ornith15-w4a8-*",
+      "alt": "Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a line at the 200 tokens-per-second target.",
       "where": {
         "kind": "request"
       },
