@@ -1,0 +1,406 @@
+#!/usr/bin/env python3
+"""svgkit.py — shared SVG primitives for ARTICLE figures (K2 of docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md).
+
+Used by bench/core/figures.py (and by any later article-figure form). The campaign renderers (report.py,
+make_charts*.py, kld_charts.py) are NOT ported onto this module (plan §4.3: their committed outputs stay
+byte-stable). Stdlib only.
+
+What it gives a form:
+  - theme tokens: the report.py/make_charts.py CSS variables (--surface --ink --ink2 --muted --grid --axis
+    --s1..--s8, plus --grey for a baseline series). Article output carries a dark block under
+    `prefers-color-scheme: dark`; FEED output is light only (no dark block at all, plan §5.3, C13).
+  - presets (plan §5.3, owner O6/O8 2026-11-24):
+        article    640 px wide, height grows, theme-aware, every text >= 14 px
+        feed-1x1   540x540 logical (1080x1080 at scale 2), light only, "Noto Sans"
+        feed-4x5   540x675 logical (1080x1350 at scale 2), light only, "Noto Sans"
+    with per-role font sizes and ENFORCED minimums (title 28, subtitle 16, ticks 16, labels/values 17,
+    footer 15 on feed), stroke, dot radius, bar height and safe margin.
+  - Canvas: the frame (title wrapped to <= 2 lines, subtitle, provenance footer, alt text as the SVG's
+    <title>/<desc> with aria-labelledby, and returned as text), text that refuses a font below the
+    preset minimum and refuses to run outside the safe margin (LayoutError, never silent overflow).
+  - text_w / gutter / wrap: the headless-Chrome-calibrated width estimate from bench/quality/make_charts.py
+    (same glyph classes and constants; test_svgkit.py pins parity).
+  - ticks: nice linear ticks (1/2/2.5/5 x 10^n) and log ticks (decades, plus 2 and 5 inside <= 2 decades).
+  - marks: bar, reference line (vertical, dashed, labelled), reference tick (short dashed mark with label),
+    rep dots (one circle per measured repetition, each with a <title> tooltip).
+
+Every data mark gets a <title> (tooltip) and a data-kind attribute so tests can find it.
+"""
+import math
+
+# validated categorical slots (light / dark) — identical to report.py / make_charts.py
+SLOT_L = ["#2a78d6", "#1baf7a", "#eda100", "#008300", "#4a3aa7", "#e34948", "#e87ba4", "#eb6834"]
+SLOT_D = ["#3987e5", "#199e70", "#c98500", "#008300", "#9085e9", "#e66767", "#d55181", "#d95926"]
+THEME_L = {"surface": "#fcfcfb", "ink": "#0b0b0b", "ink2": "#52514e", "muted": "#898781", "grid": "#e1e0d9",
+           "axis": "#c3c2b7", "grey": "#a3a29b"}
+THEME_D = {"surface": "#1a1a19", "ink": "#fff", "ink2": "#c3c2b7", "muted": "#898781", "grid": "#2c2c2a",
+           "axis": "#383835", "grey": "#6e6d67"}
+
+FONT_ARTICLE = "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
+FONT_FEED = "'Noto Sans',sans-serif"          # pinned (O6); svg2png refuses a box without it
+
+ROLES = ("title", "subtitle", "label", "value", "tick", "axis", "note", "footer")
+ROLE_CLASS = {"title": "t", "subtitle": "lab", "label": "lab", "value": "val", "tick": "lab", "axis": "lab",
+              "note": "lab", "footer": "lab"}
+
+
+def _feed(height):
+    sizes = {"title": 28, "subtitle": 16, "label": 17, "value": 18, "tick": 16, "axis": 16, "note": 17, "footer": 15}
+    mins = {"title": 28, "subtitle": 16, "label": 17, "value": 17, "tick": 16, "axis": 16, "note": 17, "footer": 15}
+    return dict(width=540, height=height, dark=False, font=FONT_FEED, margin=24, sizes=sizes, mins=mins,
+                title_lines=2, subtitle_lines=2, footer_lines=3, stroke=2.0, dot_r=6.0, bar_h=34, bar_min=28,
+                row_gap=10, group_gap=14, min_plot=150, max_series=3)
+
+
+PRESETS = {
+    "article": dict(width=640, height=None, dark=True, font=FONT_ARTICLE, margin=16,
+                    sizes={"title": 18, "subtitle": 14, "label": 14, "value": 14, "tick": 14, "axis": 14,
+                           "note": 14, "footer": 14},
+                    mins={r: 14 for r in ROLES},
+                    title_lines=2, subtitle_lines=3, footer_lines=4, stroke=1.5, dot_r=4.5, bar_h=22, bar_min=18,
+                    row_gap=6, group_gap=12, min_plot=180, max_series=8),
+    "feed-1x1": _feed(540),
+    "feed-4x5": _feed(675),
+}
+for _n, _p in PRESETS.items():
+    _p["name"] = _n
+
+
+class LayoutError(Exception):
+    """A label, font or block does not fit the preset. Callers report it and exit non-zero; never draw it anyway."""
+
+
+# ============================================================ text
+def esc(s):
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+            .replace('"', "&quot;"))
+
+
+_W_NARROW = set("iljtfrI.-_ '()[]|!;:,")
+_W_WIDE = set("MWmw@%")
+
+
+def text_w(s, fs):
+    """Approximate rendered width of `s` at font-size `fs` (px). Per-glyph-class advances calibrated against
+    headless-Chrome renders (Noto Sans via system-ui on this box) in bench/quality/make_charts.py; the 1.08
+    factor is slack: over-reserving costs a few px, under-reserving clips a label. Bold text: pass bold=True
+    to text_wb."""
+    s = str(s)
+    w = sum(0.31 if c in _W_NARROW else 0.95 if c in _W_WIDE
+            else 0.70 if c.isupper() else 0.60 for c in s)
+    return fs * w * 1.08
+
+
+def text_wb(s, fs):
+    """Bold (font-weight 600) width: ~6% wider than regular in Noto Sans; reserve that."""
+    return text_w(s, fs) * 1.06
+
+
+def gutter(labels, fs, pad=8, lo=0):
+    """Label column wide enough for the LONGEST label — never a fixed guess, never truncation."""
+    return max(lo, int(math.ceil(max([text_w(l, fs) for l in labels] + [0]) + pad)))
+
+
+def wrap(s, max_w, fs, max_lines=None, what="text", bold=False):
+    """Greedy word wrap to `max_w` px at `fs`. A word wider than the box, or more than `max_lines` lines,
+    is a LayoutError (the caller shortens the text in the spec)."""
+    meas = text_wb if bold else text_w
+    words = str(s).split()
+    lines, cur = [], ""
+    for w in words:
+        if meas(w, fs) > max_w:
+            raise LayoutError(f"{what}: the word {w!r} ({meas(w, fs):.0f} px at {fs}px) is wider than its "
+                              f"{max_w:.0f} px box; shorten it in the spec (short_labels / a shorter text)")
+        cand = f"{cur} {w}" if cur else w
+        if meas(cand, fs) <= max_w:
+            cur = cand
+        else:
+            lines.append(cur)
+            cur = w
+    if cur:
+        lines.append(cur)
+    if max_lines is not None and len(lines) > max_lines:
+        raise LayoutError(f"{what}: needs {len(lines)} lines at {fs}px in {max_w:.0f} px, the preset allows "
+                          f"{max_lines}; shorten it in the spec: {s!r}")
+    return lines
+
+
+# ============================================================ ticks and scales
+def nice_step(span, n=5):
+    """A 1/2/2.5/5 x 10^k step giving about `n` intervals over `span`."""
+    if span <= 0:
+        return 1.0
+    raw = span / n
+    mag = 10 ** math.floor(math.log10(raw))
+    for m in (1, 2, 2.5, 5, 10):
+        if raw <= m * mag * 1.0001:
+            return m * mag
+    return 10 * mag
+
+
+def linear_ticks(lo, hi, n=5):
+    """Tick values covering [lo, hi] (the last tick is >= hi, the first <= lo)."""
+    if hi <= lo:
+        hi = lo + 1.0
+    step = nice_step(hi - lo, n)
+    start = math.floor(lo / step + 1e-9) * step
+    end = math.ceil(hi / step - 1e-9) * step
+    k = int(round((end - start) / step))
+    return [round(start + i * step, 12) for i in range(k + 1)]
+
+
+def log_ticks(lo, hi):
+    """Decade ticks covering [lo, hi] (lo > 0); within <= 2 decades also the 2x and 5x ticks."""
+    if lo <= 0 or hi <= 0:
+        raise ValueError("log_ticks needs positive bounds")
+    a = math.floor(math.log10(lo) + 1e-12)
+    b = math.ceil(math.log10(hi) - 1e-12)
+    if b == a:
+        b = a + 1
+    mults = (1, 2, 5) if b - a <= 2 else (1,)
+    out = []
+    for e in range(a, b + 1):
+        for m in mults:
+            v = m * 10.0 ** e
+            if v <= 10.0 ** b * 1.0001:
+                out.append(round(v, 12))
+    return out
+
+
+def fmt_tick(v):
+    """Original-unit tick text: integers with thousands separators, else the shortest float."""
+    if abs(v - round(v)) < 1e-9 and abs(v) < 1e15:
+        return f"{int(round(v)):,}"
+    return f"{v:g}"
+
+
+class Linear:
+    def __init__(self, d0, d1, r0, r1):
+        self.d0, self.d1, self.r0, self.r1 = d0, d1, r0, r1
+
+    def __call__(self, v):
+        return self.r0 + (self.r1 - self.r0) * (v - self.d0) / (self.d1 - self.d0)
+
+
+class Log:
+    def __init__(self, d0, d1, r0, r1):
+        if d0 <= 0 or d1 <= 0:
+            raise ValueError("Log scale needs positive bounds")
+        self.l0, self.l1, self.r0, self.r1 = math.log10(d0), math.log10(d1), r0, r1
+
+    def __call__(self, v):
+        return self.r0 + (self.r1 - self.r0) * (math.log10(max(v, 1e-300)) - self.l0) / (self.l1 - self.l0)
+
+
+# ============================================================ theme
+def color(name):
+    """Spec colour name -> CSS value: grey | accent1..accent8 | ink | ink2 | muted."""
+    if name in ("grey", "gray"):
+        return "var(--grey)"
+    if name in ("ink", "ink2", "muted"):
+        return f"var(--{name})"
+    if isinstance(name, str) and name.startswith("accent") and name[6:].isdigit() and 1 <= int(name[6:]) <= 8:
+        return f"var(--s{int(name[6:])})"
+    raise ValueError(f"unknown colour {name!r}: use grey, accent1..accent8, ink, ink2 or muted")
+
+
+def check_palette(preset, names):
+    """C9: at most `max_series` accent colours (+ grey) per figure on the preset."""
+    p = PRESETS[preset] if isinstance(preset, str) else preset
+    accents = sorted({n for n in names if str(n).startswith("accent")})
+    if len(accents) > p["max_series"]:
+        raise LayoutError(f"{len(accents)} accent colours ({', '.join(accents)}) on preset {p['name']}: "
+                          f"at most {p['max_series']} plus grey")
+
+
+def style(preset):
+    """The <style> block: light tokens, a dark block only for a theme-aware preset, the font, text classes."""
+    p = PRESETS[preset] if isinstance(preset, str) else preset
+
+    def vars_(theme, slots):
+        return ";".join([f"--{k}:{v}" for k, v in theme.items()] +
+                        [f"--s{i + 1}:{c}" for i, c in enumerate(slots)])
+    css = f":root{{{vars_(THEME_L, SLOT_L)}}}"
+    if p["dark"]:
+        css += f"@media (prefers-color-scheme:dark){{:root{{{vars_(THEME_D, SLOT_D)}}}}}"
+    css += (f"text{{font-family:{p['font']}}}"
+            ".t{fill:var(--ink);font-weight:600}.lab{fill:var(--ink2)}.mut{fill:var(--muted)}"
+            ".val{fill:var(--ink);font-variant-numeric:tabular-nums}")
+    return f"<style>{css}</style>"
+
+
+# ============================================================ canvas (the frame)
+def _attrs(d):
+    return " ".join(f'{k.replace("_", "-")}="{esc(v)}"' for k, v in d.items() if v is not None)
+
+
+class Canvas:
+    """One SVG figure on a preset. Draw with the methods below, then render(alt).
+
+    Text is checked as it is placed: a font below the preset minimum, or a text box outside the safe margin,
+    raises LayoutError naming the text. `texts` collects every printed string (tests and values.md use it)."""
+
+    def __init__(self, preset, uid="fig", width=None, height=None):
+        if preset not in PRESETS:
+            raise ValueError(f"unknown preset {preset!r}; known: {sorted(PRESETS)}")
+        self.p = PRESETS[preset]
+        self.preset = preset
+        self.uid = uid
+        self.W = width or self.p["width"]
+        self.H = height or self.p["height"]          # None = grows (article)
+        self.m = self.p["margin"]
+        self.parts = []
+        self.texts = []
+        self.title = ""
+        self.bottom = 0.0                            # lowest y drawn so far
+
+    # ---- sizes
+    def size(self, role):
+        return self.p["sizes"][role]
+
+    def check_size(self, role, size):
+        lo = self.p["mins"][role]
+        if size < lo:
+            raise LayoutError(f"{role} text at {size}px is below the {self.preset} minimum of {lo}px")
+
+    # ---- primitives
+    def el(self, tag, attrs, title=None):
+        a = _attrs(attrs)
+        self.parts.append(f"<{tag} {a}/>" if title is None else f"<{tag} {a}><title>{esc(title)}</title></{tag}>")
+
+    def text(self, x, y, s, role="label", anchor="start", size=None, bold=False, cls=None, check_bounds=True,
+             what=None):
+        size = size or self.size(role)
+        self.check_size(role, size)
+        s = str(s)
+        w = (text_wb if bold or role == "title" else text_w)(s, size)
+        x0 = x - (w if anchor == "end" else w / 2 if anchor == "middle" else 0)
+        if check_bounds:
+            lo, hi = self.m - 0.5, self.W - self.m + 0.5
+            if x0 < lo or x0 + w > hi:
+                raise LayoutError(f"{what or role} {s!r} ({w:.0f} px at {size}px, x {x0:.0f}..{x0 + w:.0f}) runs "
+                                  f"outside the {self.m}px safe margin of the {self.W}px {self.preset} canvas; "
+                                  f"shorten it in the spec (short_labels, or a shorter text)")
+            if self.H is not None and (y - size * 0.8 < self.m - 0.5 or y + size * 0.25 > self.H - self.m + 0.5):
+                raise LayoutError(f"{what or role} {s!r} at y {y:.0f} runs outside the {self.m}px safe margin of "
+                                  f"the {self.H}px-high {self.preset} canvas")
+        wt = ' font-weight="600"' if bold else ""
+        self.parts.append(f'<text x="{x:.1f}" y="{y:.1f}" class="{cls or ROLE_CLASS[role]}" font-size="{size}" '
+                          f'text-anchor="{anchor}"{wt}>{esc(s)}</text>')
+        self.texts.append(s)
+        self.bottom = max(self.bottom, y + size * 0.25)
+        return w
+
+    def block(self, y, s, role, max_lines, what, bold=False):
+        """Wrapped left-aligned paragraph starting with its first baseline at y + size; returns the y below it."""
+        size = self.size(role)
+        lines = wrap(s, self.W - 2 * self.m, size, max_lines, what, bold=bold or role == "title")
+        lh = round(size * 1.25, 1)
+        for i, ln in enumerate(lines):
+            self.text(self.m, y + size + i * lh, ln, role, what=what, bold=bold)
+        return y + size + (len(lines) - 1) * lh + size * 0.35
+
+    # ---- frame
+    def header(self, title, subtitle=""):
+        """Title (<= title_lines) and subtitle; returns the y where the plot may start."""
+        if not title:
+            raise LayoutError("a figure needs a title")
+        self.title = title
+        y = self.block(self.m - self.size("title") * 0.2, title, "title", self.p["title_lines"], "title")
+        if subtitle:
+            y = self.block(y + 4, subtitle, "subtitle", self.p["subtitle_lines"], "subtitle")
+        return y + self.size("label") * 0.9
+
+    def footer_height(self, footer):
+        if not footer:
+            return 0.0
+        size = self.size("footer")
+        n = len(wrap(footer, self.W - 2 * self.m, size, self.p["footer_lines"], "footer"))
+        return 10 + size + (n - 1) * round(size * 1.25, 1) + size * 0.35
+
+    def footer(self, y, footer):
+        if footer:
+            y = self.block(y + 10, footer, "footer", self.p["footer_lines"], "footer")
+        return y
+
+    def render(self, alt, content_bottom=None):
+        """The SVG document. A fixed-height preset whose content runs past its bottom margin is a LayoutError.
+        Returns (svg_text, alt)."""
+        if not alt:
+            raise LayoutError("a figure needs alt text")
+        need = (content_bottom if content_bottom is not None else self.bottom) + self.m
+        if self.H is None:
+            H = int(math.ceil(need))
+        else:
+            if need > self.H + 0.5:
+                raise LayoutError(f"content needs {need:.0f} px of the {self.H} px {self.preset} canvas; show fewer "
+                                  f"rows (feed.x / feed.series) or shorten the title, subtitle or footer")
+            H = self.H
+        tid, did = f"{self.uid}-title", f"{self.uid}-desc"
+        head = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {self.W} {H}" width="{self.W}" height="{H}" '
+                f'role="img" aria-labelledby="{tid} {did}" data-preset="{self.preset}">'
+                f'<title id="{tid}">{esc(self.title)}</title><desc id="{did}">{esc(alt)}</desc>'
+                f'{style(self.p)}<rect width="{self.W}" height="{H}" fill="var(--surface)"/>')
+        return head + "".join(self.parts) + "</svg>\n", alt
+
+    # ---- marks
+    def bar(self, x, y, w, h, fill, tip, kind="bar", data=None):
+        """A data bar (rect) with its tooltip; `data` = extra data-* attributes."""
+        self.el("rect", dict(x=f"{x:.1f}", y=f"{y:.1f}", width=f"{max(w, 1.5):.1f}", height=f"{h:.1f}",
+                             rx=f"{min(4, h / 4):.1f}", fill=fill, data_kind=kind,
+                             **{f"data_{k}": v for k, v in (data or {}).items()}), tip)
+        self.bottom = max(self.bottom, y + h)
+
+    def x_axis(self, scale, ticks, y_top, y_bot, label=None, fmt=fmt_tick):
+        """Grid lines at each tick from y_top to y_bot, tick labels below, an optional axis title; returns
+        the y below it."""
+        ts = self.size("tick")
+        for v in ticks:
+            x = scale(v)
+            self.el("line", dict(x1=f"{x:.1f}", y1=f"{y_top:.1f}", x2=f"{x:.1f}", y2=f"{y_bot:.1f}",
+                                 stroke="var(--grid)", stroke_width=1))
+            self.text(x, y_bot + ts + 4, fmt(v), "tick", "middle", what="tick label")
+        x0 = scale(ticks[0])
+        self.el("line", dict(x1=f"{x0:.1f}", y1=f"{y_top:.1f}", x2=f"{x0:.1f}", y2=f"{y_bot:.1f}",
+                             stroke="var(--axis)", stroke_width=self.p["stroke"]))
+        y = y_bot + ts + 4 + ts * 0.3
+        if label:
+            asz = self.size("axis")
+            mid = (scale(ticks[0]) + scale(ticks[-1])) / 2
+            half = text_w(label, asz) / 2
+            mid = min(max(mid, self.m + half), self.W - self.m - half)
+            self.text(mid, y + asz + 4, label, "axis", "middle", what="axis title")
+            y += asz + 4 + asz * 0.3
+        return y
+
+    def ref_line(self, x, y0, y1, label, tip=None, anchor="middle"):
+        """Vertical dashed reference line with its label above the top end."""
+        self.el("line", dict(x1=f"{x:.1f}", y1=f"{y0:.1f}", x2=f"{x:.1f}", y2=f"{y1:.1f}", stroke="var(--ink2)",
+                             stroke_width=self.p["stroke"], stroke_dasharray="5 4", data_kind="ref-line"),
+                tip or label)
+        ns = self.size("note")
+        w = text_w(label, ns)
+        tx = min(max(x, self.m + (w / 2 if anchor == "middle" else 0)), self.W - self.m - (w / 2 if anchor == "middle" else w))
+        self.text(tx, y0 - 4, label, "note", anchor, what="reference label")
+
+    def ref_tick(self, x, cy, half, label, tip=None):
+        """Short dashed vertical mark across a bar at x, label to its right (or left if no room)."""
+        self.el("line", dict(x1=f"{x:.1f}", y1=f"{cy - half:.1f}", x2=f"{x:.1f}", y2=f"{cy + half:.1f}",
+                             stroke="var(--ink)", stroke_width=self.p["stroke"] + 0.5, stroke_dasharray="3 2",
+                             data_kind="ref-tick"), tip or label)
+        ns = self.size("note")
+        if x + 6 + text_w(label, ns) <= self.W - self.m:
+            self.text(x + 6, cy - half - 3, label, "note", "start", what="reference label")
+        else:
+            self.text(x - 6, cy - half - 3, label, "note", "end", what="reference label")
+
+    def rep_dots(self, xs, cy, spread, tips, kind="rep-dot", data=None):
+        """One dot per repetition at the given x pixels, spread vertically over +-spread/2 so equal values stay
+        countable. Each dot carries its own tooltip."""
+        n = len(xs)
+        r = self.p["dot_r"]
+        for i, (x, tip) in enumerate(zip(xs, tips)):
+            dy = 0.0 if n == 1 else spread * (i / (n - 1) - 0.5)
+            self.el("circle", dict(cx=f"{x:.1f}", cy=f"{cy + dy:.1f}", r=r, fill="var(--ink)",
+                                   stroke="var(--surface)", stroke_width=self.p["stroke"], data_kind=kind,
+                                   **{f"data_{k}": v for k, v in (data or {}).items()}), tip)
