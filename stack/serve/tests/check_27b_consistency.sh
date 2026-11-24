@@ -8,8 +8,8 @@
 #   2b. the pinned .rad snapshot path: the four effective RAD_FILE defaults are identical and non-empty (sed only)
 #   3. every 27B starter RESOLVES to the convention — via its GPU-free `print` mode (the resolved
 #      docker argv). Ornith (35B) is a negative check: it must keep its own 262144/3, not the conf.
-#   4. the claude settings files: exactly one compaction knob (window - max output = 205000), served
-#      model names matching what the profiles actually serve, and both windows (RedHat, heretic) = 27b.conf MAXLEN.
+#   4. the claude settings file: settings.json is a symlink to settings-redhat.json (one file, owner 2026-11-24),
+#      exactly one compaction knob (window - max output = 205000), the RedHat served name, window = 27b.conf MAXLEN.
 # Run: bash stack/serve/tests/check_27b_consistency.sh   (no GPU; serve_vllm.sh print makes read-only docker image inspect calls, ~10 s)
 set -u
 SELF=$(readlink -f "${BASH_SOURCE[0]}")
@@ -102,14 +102,15 @@ for s in start_redhat_27b.sh start_heretic_27b.sh; do
   has_flag "$(cat "$PRINT_OUT")" "--max-num-seqs 2"       "$s: max-num-seqs 2 (27B convention — the stale 1 is gone)"
 done
 
-echo "== 4. claude settings files: one compaction knob, correct served names =="
-python3 - "$SVC/settings-redhat.json" "$SVC/settings.json" "${C_M:-}" <<'PY' && ok "settings-redhat.json + settings.json invariants (both windows = 27b.conf MAXLEN)" || bad "settings files: see messages above"
+echo "== 4. claude settings file: one compaction knob, correct served name =="
+# owner 2026-11-24: one settings file -- settings.json is a symlink to settings-redhat.json (heretic serves under its alias)
+[ "$(readlink -f "$SVC/settings.json")" = "$(readlink -f "$SVC/settings-redhat.json")" ] \
+  && ok "settings.json is a symlink to settings-redhat.json" || bad "settings.json is not a symlink to settings-redhat.json"
+python3 - "$SVC/settings-redhat.json" "${C_M:-}" <<'PY' && ok "settings-redhat.json invariants (window = 27b.conf MAXLEN)" || bad "settings file: see messages above"
 import json, sys
 red = json.load(open(sys.argv[1]))["env"]
-her = json.load(open(sys.argv[2]))["env"]
 errs = []
-for name, e, want in (("settings-redhat.json", red, "qwen38-27b-redhat-mxfp4-dflash"),
-                      ("settings.json", her, "swift-1.5")):
+for name, e, want in (("settings-redhat.json", red, "qwen38-27b-redhat-mxfp4-dflash"),):
     for k in ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"):
         if e.get(k) != want:
             errs.append(f"{name}: {k} differs from the served name {want!r}")
@@ -120,8 +121,8 @@ for name, e, want in (("settings-redhat.json", red, "qwen38-27b-redhat-mxfp4-dfl
         errs.append(f"{name}: stale CLAUDE_AUTOCOMPACT_PCT_OVERRIDE")
 # the vLLM starters serve these windows, the radiance track and the claude-sly launchers 27b.conf MAXLEN:
 # keep them equal (values never printed)
-for name, e in (("settings-redhat.json", red), ("settings.json", her)):
-    if str(e.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS")) != sys.argv[3]:
+for name, e in (("settings-redhat.json", red),):
+    if str(e.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS")) != sys.argv[2]:
         errs.append(f"{name}: CLAUDE_CODE_MAX_CONTEXT_TOKENS differs from 27b.conf MAXLEN")
 for x in errs: print("  " + x, file=sys.stderr)
 sys.exit(1 if errs else 0)

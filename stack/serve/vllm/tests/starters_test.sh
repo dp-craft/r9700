@@ -42,7 +42,7 @@ C_LLAMA="$REPO/stack/llama-swap/start_llama_swap.sh"
 
 IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1       # dummy-container image (= sly-redhat's image)
 HERETIC_IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.8.1-rocm10.1   # sly-official's image (heretic start)
-SERVED_REDHAT=qwen38-27b-redhat-mxfp4-dflash   # ANTHROPIC_MODEL in settings-redhat.json (2026-11-09: settings.json carries the heretic served name swift-1.5)
+SERVED_REDHAT=qwen38-27b-redhat-mxfp4-dflash   # ANTHROPIC_MODEL in settings-redhat.json (2026-11-24: settings.json is a symlink to it; heretic serves it as an alias)
 
 P1=19995   # B1 (stop: no container) + the ornith stop/start cases
 P2=19996   # B2 (stop: own container)
@@ -225,21 +225,19 @@ OUT=$(bash "$C_HER" badarg 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "C3 exit 2" || bad "C3 rc=$rc"
 has "$OUT" "usage:" && ok "C3 usage line" || bad "C3 usage missing (got: $OUT)"
 
-echo "== C4: heretic starter — start: name check FAILS (swift-1.5 vs redhat model), exit 2, nothing else ran =="
-# 2026-11-09: the real settings.json now carries the heretic served name (swift-1.5 — the approved rename;
-# the name check exists to catch exactly this drift), so the mismatch arm is built from a copy of
-# settings-redhat.json (model qwen38-...): same drift, deterministic, the real file untouched.
+echo "== C4: heretic starter — print: served under the settings alias (not the profile's swift-1.5) =="
+# 2026-11-24: one settings file -- the heretic starter reads settings-redhat.json and serves its ANTHROPIC_MODEL
+# as an alias, so there is no name check left to fail. Copy, so the real file stays untouched.
 cp /home/dev/.config/claude/local_vllm_direct/settings-redhat.json "$TMP/settings.json"
-OUT=$(SETTINGS="$TMP/settings.json" bash "$C_HER" start </dev/null 2>&1); rc=$?
-[ "$rc" -eq 2 ] && ok "C4 exit 2" || bad "C4 rc=$rc (got: $OUT)"
-has "$OUT" "profile sly-official/heretic-mxfp4 serves 'swift-1.5' but settings.json ANTHROPIC_MODEL is '$SERVED_REDHAT' -- fix one of them" \
-  && ok "C4 exact name-mismatch message" || bad "C4 message (got: $OUT)"
+OUT=$(SETTINGS="$TMP/settings.json" bash "$C_HER" print </dev/null 2>&1); rc=$?
+[ "$rc" -eq 0 ] && ok "C4 print rc=0" || bad "C4 rc=$rc (got: $OUT)"
+has "$OUT" "--served-model-name $SERVED_REDHAT" && ok "C4 served under the alias $SERVED_REDHAT" || bad "C4 alias missing (got: $OUT)"
 assert_8000_unchanged C4
 
-echo "== C5: heretic starter — start with SERVED_NAME override: name check PASSES, pre-boot abort =="
-OUT=$(SERVED_NAME="$SERVED_REDHAT" SETTINGS="$TMP/settings.json" EXCLUSIVE=$STUB AUTO_PULL=0 bash "$C_HER" start </dev/null 2>&1); rc=$?
+echo "== C5: heretic starter — start under the alias: pre-boot abort =="
+OUT=$(SETTINGS="$TMP/settings.json" EXCLUSIVE=$STUB AUTO_PULL=0 bash "$C_HER" start </dev/null 2>&1); rc=$?
 [ "$rc" -eq 1 ] && ok "C5 aborted pre-boot (rc=1)" || bad "C5 rc=$rc (got: $OUT)"
-has "$OUT" "serves '" && bad "C5 name check must PASS with the override (got: $OUT)" || ok "C5 name check passed (SERVED_NAME override honored)"
+has "$OUT" "serves '" && bad "C5 no name-mismatch abort expected (got: $OUT)" || ok "C5 no name-mismatch abort"
 if ! docker image inspect "$HERETIC_IMAGE" >/dev/null 2>&1; then
   has "$OUT" "image not present" && ok "C5 aborted at the image check (AUTO_PULL=0)" || bad "C5 (got: $OUT)"
 elif [ "$P8000_HELD" -eq 1 ]; then

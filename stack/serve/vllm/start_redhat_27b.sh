@@ -5,8 +5,10 @@
 #   start_redhat_27b.sh start|serve|stop|status|logs|print    then: claude --settings ~/.config/claude/local_vllm_direct/settings-redhat.json
 #   serve = start without the Claude session (scripts and agents boot the server headless)
 # (was vllm.sh in ~/.config/claude/local_vllm_direct/, renamed into the amd repo 2026-11-08; that path is now a symlink)
-# The Swift-1.5 heretic server is start_heretic_27b.sh (settings.json); both use port 8000, so only one runs at a time.
-# Single source of truth = settings-redhat.json (a copy of settings.json with only the four model names changed):
+# The Swift-1.5 heretic server is start_heretic_27b.sh; it reads this same settings file and serves under its
+# ANTHROPIC_MODEL as an alias (owner 2026-11-24: one settings file; local_vllm_direct/settings.json is a symlink
+# to settings-redhat.json). Both use port 8000, so only one runs at a time.
+# Single source of truth = settings-redhat.json:
 # MAXLEN comes from CLAUDE_CODE_MAX_CONTEXT_TOKENS, the port from ANTHROPIC_BASE_URL, and ANTHROPIC_MODEL must
 # equal the profile's served name (serve_vllm.sh aborts if the server answers with another name).
 # MAXSEQS comes from 27b.conf (27B convention 260000/2, user decision 2026-10-25, DC1 re-tune 2026-11-09) — the sly launchers and
