@@ -10,7 +10,7 @@ Full per-doc cards (summary, key results with provenance, caveats, outline):
 Update after new docs: `catalog.py stale` → notes for the listed docs only → `catalog.py merge <notes>` →
 `catalog.py render`.
 
-99 docs · 99 noted · 0 with stale notes · 710 problems
+100 docs · 100 noted · 0 with stale notes · 710 problems
 
 **Contents:** [Documents](#documents) · [By domain](#by-domain) · [By model](#by-model) · [By engine](#by-engine) · [High article potential](#high-article-potential)
 
@@ -369,6 +369,12 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
 - **2026-07-12** [vLLM on RDNA4 (gfx1201): AITER, FP8, and the Qwen3.6-27B hybrid…](research/vllm/2026-07-12-2300-rdna4-vllm-aiter-fp8-status.md) — research · current · article: medium  
   Go/no-go note on whether the vLLM ROCm env-vars (AITER, Triton flash-attention and unified attention) are worth testing on the R9700 for the 27B fine-tune work.  
   `driver-stack` `quantization` `decode` `engine-comparison`
+
+### research/writing (1)
+
+- **2026-11-24** [Research: how to write professional, data-backed technical and…](research/writing/2026-11-24-0340-professional-technical-articles.md) — research · current · article: low  
+  Asks what the evidence (not lore) says about structuring, charting and publishing benchmark articles for sceptical, time-poor engineers who read on a phone first, and how respected benchmark publishers do it.  
+  `methodology`
 
 ## By domain
 
@@ -982,10 +988,11 @@ _head-to-head models / fine-tunes on the same task_
 - [2026-07-13 27b-quality-tuning](findings/quality/2026-07-13-1138-27b-quality-tuning.md) §Consequences & root causes (ultrathink) L63 — unsloth-MTP is the better substrate on decode and top judge score.
 - [2026-07-12 27b-finetune-quality](findings/quality/2026-07-12-1736-27b-finetune-quality.md) §Results (headline — one row per config;… L38 — Four fine-tunes on one architecture: jackrong best quality per token; hauhau rambles; rico03 fabricates.
 
-### methodology (53)
+### methodology (54)
 
 _benchmark design, statistics, provenance, harness pitfalls, measurement errors_
 
+- [2026-11-24 professional-technical-articles](research/writing/2026-11-24-0340-professional-technical-articles.md) §2. Benchmark-reporting credibility L64 — credibility of benchmark articles: absolute values beside ratios, variance and n, full setup, disclosure checklist for…
 - [2026-11-09 27b-arms-kld](findings/quality/2026-11-09-1825-27b-arms-kld.md) §7.5 Scorer fix (2026-11-12) L347 — String-keyed scorer inflated Q8_0 floor 60x; canon_tok/canon_top fix; positions rule; top-20 bias
 - [2026-11-06 haiku-manual](findings/workers/2026-11-06-0930-haiku-manual.md) §As a grader L67 — blind grading agreement with Opus; Haiku verdicts stricter by 0.30 points; flags need checking
 - [2026-11-05 ornith-use-cases](findings/workers/2026-11-05-0814-ornith-use-cases.md) §Limits of this report L214 — mostly n=1; arms quarantined under iron rule 18; scorer divided by 35 instead of 34 and was corrected
