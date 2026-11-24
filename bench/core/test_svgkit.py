@@ -202,10 +202,124 @@ class CanvasTest(unittest.TestCase):
                 t = e.find(SVG_NS + "title")
                 self.assertTrue(t is not None and t.text, e.attrib)
         self.assertEqual(kinds, {"bar": 1, "rep-dot": 3, "ref-line": 1, "ref-tick": 1})
+        self.assertEqual(root.find(f".//{SVG_NS}rect[@data-kind='bar']").get("data-provenance"), None)
         txt = " ".join("".join(t.itertext()) for t in root.iter(SVG_NS + "text"))
         for s in ("target 80", "floor (CLAIMED)", "decode (tok/s)", "100"):
             self.assertIn(s, txt)
         self.assertTrue(all(re.fullmatch(r"[\d.]+", c.get("r")) for c in root.iter(SVG_NS + "circle")))
+
+
+class K4Primitives(unittest.TestCase):
+    """Primitives added for the K4 forms and K5 derived marks."""
+
+    def marks(self, svg):
+        root = ET.fromstring(svg)
+        out = {}
+        for e in root.iter():
+            k = e.get("data-kind")
+            if k:
+                t = e.find(SVG_NS + "title")
+                self.assertTrue(t is not None and t.text, e.attrib)        # every mark has a tooltip
+                out.setdefault(k, []).append(e)
+        return root, out
+
+    def test_inferred_marks_are_dashed_and_lighter(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.bar(100, 80, 200, 20, "var(--s1)", "measured", data={"series": "a"})
+        cv.bar(100, 110, 200, 20, "var(--s1)", "derived", inferred=True)
+        cv.rep_dots([150, 160], 150, 8, ["d1", "d2"], hollow=True, color="var(--s1)")
+        cv.polyline([(100, 200), (300, 180)], "var(--s1)", "model", dashed=True)
+        cv.mean_tick(200, 150, 10, "mean 10")
+        cv.dot(250, 150, "var(--s2)", "point", hollow=True)
+        svg, _ = cv.render("alt")
+        _, m = self.marks(svg)
+        plain, inf = m["bar"]
+        self.assertIsNone(plain.get("stroke-dasharray"))
+        self.assertEqual(plain.get("data-provenance"), None)
+        self.assertEqual(inf.get("data-provenance"), "INFERRED")
+        self.assertTrue(inf.get("stroke-dasharray"))
+        self.assertLess(float(inf.get("fill-opacity")), 1)
+        for d in m["rep-dot"]:
+            self.assertEqual(d.get("fill"), "var(--surface)")                # hollow
+            self.assertEqual(d.get("stroke"), "var(--s1)")
+        self.assertTrue(m["model-line"][0].get("stroke-dasharray"))
+        self.assertEqual(len(m["mean-tick"]), 1)
+        self.assertEqual(m["point"][0].get("fill"), "var(--surface)")
+
+    def test_y_axis_and_legend(self):
+        cv = SK.Canvas("article")
+        y = cv.header("T")
+        sc = SK.Linear(0, 40, 300, 200)
+        cv.y_axis(sc, [0, 20, 40], 120, 600, label="seconds")
+        y2 = cv.legend(y, [("swatch", "var(--grey)", "prompt"), ("dash", "var(--s1)", "model (INFERRED)"),
+                           ("hollow", "var(--s2)", "cold"), ("solid", "var(--s2)", "warm")])
+        self.assertGreater(y2, y)
+        svg, _ = cv.render("alt")
+        root = ET.fromstring(svg)
+        txt = ["".join(t.itertext()) for t in root.iter(SVG_NS + "text")]
+        for s in ("0", "20", "40", "seconds", "prompt", "model (INFERRED)", "cold", "warm"):
+            self.assertIn(s, txt)
+
+    def test_legend_wraps_and_respects_margin(self):
+        cv = SK.Canvas("feed-1x1")
+        y = cv.header("T")
+        y2 = cv.legend(y, [("swatch", "var(--grey)", "reading the prompt (TTFT)"),
+                           ("swatch", "var(--s1)", "generating 256 tokens"),
+                           ("solid", "var(--ink)", "measured mean")])
+        self.assertGreater(y2 - y, 2 * cv.size("label"))                   # needed more than one line
+        cv.render("alt", y2)
+
+    def test_overlapping_texts_are_a_layout_error(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.text(100, 100, "110.2 tok/s", "value")
+        cv.text(130, 102, "6.6x", "note")
+        with self.assertRaises(SK.LayoutError) as cm:
+            cv.render("alt")
+        self.assertIn("overlaps", str(cm.exception))
+        self.assertIn("110.2 tok/s", str(cm.exception))
+        ok = SK.Canvas("article")
+        ok.header("T")
+        ok.text(100, 100, "110.2 tok/s", "value")
+        ok.text(100, 100 + 14 * 1.3, "6.6x", "note")                        # next line: fine
+        ok.render("alt")
+
+    def test_text_on_a_reference_line_is_a_layout_error_and_clear_x_moves_it(self):
+        # smoke 2026-11-24: F5's '174.5 tok/s' sat on the 200 tok/s reference line, which no text check saw
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.ref_line(300, 120, 200, "target")
+        cv.text(280, 160, "174.5 tok/s", "value")
+        with self.assertRaises(SK.LayoutError) as cm:
+            cv.render("alt")
+        self.assertIn("crossed by the reference line", str(cm.exception))
+        ok = SK.Canvas("article")
+        ok.header("T")
+        ok.ref_line(300, 120, 200, "target")
+        w = SK.text_w("174.5 tok/s", ok.size("value"))
+        x = ok.clear_x(280, w, 145, 165)
+        self.assertEqual(x, 304)
+        self.assertEqual(ok.clear_x(320, w, 145, 165), 320)                # already clear
+        self.assertEqual(ok.clear_x(280, w, 210, 230), 280)                # below the line's end
+        ok.text(x, 160, "174.5 tok/s", "value")
+        ok.render("alt")
+        halo = SK.Canvas("article")                                          # a note on its own line under a bar
+        halo.header("T")
+        halo.ref_line(300, 120, 200, "target")
+        halo.text(280, 160, "6.6x (INFERRED: 110.2 / 16.6)", "note", halo=True)
+        svg, _ = halo.render("alt")
+        self.assertIn('paint-order="stroke"', svg)
+
+    def test_inferred_legend_swatch_is_lighter_and_dashed(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.legend(80, [("swatch", "#123456", "measured"), ("swatch-inferred", "#123456", "derived")])
+        rects = [p for p in cv.parts if p.startswith("<rect") and "#123456" in p]
+        self.assertEqual(len(rects), 2)
+        self.assertNotIn("stroke-dasharray", rects[0])
+        self.assertIn(f'fill-opacity="{SK.INFERRED_OPACITY}"', rects[1])
+        self.assertIn("stroke-dasharray", rects[1])
 
 
 if __name__ == "__main__":

@@ -22,7 +22,11 @@ What it gives a form:
     (same glyph classes and constants; test_svgkit.py pins parity).
   - ticks: nice linear ticks (1/2/2.5/5 x 10^n) and log ticks (decades, plus 2 and 5 inside <= 2 decades).
   - marks: bar, reference line (vertical, dashed, labelled), reference tick (short dashed mark with label),
-    rep dots (one circle per measured repetition, each with a <title> tooltip).
+    rep dots (one circle per measured repetition, each with a <title> tooltip), dot (solid or hollow state
+    marker), polyline (dashed for a model line), vline (crossing / marker line), mean tick, y axis, legend
+    (swatch / dash / hollow / solid + direct text). INFERRED (derived) marks are drawn lighter and dashed
+    (bars), hollow (dots) or dashed (lines, mean ticks) and carry data-provenance="INFERRED".
+  - an overlap check at render(): two text boxes drawn on top of each other are a LayoutError.
 
 Every data mark gets a <title> (tooltip) and a data-kind attribute so tests can find it.
 """
@@ -49,7 +53,7 @@ def _feed(height):
     mins = {"title": 28, "subtitle": 16, "label": 17, "value": 17, "tick": 16, "axis": 16, "note": 17, "footer": 15}
     return dict(width=540, height=height, dark=False, font=FONT_FEED, margin=24, sizes=sizes, mins=mins,
                 title_lines=2, subtitle_lines=2, footer_lines=3, stroke=2.0, dot_r=6.0, bar_h=34, bar_min=28,
-                row_gap=10, group_gap=14, min_plot=150, max_series=3)
+                row_gap=10, group_gap=14, min_plot=150, min_panel_plot=110, max_series=3)
 
 
 PRESETS = {
@@ -58,12 +62,15 @@ PRESETS = {
                            "note": 14, "footer": 14},
                     mins={r: 14 for r in ROLES},
                     title_lines=2, subtitle_lines=3, footer_lines=4, stroke=1.5, dot_r=4.5, bar_h=22, bar_min=18,
-                    row_gap=6, group_gap=12, min_plot=180, max_series=8),
+                    row_gap=6, group_gap=12, min_plot=180, min_panel_plot=120, max_series=8),
     "feed-1x1": _feed(540),
     "feed-4x5": _feed(675),
 }
 for _n, _p in PRESETS.items():
     _p["name"] = _n
+
+
+INFERRED_OPACITY = 0.45        # derived (INFERRED) bars: lighter fill + dashed outline
 
 
 class LayoutError(Exception):
@@ -251,6 +258,9 @@ class Canvas:
         self.m = self.p["margin"]
         self.parts = []
         self.texts = []
+        self.boxes = []                              # (x0, x1, y_top, y_bottom, text, what) of every text
+        self.rules = []                              # (x, y0, y1, what) of every vertical marker no text may sit on
+        self.haloed = set()                          # indexes into boxes of texts drawn with a halo
         self.title = ""
         self.bottom = 0.0                            # lowest y drawn so far
 
@@ -269,7 +279,9 @@ class Canvas:
         self.parts.append(f"<{tag} {a}/>" if title is None else f"<{tag} {a}><title>{esc(title)}</title></{tag}>")
 
     def text(self, x, y, s, role="label", anchor="start", size=None, bold=False, cls=None, check_bounds=True,
-             what=None):
+             what=None, halo=False):
+        """halo=True paints a surface-coloured outline under the glyphs, so a marker line drawn EARLIER that runs
+        through the text is interrupted around it; such a text is exempt from the rule-crossing check."""
         size = size or self.size(role)
         self.check_size(role, size)
         s = str(s)
@@ -285,11 +297,46 @@ class Canvas:
                 raise LayoutError(f"{what or role} {s!r} at y {y:.0f} runs outside the {self.m}px safe margin of "
                                   f"the {self.H}px-high {self.preset} canvas")
         wt = ' font-weight="600"' if bold else ""
+        if halo:
+            wt += (' stroke="var(--surface)" stroke-width="5" stroke-linejoin="round" paint-order="stroke"')
+            self.haloed.add(len(self.boxes))
         self.parts.append(f'<text x="{x:.1f}" y="{y:.1f}" class="{cls or ROLE_CLASS[role]}" font-size="{size}" '
                           f'text-anchor="{anchor}"{wt}>{esc(s)}</text>')
         self.texts.append(s)
+        self.boxes.append((x0, x0 + w, y - size * 0.8, y + size * 0.25, s, what or role))
         self.bottom = max(self.bottom, y + size * 0.25)
         return w
+
+    def check_overlaps(self, tol=1.0):
+        """Two text boxes that overlap by more than `tol` px in both directions are a LayoutError (labels drawn
+        on top of each other are unreadable on a phone and invisible to the margin and font checks)."""
+        b = sorted(self.boxes, key=lambda t: t[2])
+        for i, (ax0, ax1, ay0, ay1, a, aw) in enumerate(b):
+            for bx0, bx1, by0, by1, s, bw in b[i + 1:]:
+                if by0 >= ay1 - tol:
+                    break
+                if min(ax1, bx1) - max(ax0, bx0) > tol and min(ay1, by1) - max(ay0, by0) > tol:
+                    raise LayoutError(f"{bw} {s!r} overlaps {aw} {a!r} on the {self.preset} canvas "
+                                      f"(x {bx0:.0f}..{bx1:.0f} vs {ax0:.0f}..{ax1:.0f}, y {by0:.0f}..{by1:.0f} vs "
+                                      f"{ay0:.0f}..{ay1:.0f}); shorten a label in the spec or show fewer rows")
+        for i, (x0, x1, y0, y1, s, what) in enumerate(self.boxes):
+            if i in self.haloed:
+                continue
+            for rx, r0, r1, rw in self.rules:
+                if x0 + tol < rx < x1 - tol and min(y1, r1) - max(y0, r0) > tol:
+                    raise LayoutError(f"{what} {s!r} is crossed by the {rw} at x {rx:.0f} on the {self.preset} "
+                                      f"canvas (text x {x0:.0f}..{x1:.0f}); place it with clear_x or shorten it")
+
+    def clear_x(self, x, w, y0, y1, gap=4):
+        """Left edge for a text of width w that would start at x in the band y0..y1: moved right past every
+        vertical marker (reference line or tick, marker line) that would cross it."""
+        moved = True
+        while moved:
+            moved = False
+            for rx, r0, r1, _ in self.rules:
+                if x - 1 < rx < x + w + 1 and min(y1, r1) - max(y0, r0) > 1:
+                    x, moved = rx + gap, True
+        return x
 
     def block(self, y, s, role, max_lines, what, bold=False):
         """Wrapped left-aligned paragraph starting with its first baseline at y + size; returns the y below it."""
@@ -328,7 +375,8 @@ class Canvas:
         Returns (svg_text, alt)."""
         if not alt:
             raise LayoutError("a figure needs alt text")
-        need = (content_bottom if content_bottom is not None else self.bottom) + self.m
+        self.check_overlaps()
+        need =(content_bottom if content_bottom is not None else self.bottom) + self.m
         if self.H is None:
             H = int(math.ceil(need))
         else:
@@ -344,12 +392,96 @@ class Canvas:
         return head + "".join(self.parts) + "</svg>\n", alt
 
     # ---- marks
-    def bar(self, x, y, w, h, fill, tip, kind="bar", data=None):
-        """A data bar (rect) with its tooltip; `data` = extra data-* attributes."""
+    def bar(self, x, y, w, h, fill, tip, kind="bar", data=None, inferred=False):
+        """A data bar (rect) with its tooltip; `data` = extra data-* attributes. An INFERRED (derived) bar is drawn
+        lighter with a dashed outline and carries data-provenance="INFERRED"."""
+        extra = {}
+        if inferred:
+            extra = dict(fill_opacity=INFERRED_OPACITY, stroke=fill, stroke_width=self.p["stroke"],
+                         stroke_dasharray="4 3", data_provenance="INFERRED")
         self.el("rect", dict(x=f"{x:.1f}", y=f"{y:.1f}", width=f"{max(w, 1.5):.1f}", height=f"{h:.1f}",
-                             rx=f"{min(4, h / 4):.1f}", fill=fill, data_kind=kind,
+                             rx=f"{min(4, h / 4):.1f}", fill=fill, data_kind=kind, **extra,
                              **{f"data_{k}": v for k, v in (data or {}).items()}), tip)
         self.bottom = max(self.bottom, y + h)
+
+    def dot(self, x, y, fill, tip, kind="point", hollow=False, r=None, data=None):
+        """One marker: solid (fill) or hollow (surface fill, coloured ring) — states told apart by shape, not only
+        by colour (C10)."""
+        r = r or self.p["dot_r"] * 1.3
+        a = dict(cx=f"{x:.1f}", cy=f"{y:.1f}", r=f"{r:.1f}", data_kind=kind,
+                 **{f"data_{k}": v for k, v in (data or {}).items()})
+        if hollow:
+            a.update(fill="var(--surface)", stroke=fill, stroke_width=self.p["stroke"] + 0.5)
+        else:
+            a.update(fill=fill, stroke="var(--surface)", stroke_width=self.p["stroke"])
+        self.el("circle", a, tip)
+
+    def polyline(self, pts, color, tip, kind="model-line", dashed=False, data=None):
+        """A data line through `pts` [(x, y), ...]; dashed for an INFERRED/model line."""
+        a = dict(points=" ".join(f"{x:.1f},{y:.1f}" for x, y in pts), fill="none", stroke=color,
+                 stroke_width=self.p["stroke"] + 0.5, data_kind=kind,
+                 **{f"data_{k}": v for k, v in (data or {}).items()})
+        if dashed:
+            a.update(stroke_dasharray="7 5", data_provenance="INFERRED")
+        self.el("polyline", a, tip)
+
+    def vline(self, x, y0, y1, tip, kind="marker-line", dash="2 3", color="var(--ink2)"):
+        """A vertical dotted/dashed marker line (no label: the caller places the text)."""
+        self.rules.append((x, min(y0, y1), max(y0, y1), kind))
+        self.el("line", dict(x1=f"{x:.1f}", y1=f"{y0:.1f}", x2=f"{x:.1f}", y2=f"{y1:.1f}", stroke=color,
+                             stroke_width=self.p["stroke"], stroke_dasharray=dash, data_kind=kind), tip)
+
+    def mean_tick(self, x, cy, half, tip, kind="mean-tick", data=None, dashed=False):
+        """A short vertical bar marking a mean among rep dots."""
+        a = dict(x1=f"{x:.1f}", y1=f"{cy - half:.1f}", x2=f"{x:.1f}", y2=f"{cy + half:.1f}", stroke="var(--ink)",
+                 stroke_width=self.p["stroke"] + 1.5, data_kind=kind,
+                 **{f"data_{k}": v for k, v in (data or {}).items()})
+        if dashed:
+            a.update(stroke_dasharray="3 2", data_provenance="INFERRED")
+        self.el("line", a, tip)
+
+    def y_axis(self, scale, ticks, x_left, x_right, label=None, fmt=fmt_tick):
+        """Horizontal grid lines at each tick from x_left to x_right, tick labels right-aligned left of x_left,
+        an optional axis title above the top tick (left-aligned at the margin)."""
+        ts = self.size("tick")
+        for v in ticks:
+            y = scale(v)
+            self.el("line", dict(x1=f"{x_left:.1f}", y1=f"{y:.1f}", x2=f"{x_right:.1f}", y2=f"{y:.1f}",
+                                 stroke="var(--grid)", stroke_width=1))
+            self.text(x_left - 6, y + ts * 0.35, fmt(v), "tick", "end", what="tick label")
+        y0 = scale(ticks[0])
+        self.el("line", dict(x1=f"{x_left:.1f}", y1=f"{y0:.1f}", x2=f"{x_right:.1f}", y2=f"{y0:.1f}",
+                             stroke="var(--axis)", stroke_width=self.p["stroke"]))
+        if label:
+            self.text(self.m, scale(ticks[-1]) - ts * 0.9, label, "axis", what="axis title")
+
+    def legend(self, y, items):
+        """Direct-labelled legend row(s) starting at y: items (kind, colour, text) with kind swatch | swatch-inferred
+        (lighter, dashed outline, as an INFERRED bar) | dash | hollow | solid. Wraps to the next line at the right margin; returns the y below the last row."""
+        ls = self.size("label")
+        lh = round(ls * 1.35, 1)
+        x, row = self.m, 0
+        for kind, col, txt in items:
+            w = 26 + text_w(txt, ls)
+            if x > self.m and x + w > self.W - self.m:
+                x, row = self.m, row + 1
+            cy = y + row * lh + ls * 0.6
+            if kind in ("swatch", "swatch-inferred"):
+                inf = (f' fill-opacity="{INFERRED_OPACITY}" stroke="{col}" stroke-width="{self.p["stroke"]}" '
+                       f'stroke-dasharray="4 3"') if kind == "swatch-inferred" else ""
+                self.parts.append(f'<rect x="{x:.1f}" y="{cy - ls * 0.4:.1f}" width="18" height="{ls * 0.8:.1f}" '
+                                  f'rx="2" fill="{col}"{inf}/>')
+            elif kind == "dash":
+                self.parts.append(f'<line x1="{x:.1f}" y1="{cy:.1f}" x2="{x + 18:.1f}" y2="{cy:.1f}" stroke="{col}" '
+                                  f'stroke-width="{self.p["stroke"] + 0.5}" stroke-dasharray="5 3"/>')
+            else:
+                r = self.p["dot_r"]
+                fill, stroke = ("var(--surface)", col) if kind == "hollow" else (col, "var(--surface)")
+                self.parts.append(f'<circle cx="{x + 9:.1f}" cy="{cy:.1f}" r="{r}" fill="{fill}" stroke="{stroke}" '
+                                  f'stroke-width="{self.p["stroke"] + (0.5 if kind == "hollow" else 0)}"/>')
+            self.text(x + 24, cy + ls * 0.35, txt, "label", what="legend")
+            x += w + 14
+        return y + (row + 1) * lh
 
     def x_axis(self, scale, ticks, y_top, y_bot, label=None, fmt=fmt_tick):
         """Grid lines at each tick from y_top to y_bot, tick labels below, an optional axis title; returns
@@ -375,6 +507,7 @@ class Canvas:
 
     def ref_line(self, x, y0, y1, label, tip=None, anchor="middle"):
         """Vertical dashed reference line with its label above the top end."""
+        self.rules.append((x, min(y0, y1), max(y0, y1), "reference line"))
         self.el("line", dict(x1=f"{x:.1f}", y1=f"{y0:.1f}", x2=f"{x:.1f}", y2=f"{y1:.1f}", stroke="var(--ink2)",
                              stroke_width=self.p["stroke"], stroke_dasharray="5 4", data_kind="ref-line"),
                 tip or label)
@@ -385,6 +518,7 @@ class Canvas:
 
     def ref_tick(self, x, cy, half, label, tip=None):
         """Short dashed vertical mark across a bar at x, label to its right (or left if no room)."""
+        self.rules.append((x, cy - half, cy + half, "reference tick"))
         self.el("line", dict(x1=f"{x:.1f}", y1=f"{cy - half:.1f}", x2=f"{x:.1f}", y2=f"{cy + half:.1f}",
                              stroke="var(--ink)", stroke_width=self.p["stroke"] + 0.5, stroke_dasharray="3 2",
                              data_kind="ref-tick"), tip or label)
@@ -394,13 +528,17 @@ class Canvas:
         else:
             self.text(x - 6, cy - half - 3, label, "note", "end", what="reference label")
 
-    def rep_dots(self, xs, cy, spread, tips, kind="rep-dot", data=None):
+    def rep_dots(self, xs, cy, spread, tips, kind="rep-dot", data=None, hollow=False, color="var(--ink)"):
         """One dot per repetition at the given x pixels, spread vertically over +-spread/2 so equal values stay
-        countable. Each dot carries its own tooltip."""
+        countable. Each dot carries its own tooltip. hollow=True (INFERRED per-rep values) draws rings."""
         n = len(xs)
         r = self.p["dot_r"]
         for i, (x, tip) in enumerate(zip(xs, tips)):
             dy = 0.0 if n == 1 else spread * (i / (n - 1) - 0.5)
-            self.el("circle", dict(cx=f"{x:.1f}", cy=f"{cy + dy:.1f}", r=r, fill="var(--ink)",
-                                   stroke="var(--surface)", stroke_width=self.p["stroke"], data_kind=kind,
-                                   **{f"data_{k}": v for k, v in (data or {}).items()}), tip)
+            a = dict(cx=f"{x:.1f}", cy=f"{cy + dy:.1f}", r=r, data_kind=kind,
+                     **{f"data_{k}": v for k, v in (data or {}).items()})
+            if hollow:
+                a.update(fill="var(--surface)", stroke=color, stroke_width=self.p["stroke"], data_provenance="INFERRED")
+            else:
+                a.update(fill=color, stroke="var(--surface)", stroke_width=self.p["stroke"])
+            self.el("circle", a, tip)

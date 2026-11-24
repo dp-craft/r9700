@@ -126,3 +126,162 @@ RGB with a marker flush with the bottom edge intact, 540×540 → 1080×1080, da
 `bench/core/tmp/unit-svg2png/`.
 
 <!-- figures.py sections follow -->
+
+## figures.py
+
+`bench/core/figures.py` draws an article's figures from a spec, `docs/articles/<id>-<slug>/figures.json`, over
+**committed** campaign rows only. Every printed number is computed from the rows with a named statistic (or a named
+derived formula), compared with the number the article prints (`expect`), and listed in `values.md` with its rows,
+source file and provenance tag. The full key reference is the module docstring (`python3 bench/core/figures.py -h`
+points to it); this section is the working summary.
+
+```bash
+python3 bench/core/figures.py check  --spec docs/articles/<id>-<slug>/figures.json            # writes nothing
+python3 bench/core/figures.py render --spec docs/articles/<id>-<slug>/figures.json --png      # → img/
+python3 bench/core/figures.py render --spec … --only F1,F3 --out bench/core/tmp/try/img       # a scratch look
+```
+
+### The spec
+
+```json
+{
+  "article": "S5.4",
+  "sources": {"k7": "campaigns/perf/…/dflash-k7/results.jsonl", "unf": "campaigns/perf/…/dflash-unfused/results.jsonl"},
+  "rounding": "half_up",
+  "figures": [{
+    "id": "F1", "form": "paired_bars", "preset": "article", "article_png": true,
+    "title": "One vLLM flag: 35B-A3B MXFP4 decode 16.6 → 110.2 tok/s at 10k (Sly 1.9.1, R9700)",
+    "subtitle": "Mean of 3 requests (dots: each request)", "footer": "campaign 2026-11-04-1527 · 3 depths, no fit",
+    "alt": "…every number the figure shows, in words…",
+    "where": {"kind": "request"},
+    "x": {"from_label": "-(\\d+)$", "name": "context", "fmt": "{:,.0f}k", "scale": 0.001},
+    "series": [{"name": "default (EMULATION)", "source": "k7", "label_prefix": "dflash-k7-", "color": "grey"},
+               {"name": "triton_unfused", "source": "unf", "label_prefix": "dflash-unfused-", "color": "accent1"}],
+    "short_labels": {"default (EMULATION)": "EMULATION"},
+    "panels": [{"metric": "decode_tok_s", "stat": "mean", "reps": "dots", "unit": "tok/s", "fmt": "{:.1f}", "label": "decode"},
+               {"metric": "prefill_tok_s", "stat": "mean", "reps": "dots", "unit": "tok/s", "fmt": "{:,.0f}", "label": "prefill"}],
+    "expect": {"decode_tok_s": {"triton_unfused": {"10000": "110.2"}, "default (EMULATION)": {"10000": "16.6"}}},
+    "annotations": [{"panel": 0, "series": "triton_unfused", "x": 10000,
+                     "derive": {"fn": "ratio", "of": ["triton_unfused", "default (EMULATION)"]},
+                     "fmt": "{:.1f}×", "text": "{value} (INFERRED: {a} / {b})", "expect": "6.6×"}],
+    "feed": {"preset": "feed-1x1", "x": [10000], "panels": [0], "title": "One vLLM flag: decode 16.6 → 110.2 tok/s",
+             "alt": "…"}
+  }]
+}
+```
+
+- **Inputs.** Repo-relative JSONL files, committed and unmodified. A `tmp/` or `var/` segment, a `..` escape or an
+  uncommitted file is refused (exit 2); `--draft` admits uncommitted files with a warning and marks the outputs draft.
+- **x.** `from_label` (a regex group of the row label), `field` (a numeric field constant within a label) or `group`
+  (categorical: rows grouped by a field, e.g. `config`; `labels` maps a value to its display text). `values` picks
+  and orders the x values.
+- **series.** Each names its `source` and selects rows with `label_prefix` or an exact `labels` list. Use `labels`
+  when a prefix would also catch a sibling arm (`pf-cr32000` vs `pf-cr32000-q8`): the check names the stray label.
+- **panels.** One metric (or one `derived` series) each, with its statistic, `fmt`, `unit` and `label`; `scale`
+  (0–1 score → 0–100) and `domain` (a fixed axis, e.g. `[0, 100]`) are optional.
+- **rounding.** `half_even` (the default, Python's `format`: an exact binary tie goes to even, 3678.5 → `3,678`) or
+  `half_up` (the row's decimal value rounded half up, 3678.5 → `3,679`, the way a reader or `docs/articles.py stat`
+  rounds). Set it to whatever the article's ledger used; a mismatch shows up as an `expect` failure on a tie.
+- **feed.** A phone variant of the same figure: its own preset (`feed-1x1` 540×540, `feed-4x5` 540×675, light only,
+  larger minimum font sizes), and optionally fewer x values, panels or series, its own title, subtitle, footer and alt.
+  `short_labels` shortens series names and x texts in every variant.
+
+### Statistics
+
+A panel always names its statistic; nothing is defaulted. `mean`, `median`, `min`, `max`, `n` run over the metric in
+the rows of one label (one x, one series). `rep_mean` is the mean of per-rep means (quality scores: rows grouped by
+`rep_field`, default `rep`). `aggregate_field` reads `field` from the one aggregate row of the label and says so in the
+footer. The engine follows `docs/articles.py stat`, so the ledger's "how checked" number and the chart agree.
+**The trap it exists for:** the mean of request rows and an aggregate row's p50 are different numbers (S5.4, default
+backend at 10k: mean of 3 request rows 16.6 tok/s, aggregate `decode_tok_s_per_stream_p50` 17.07, both MEASURED,
+label `dflash-k7-10000`); `expect` catches a figure that prints the other one.
+
+### Forms
+
+Every form honours the preset's minimum sizes and safe margin, raises a layout error (exit 6) instead of drawing
+outside the margin, on top of another label or across a reference line, and lists every value it prints for
+`values.md`. INFERRED (derived) values are drawn lighter, dashed or hollow; their axis title carries `· INFERRED`, and
+the footer gets `dashed/lighter = INFERRED (computed, not measured)` unless it already names INFERRED.
+
+| form | panels | shows | minimal spec beyond id/title/alt/x/series |
+|---|---|---|---|
+| `paired_bars` (`bars` = one panel) | 1–2 | rows = x groups, one bar per series, value at the bar end, rep dots, ref ticks/lines, annotations on their own line; a 2nd panel (cost) shares the rows | `"panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}, {"metric": "prefill_tok_s", "stat": "mean", "fmt": "{:,.0f}", "unit": "tok/s"}]` |
+| `dumbbell_pair` | 1 | exactly 2 series (from → to) per x row: hollow "from", solid "to", `from → to unit`, optional computed `delta`, `missing_text` where one state has no rows | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "reps": "dots"}], "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)", "expect": {"32000": "13.7×"}}, "missing_text": "cold only"` |
+| `dot_strip` | 1 | one dot per rep, a mean tick, the printed mean, labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
+| `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
+| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed model lines T(n), the crossing marked and labelled, measured dots at the model's last n | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
+
+`stacked_split` with a measured `total` refuses segments that do not add up to it (exit 2); without one the total is
+the segment sum, tagged INFERRED. Reference marks (`refs`) are written values: each needs a provenance (key or tag in
+its label). A line without `series`/`x` crosses the plot; with them it is a tick across that one bar.
+
+### Derived series
+
+A named registry (not an expression evaluator). Every derived value is tagged INFERRED, and its formula, operands and
+rows go to `values.md`.
+
+| name | kind | formula |
+|---|---|---|
+| `client_decode` | panel | (gen_tokens − 1) / (total_s − ttft_s) per row: the client-clock decode rate |
+| `gen_time` | panel | total_s − ttft_s per row: the generation time |
+| `step_ms` | panel | 1000 × constant / stat(of); `of` = a row field (default `decode_tok_s`) or `client_decode`; `constant` = `{"value", "provenance", "source"}`, once or per series name (e.g. tokens per step 2.881 from the findings doc) |
+| `rate_model` | panel | T(n) = TTFT + (n − 1) / decode over `"n": [n0, n1]`; the cell value is T(n1) |
+| `ratio` | pair | A / B |
+| `difference` | pair | A − B |
+| `pct_change` | pair | (A − B) / B × 100 |
+| `crossing` | pair | the n where two rate_model lines cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B) |
+
+A panel series replaces `metric` (`"derived": "client_decode"`); the panel's statistic applies to the per-row values.
+A pair series fills an annotation's `derive` or a dumbbell `delta`: `"of": [A, B]` at the annotation's x and panel.
+The text may use `{value}`, `{a}` and `{b}`; `INFERRED` is appended when the text does not carry it. A written
+annotation (no `derive`) is printed as written and needs a provenance; a number in it draws the warning "as written in
+the spec (not computed); use "derive"".
+
+### expect
+
+`expect` maps panel key → series → x → the text the article prints, and `annotations[].expect`, `delta.expect` and
+`total.expect` do the same for computed labels. `check` and `render` compare at the printed precision and stop with
+exit 5 on the first table of mismatches, e.g.
+`F3 annotations[0] (crossing) 'default (EMULATION)' x 10000: expected '6', computed '7' (…formula…, raw 6.56)`.
+A printed value or a derived label with no `expect` is a warning, not an error, so a draft can be looked at before the
+ledger exists; a published figure should have none.
+
+### Outputs and exit codes
+
+`render` writes into the article folder's `img/` (or `--out`): `<id>.svg` (article preset, theme-aware), `<id>-feed.svg`
+(the phone variant), `<id>-table.md` (the table twin, with the derived items), `values.md` (every printed value: text,
+raw value, statistic or formula, n, per-row values, row labels, source, provenance, expect result; each figure's alt
+text) and `sources.json` (sha256 of spec, inputs and outputs, the inputs' git state, the tool rev). With `--png`:
+`<id>-feed-1080x1080.png` / `<id>-feed-1080x1350.png` for each feed variant at its preset target, and `<id>-2x.png`
+for the article SVG when the figure sets `"article_png": true`; the svg2png records go to `sources.json["png"]`.
+
+| exit | meaning |
+|---|---|
+| 0 | ok |
+| 2 | spec error or refused input |
+| 3 | `--png`: a rasteriser prerequisite is missing (checked before anything is computed or written) |
+| 4 | `--png`: a rasterisation or PNG check failed |
+| 5 | an `expect` value does not match |
+| 6 | layout: a text does not fit its preset, overlaps another, or sits on a reference/marker line |
+
+Nothing is written on a non-zero exit. With `--png` every file is staged under `bench/core/tmp/figures-stage-*` and
+moved into the output dir only when every PNG passed; the stage dir is always removed.
+
+### The loop: check → render → look → fact-check
+
+1. **check** — `figures.py check --spec …` until it exits 0 with no `no expect` warnings: every printed value and
+   derived label matches the article's text and ledger.
+2. **render** — `figures.py render --spec … --png`.
+3. **look** — open every PNG at phone width (a 390 px-wide downscale is a fair stand-in: article figures at 640 px
+   shrink to 61 %, so their 14 px text reads as about 8.5 px; feed images at 540 px shrink to 72 %). Look for cut-off
+   text, labels on top of marks, a compressed plot, empty space on the feed canvas, and a title that reads differently
+   from the chart. The tool catches overflow and overlaps; it cannot judge whether the figure says the right thing.
+4. **fact-check** — the fact-checker reads `values.md` and `sources.json`, not the picture: every number printed in
+   the figure appears there with its rows, statistic or formula, provenance and expect result. Title, subtitle and
+   footer numbers are written text, not computed: they go in the article's ledger like any other sentence.
+
+**Tests:** `python3 bench/core/test_figures.py` (spec validation, committed-only inputs, every statistic, each form
+and each derived series, expect mismatches including a derived ratio and a crossing, layout errors, byte-stable
+renders, `--png` prerequisite and render failures that leave no output, and an end-to-end `--png` render) and
+`python3 bench/core/test_svgkit.py`. The end-to-end browser test is skipped only with `FIGURES_NO_BROWSER=1`.
+Scratch goes to `bench/core/tmp/unit-figures/`.
