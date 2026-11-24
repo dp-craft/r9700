@@ -1,0 +1,2202 @@
+#!/usr/bin/env python3
+"""figures.py — article figures from a spec over COMMITTED campaign rows (K3–K5 of the figure tooling plan,
+docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md §4; the kld_charts.py pattern, generalised).
+
+    figures.py check  --spec docs/articles/<id>-<slug>/figures.json [--only F1,F2] [--draft] [--repo DIR]
+    figures.py render --spec docs/articles/<id>-<slug>/figures.json [--only …] [--draft] [--out DIR] [--png]
+
+`check` validates the spec, refuses non-committed inputs, computes every printed value with its named
+statistic (and every derived value with its formula), compares the spec's `expect` values at the printed
+precision, and lays out every SVG in memory. It writes nothing. `render` does the same and then writes, into the
+article folder's `img/` (or `--out`):
+
+    <id>.svg            the figure on its preset (article: 640 px, theme-aware light/dark)
+    <id>-feed.svg       the phone variant when the spec has `feed` (540x540 / 540x675, light only)
+    <id>-table.md       the table twin (x rows × series columns, printed values; derived items), to embed
+    values.md           every printed value: text, unit, raw value, statistic or formula, n, per-row values, row
+                        labels, source file, provenance, expect result; plus each figure's alt text
+    sources.json        sha256 of the spec and of every input, the input's git state, the tool's git rev,
+                        the outputs' sha256, preset and font; `png`: one svg2png record per PNG
+    with --png:         <id>-feed-1080x1080.png / <id>-feed-1080x1350.png (each feed variant at its preset
+                        target) and <id>-2x.png (the article SVG at scale 2, only when the figure sets
+                        "article_png": true). Light theme, opaque, size/margin-checked by bench/core/svg2png.py.
+
+Exit codes: 0 ok · 1 an I/O error while writing (staged: out dir untouched unless the final move failed, which the
+message says) · 2 spec error or refused input · 3 --png: a rasteriser prerequisite is missing (checked before
+anything is computed or written; svg2png's one-line message) · 4 --png: a rasterisation or PNG check failed ·
+5 an `expect` value does not match the computed value at the printed precision · 6 layout error: a label,
+title or block does not fit its preset, two labels overlap, or a text sits on a reference/marker line (the
+message names the text; value texts are moved off such lines, annotations get a surface-coloured halo). On every non-zero
+exit nothing is written: every output (and with --png every PNG) is staged under bench/core/tmp/ and moved only on
+success. Outputs of an earlier render that this one does not write (listed in the old sources.json, or named after
+a figure id: <id>.svg, <id>-feed.svg, <id>-feed-WxH.png, <id>-2x.png, <id>-table.md) are removed and named.
+`render --only` needs `--out` (values.md and sources.json describe the rendered figures only).
+
+NOTHING IS DROPPED SILENTLY: an annotation or reference the form does not draw, an annotation or reference tick at an
+x the figure does not have (or a tick on a series without a value there), a form-specific panel key the form does
+not use (reps, domain, color, at), `missing_text` outside dumbbell_pair, `x.labels` on a numeric x, a series that
+matches no row, two x values printing the same text, a negative value in a bar form, a cell pooling rows of more
+than one `kind`, and a wrong JSON type are all spec errors (exit 2). A feed variant may hide an x, panel or series.
+
+INPUTS (decision O5): repo-relative paths. Refused: a `tmp/` or `var/` path segment, a `..` escape, a symlink
+that resolves outside the repo or into a tmp/ or var/ dir, and a file that is not committed (untracked, or
+tracked with uncommitted changes). `--draft` admits uncommitted files with one warning each and marks the
+outputs as a draft (values.md header, sources.json "draft": true). The repo is `--repo`, else the git
+top-level of the spec's directory. Inputs are JSONL (one JSON object per line; other lines are skipped, as in
+`docs/articles.py stat`).
+
+FORMAT (figures.json) — every key below is implemented; unknown forms/stats/derived names/colours are spec errors:
+
+{
+  "article": "S5.4",                                   # free text, printed in values.md
+  "sources": {"k7": "campaigns/…/dflash-k7/results.jsonl", "unf": "…"},   # id -> repo-relative JSONL
+  "rounding": "half_even",                             # half_even (default: Python's format, an exact binary tie
+                                                       # goes to even: 3678.5 -> 3,678) | half_up (the row's decimal
+                                                       # value rounded half up: 3678.5 -> 3,679); '.Nf' formats only
+  "figures": [{
+    "id": "F1",                                        # [A-Za-z0-9_-]+, used as the file name
+    "form": "paired_bars",                             # FORMS below
+    "preset": "article",                               # article | feed-1x1 | feed-4x5 (bench/core/svgkit.py)
+    "title": "…", "subtitle": "…", "footer": "…",      # footer = provenance line; title <= 2 lines on the preset
+    "alt": "…",                                        # required; the SVG's <desc>, repeated in values.md
+    "where":  {"kind": "request"},                     # exact match, str(row[k]) == str(v)  (articles.py --where)
+    "prefix": {"label": "dflash-"},                    # optional, str(row[k]).startswith(v) (articles.py --prefix)
+    "x": {"from_label": "-(\\d+)$",                    # x per label: regex group 1 of the label, or
+          "field": "prompt_tokens",                    #   a numeric field constant within the label, or
+          "group": "config",                           #   CATEGORICAL: rows grouped by this field, x = its value
+          "name": "context (tokens)", "fmt": "{:,.0f}k", "scale": 0.001,   # printed x = fmt(x * scale)
+          "labels": {"cfg-a": "a"},                    # categorical only: display text per x
+          "values": [10000, 50000, 100000]},           # optional: which x, in this order (default: all)
+    "series": [{"name": "default (EMULATION)", "source": "k7", "label_prefix": "dflash-k7-", "color": "grey"},
+               {"name": "warm", "source": "w", "labels": ["warm-cr32000"], "color": "accent1"}],
+                                                       # label_prefix (optional) or labels (exact list) select
+                                                       # the series' rows; colour: grey | accent1..8 | ink | ink2 | muted
+    "panels": [{"metric": "decode_tok_s",              # the row field (and the key of `expect`, unless "id")
+                "derived": "client_decode",            # instead of metric: a cell series of DERIVED (below)
+                "stat": "mean",                        # REQUIRED, never defaulted (STATISTICS below)
+                "fmt": "{:.1f}", "unit": "tok/s",      # printed value = fmt(value) [+ " " + unit]
+                "label": "decode",                     # axis title (default: metric), unit appended
+                "reps": "dots",                        # dots: one dot per row (or per rep for rep_mean)
+                "scale": 100, "domain": [0, 100],      # multiply values (0-1 score -> 0-100); the axis range (rounded
+                                                       # out to nice ticks; bar forms: domain[0] <= 0)
+                "field": "…",                          # aggregate_field only: the aggregate row's column
+                "rep_field": "rep",                    # rep_mean only (default "rep")
+                "where": {}, "prefix": {},             # merged over the figure's where/prefix
+                "color": "grey",                       # stacked_split: the segment colour
+                "id": "decode"}],                      # optional expect key
+    "expect": {"decode_tok_s": {"triton_unfused": {"10000": "110.2", "50000": "92.9"}}},
+                                                       # panel key -> series -> x (raw value) -> printed text
+    "annotations": [{"panel": 0, "series": "triton_unfused", "x": 10000,
+                     "derive": {"fn": "ratio", "of": ["triton_unfused", "default (EMULATION)"]},
+                     "fmt": "{:.1f}×", "text": "{value} (INFERRED: {a} / {b})", "expect": "6.6×"},
+                    {"panel": 0, "series": "…", "x": 10000, "text": "…", "provenance": "CLAIMED"}],
+                                                       # derive: the value is COMPUTED (pair series of DERIVED),
+                                                       # {value} {a} {b} are filled in, the tag INFERRED is added
+                                                       # if the text lacks it, `expect` is checked (exit 5).
+                                                       # Without derive the text is printed as written and needs
+                                                       # a provenance (key or tag in the text); a number in it
+                                                       # draws a warning.
+    "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target", "provenance": "CLAIMED"},
+             {"panel": 0, "series": "…", "x": 10000, "value": 150, "label": "floor (CLAIMED)"}],
+                                                       # without series/x: a vertical dashed reference line across
+                                                       # the plot; with series + x: a short tick across that bar
+    "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)",
+              "expect": {"32000": "13.7×"}},          # dumbbell_pair: a computed label per row
+    "missing_text": "cold only",                       # dumbbell_pair: shown when the second state has no rows
+    "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s",
+              "expect": {"<series>": {"<x>": "17.1"}}},   # stacked_split: measured total; must equal the
+                                                       # segment sum (else exit 2). Omitted: the sum, INFERRED.
+    "article_png": true,                               # --png also rasterises the article SVG at scale 2
+    "short_labels": {"default (EMULATION)": "default"},  # display names of series and x texts (all variants)
+    "feed": {"preset": "feed-1x1", "x": [10000], "panels": [0], "series": ["…"],
+             "title": "…", "subtitle": "…", "footer": "…", "alt": "…", "short_labels": {…}}
+  }]
+}
+
+FORMS (K4; every form honours the presets' minimum sizes, raises a layout error instead of drawing outside the
+margin or on top of another label, and lists every value it prints for values.md):
+  paired_bars    1–2 panels. Rows = x groups, one bar per series, zero-based (values >= 0, domain[0] <= 0), printed
+                 value at each bar end, rep dots, ref lines and ref ticks, annotations (written, derived) on their
+                 own line. A second panel sits beside the first and shares its rows (the cost panel). `bars` is the
+                 one-panel alias (K3). Panel keys: reps, domain.
+  dumbbell_pair  1 panel, exactly 2 series (from -> to). One row per x, hollow "from" and solid "to" marker on
+                 one shared axis (zero-based unless the panel sets a domain), "from → to" printed, optional `delta`
+                 label, `missing_text` for a lone state. No annotations or refs. Panel keys: reps, domain.
+  dot_strip      1 panel. Rep dots per row with a mean tick and the printed mean, labelled reference lines (no
+                 ticks, no annotations). Panel keys: reps ("dots" only), domain.
+  stacked_split  2–4 panels = segments (same unit) stacked per bar; legend; the total printed at the bar end.
+                 Zero-based (segments >= 0). No annotations or refs. Panel keys: color, domain (panel 0 only).
+  crossing       1–2 panels: panel 0 a `rate_model` (derived) panel, panel 1 an optional measured panel drawn as
+                 solid dots at n = its "at" (default the model's last n). One small plot per x (own y range,
+                 stated in its label), dashed model lines, the crossing marked by a `crossing` annotation (one per
+                 x; no other annotations, no refs). Panel keys: at (panel 1).
+INFERRED (derived) values are drawn lighter/dashed/hollow, their axis title carries "· INFERRED", and the footer
+gets "dashed/lighter = INFERRED (computed, not measured)" unless it already names INFERRED.
+
+STATISTICS (a figure always names its statistic; values.md and the tooltips repeat it):
+  mean | median | min | max | n   over the panel's metric in the selected rows of one label (numeric values;
+                                  booleans and non-finite values are skipped). Dots = the per-row values.
+  rep_mean                        mean of per-rep means (rows grouped by rep_field) — quality scores over tasks.
+                                  Dots = the per-rep means. Every row needs a rep_field value.
+  aggregate_field                 the value of `field` in the ONE row of the label that matches the merged where
+                                  (default kind=aggregate). An explicit opt-in: the footer gets "<field> of
+                                  aggregate rows (not a mean of requests)" appended. No dots.
+The rows of one cell must share one `kind` (set where.kind), so request and aggregate rows are never pooled.
+The row engine is importable (select_rows, group_rows, compute_stat) and follows `docs/articles.py stat`
+semantics, so a ledger's "how checked" value and the chart compute the same number — except that figures.py skips
+booleans and non-finite values, which articles.py stat counts (true as 1, NaN into the mean).
+
+DERIVED (K5; a named registry, not an expression evaluator; every derived value is tagged INFERRED and its
+formula goes to values.md):
+  cell series (a panel's "derived"; the panel's stat applies to the per-row values)
+    client_decode   (gen_tokens − 1) / (total_s − ttft_s) per row — the client-clock decode rate
+    gen_time        total_s − ttft_s per row — the generation time
+    step_ms         1000 × constant / stat(of) — time per decode step; "of" = a row field (default decode_tok_s)
+                    or client_decode; "constant": {"value", "provenance", "source"}, or one such per series name
+    rate_model      T(n) = TTFT + (n − 1) / decode, TTFT = stat(ttft, default ttft_s), decode = stat(of, default
+                    client_decode), over "n": [n0, n1]; the cell value is T(n1)
+  pair series (an annotation's "derive", a dumbbell "delta"; "of": [A, B] at the annotation's x and panel)
+    ratio           A / B
+    difference      A − B
+    pct_change      (A − B) / B × 100
+    crossing        n where the rate_model lines of A and B cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B)
+
+Stdlib only for SVG; --png needs bench/core/svg2png.py's prerequisites (google-chrome, Noto Sans, python3-pil).
+Guide: docs/guides/figures.md.
+"""
+import argparse
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+from decimal import ROUND_HALF_UP, Decimal
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import svgkit as SK  # noqa: E402
+import svg2png  # noqa: E402  (stdlib at import time; PIL only when rasterising)
+
+PROVENANCE = ("MEASURED", "INFERRED", "CLAIMED")
+ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
+INFERRED_NOTE = "dashed/lighter = INFERRED (computed, not measured)"
+
+
+class SpecError(Exception):
+    """Bad spec or refused input: exit 2, nothing written."""
+
+
+class ExpectError(Exception):
+    """An `expect` value differs from the computed value at the printed precision: exit 5, nothing written."""
+
+    def __init__(self, mismatches):
+        self.mismatches = mismatches
+        super().__init__("\n".join(m["message"] for m in mismatches))
+
+
+# ============================================================ row engine (importable)
+def _num(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def select_rows(rows, where=None, prefix=None):
+    """articles.py stat semantics: where = exact match on str(value); prefix = str(value).startswith(v)."""
+    for k, v in (where or {}).items():
+        rows = [r for r in rows if str(r.get(k)) == str(v)]
+    for k, v in (prefix or {}).items():
+        rows = [r for r in rows if str(r.get(k, "")).startswith(str(v))]
+    return rows
+
+
+def group_rows(rows, key="label"):
+    """{str(row[key]): [rows]} in first-seen order."""
+    out = {}
+    for r in rows:
+        out.setdefault(str(r.get(key)), []).append(r)
+    return out
+
+
+STATS = {
+    "mean": statistics.fmean,
+    "median": statistics.median,
+    "min": min,
+    "max": max,
+    "n": len,
+}
+SPECIAL_STATS = ("rep_mean", "aggregate_field")
+
+
+def stat_of_values(vals, stat, what, rep_field="rep"):
+    """The statistic over [(row, value)] pairs: {"value", "n", "dots", "stat_text"}."""
+    if not vals:
+        raise SpecError(f"no numeric {what} in the selected rows")
+    if stat == "rep_mean":
+        bad = [r for r, _ in vals if isinstance(r.get(rep_field), bool) or not isinstance(r.get(rep_field), (str, int, float))]
+        if bad:                                        # review #7: one pooled group would print the plain mean
+            raise SpecError(f"rep_mean: {len(bad)} of {len(vals)} rows have no '{rep_field}' (a number or a string) "
+                            f"to group the reps by; set rep_field to the rows' rep column")
+        reps = {}
+        for r, v in vals:
+            reps.setdefault(str(r.get(rep_field)), []).append(v)
+        means = [(k, statistics.fmean(vs)) for k, vs in sorted(reps.items())]
+        return {"value": statistics.fmean([m for _, m in means]), "n": len(means),
+                "dots": [(f"{rep_field} {k}", m) for k, m in means],
+                "stat_text": f"mean of {len(means)} per-{rep_field} means ({len(vals)} rows)"}
+    if stat not in STATS:
+        raise SpecError(f"unknown stat {stat!r}; known: {sorted(STATS) + list(SPECIAL_STATS)}")
+    nums = [v for _, v in vals]
+    value = float(STATS[stat](nums))
+    text = f"n of rows with {what}" if stat == "n" else f"{stat} of {len(nums)} rows"
+    return {"value": value, "n": len(nums),
+            "dots": [(f"rep {r.get('rep', i)}", v) for i, (r, v) in enumerate(vals)], "stat_text": text}
+
+
+def compute_stat(rows, metric, stat, field=None, rep_field="rep"):
+    """One cell: {"value", "n", "dots" [(tag, value)], "stat_text"} from the rows of ONE label.
+    Raises SpecError when the rows cannot give the statistic."""
+    if stat == "aggregate_field":
+        hits = [r for r in rows if _num(r.get(field))]
+        if len(hits) != 1:
+            raise SpecError(f"aggregate_field {field!r}: expected exactly 1 row with a numeric value, got {len(hits)}")
+        return {"value": float(hits[0][field]), "n": 1, "dots": [],
+                "stat_text": f"`{field}` of the aggregate row (not a statistic of request rows)"}
+    return stat_of_values([(r, r.get(metric)) for r in rows if _num(r.get(metric))], stat, f"`{metric}`", rep_field)
+
+
+ROUNDINGS = ("half_even", "half_up")
+_PREC_RE = re.compile(r"\.(\d+)f")
+
+
+def fmt_value(fmt, v, rounding="half_even"):
+    """fmt.format(v). Python rounds an exact tie in the binary value to even (3678.5 -> "3,678"); with
+    rounding="half_up" the decimal repr of the value is rounded half up first (3678.5 -> "3,679"), the way a
+    reader rounds the number written in the row. Only fixed-point ('.Nf') formats are affected."""
+    if rounding == "half_up" and _num(v):
+        m = _PREC_RE.search(fmt)
+        if m:
+            v = float(Decimal(repr(float(v))).quantize(Decimal(1).scaleb(-int(m.group(1))), rounding=ROUND_HALF_UP))
+    return fmt.format(v)
+
+
+# ============================================================ K5: derived series registry
+class Derived:
+    """kind "cell": fn(rows, panel, series_name) -> stat dict (+ "model" for rate_model).
+    kind "pair": fn(F, panel_index, [series_a, series_b], x) -> {"value", "formula", "operands"}."""
+
+    def __init__(self, name, kind, fn, formula):
+        self.name, self.kind, self.fn, self.formula = name, kind, fn, formula
+
+
+DERIVED = {}
+
+
+def derived(name, kind, formula):
+    def deco(fn):
+        DERIVED[name] = Derived(name, kind, fn, formula)
+        return fn
+    return deco
+
+
+def _client_decode_vals(rows):
+    out = []
+    for r in rows:
+        g, t, f = r.get("gen_tokens"), r.get("total_s"), r.get("ttft_s")
+        if _num(g) and _num(t) and _num(f) and t - f > 0:
+            out.append((r, (g - 1) / (t - f)))
+    return out
+
+
+def _base_vals(rows, of):
+    """Per-row values of a row field or of client_decode (the `of` of step_ms / rate_model)."""
+    if of == "client_decode":
+        return _client_decode_vals(rows), "client-clock decode (gen_tokens − 1) / (total_s − ttft_s)"
+    return [(r, r.get(of)) for r in rows if _num(r.get(of))], f"`{of}`"
+
+
+@derived("client_decode", "cell", "(gen_tokens − 1) / (total_s − ttft_s) per row")
+def d_client_decode(rows, pan, series):
+    c = stat_of_values(_client_decode_vals(rows), pan["stat"], "gen_tokens/total_s/ttft_s", pan.get("rep_field", "rep"))
+    c["stat_text"] = f"INFERRED: (gen_tokens − 1) / (total_s − ttft_s) per row; {c['stat_text']}"
+    return c
+
+
+@derived("gen_time", "cell", "total_s − ttft_s per row")
+def d_gen_time(rows, pan, series):
+    vals = [(r, r["total_s"] - r["ttft_s"]) for r in rows if _num(r.get("total_s")) and _num(r.get("ttft_s"))]
+    c = stat_of_values(vals, pan["stat"], "total_s/ttft_s", pan.get("rep_field", "rep"))
+    c["stat_text"] = f"INFERRED: total_s − ttft_s per row; {c['stat_text']}"
+    return c
+
+
+def constant_for(pan, series, where="panel"):
+    """The cited constant of step_ms: {"value", "provenance", "source"}, or one per series name."""
+    k = pan.get("constant")
+    if not isinstance(k, dict):
+        raise SpecError(f"{where}: step_ms needs a 'constant' {{value, provenance, source}} (or one per series)")
+    c = k if "value" in k else k.get(series)
+    if not isinstance(c, dict):
+        raise SpecError(f"{where}: step_ms has no constant for series {series!r}")
+    if not _num(c.get("value")) or c["value"] <= 0:
+        raise SpecError(f"{where}: step_ms constant for {series!r} needs a positive numeric 'value'")
+    if c.get("provenance") not in PROVENANCE:
+        raise SpecError(f"{where}: step_ms constant for {series!r} needs a provenance (MEASURED|INFERRED|CLAIMED)")
+    if not str(c.get("source", "")).strip():
+        raise SpecError(f"{where}: step_ms constant for {series!r} needs a 'source' (where the number comes from)")
+    return c
+
+
+@derived("step_ms", "cell", "1000 × constant / stat(decode)")
+def d_step_ms(rows, pan, series):
+    c = constant_for(pan, series)
+    vals, what = _base_vals(rows, pan.get("of", "decode_tok_s"))
+    base = stat_of_values(vals, pan["stat"], what, pan.get("rep_field", "rep"))
+    if base["value"] <= 0:
+        raise SpecError(f"step_ms: {pan['stat']} of {what} is {base['value']}, not positive")
+    k = c["value"]
+    return {"value": 1000 * k / base["value"], "n": base["n"],
+            "dots": [(t, 1000 * k / v) for t, v in base["dots"] if v > 0],
+            "stat_text": f"INFERRED: 1000 × {k:g} ({c['provenance']}, {c['source']}) / {base['stat_text']} of {what} "
+                         f"({base['value']:.6g})"}
+
+
+@derived("rate_model", "cell", "T(n) = TTFT + (n − 1) / decode")
+def d_rate_model(rows, pan, series):
+    n0, n1 = pan["n"]
+    tt = pan.get("ttft", "ttft_s")
+    a = stat_of_values([(r, r.get(tt)) for r in rows if _num(r.get(tt))], pan["stat"], f"`{tt}`")
+    vals, what = _base_vals(rows, pan.get("of", "client_decode"))
+    b = stat_of_values(vals, pan["stat"], what)
+    if b["value"] <= 0:
+        raise SpecError(f"rate_model: decode {b['value']} is not positive")
+    return {"value": a["value"] + (n1 - 1) / b["value"], "n": a["n"], "dots": [],
+            "model": {"a": a["value"], "b": b["value"], "n": [n0, n1]},
+            "stat_text": f"INFERRED: T(n) = TTFT + (n − 1) / decode with TTFT = {pan['stat']} `{tt}` "
+                         f"({a['value']:.6g}, {a['n']} rows), decode = {pan['stat']} {what} ({b['value']:.6g}); "
+                         f"value at n = {n1}"}
+
+
+def _pair_cells(F, pi, of, x, fn):
+    out = []
+    for s in of:
+        c = F["cells"].get((pi, s, x))
+        if c is None:
+            raise SpecError(f"figure {F['fig']['id']} {fn}: no value for series {s!r} at x {x} "
+                            f"(panel {panel_key(F['fig']['panels'][pi])})")
+        out.append(c)
+    return out
+
+
+def _pair(F, pi, of, x, fn, op, sym):
+    a, b = _pair_cells(F, pi, of, x, fn)
+    v = op(a["value"], b["value"])
+    pan = F["fig"]["panels"][pi]
+    names = sym.format(a=of[0], b=of[1])
+    nums = sym.format(a=f"{a['value']:.6g}", b=f"{b['value']:.6g}")
+    return {"value": v, "operands": [a, b],
+            "formula": f"{fn} = {names} = {nums} ({panel_key(pan)}: {a['stat_text']})"}
+
+
+@derived("ratio", "pair", "A / B")
+def d_ratio(F, pi, of, x):
+    a, b = _pair_cells(F, pi, of, x, "ratio")
+    if b["value"] == 0:
+        raise SpecError(f"figure {F['fig']['id']} ratio: {of[1]!r} is 0 at x {x}")
+    return _pair(F, pi, of, x, "ratio", lambda p, q: p / q, "{a} / {b}")
+
+
+@derived("difference", "pair", "A − B")
+def d_difference(F, pi, of, x):
+    return _pair(F, pi, of, x, "difference", lambda p, q: p - q, "{a} − {b}")
+
+
+@derived("pct_change", "pair", "(A − B) / B × 100")
+def d_pct_change(F, pi, of, x):
+    a, b = _pair_cells(F, pi, of, x, "pct_change")
+    if b["value"] == 0:
+        raise SpecError(f"figure {F['fig']['id']} pct_change: {of[1]!r} is 0 at x {x}")
+    return _pair(F, pi, of, x, "pct_change", lambda p, q: (p - q) / q * 100, "({a} − {b}) / {b} × 100")
+
+
+@derived("crossing", "pair", "1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B)")
+def d_crossing(F, pi, of, x):
+    pan = F["fig"]["panels"][pi]
+    if pan.get("derived") != "rate_model":
+        raise SpecError(f"figure {F['fig']['id']} crossing: panel {panel_key(pan)} is not a rate_model panel")
+    ca, cb = _pair_cells(F, pi, of, x, "crossing")
+    A, B = ca["model"], cb["model"]
+    den = 1 / A["b"] - 1 / B["b"]
+    if den == 0:
+        raise SpecError(f"figure {F['fig']['id']} crossing: the {of[0]!r} and {of[1]!r} lines are parallel at x {x}")
+    v = 1 + (B["a"] - A["a"]) / den
+    return {"value": v, "operands": [ca, cb], "in_range": A["n"][0] <= v <= A["n"][1],
+            "formula": f"crossing n = 1 + (TTFT {of[1]} − TTFT {of[0]}) / (1/decode {of[0]} − 1/decode {of[1]}) = "
+                       f"1 + ({B['a']:.6g} − {A['a']:.6g}) / (1/{A['b']:.6g} − 1/{B['b']:.6g}) "
+                       f"(rate_model, {pan['stat']} of the rows; T(n) = TTFT + (n − 1) / decode)"}
+
+
+# ============================================================ paths, git, hashing
+def _parts(p):
+    return [s for s in p.replace("\\", "/").split("/") if s not in ("", ".")]
+
+
+def git(repo, *args):
+    try:
+        r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    except FileNotFoundError:
+        return 127, ""
+    return r.returncode, r.stdout.strip()
+
+
+def git_toplevel(path):
+    rc, out = git(path, "rev-parse", "--show-toplevel")
+    return out if rc == 0 and out else None
+
+
+def git_state(repo, rel):
+    """tracked (committed, unchanged) | modified | untracked | no-git."""
+    rc, _ = git(repo, "rev-parse", "--git-dir")
+    if rc != 0:
+        return "no-git"
+    rc, _ = git(repo, "ls-files", "--error-unmatch", "--", rel)
+    if rc != 0:
+        return "untracked"
+    rc, _ = git(repo, "diff", "--quiet", "HEAD", "--", rel)
+    return "tracked" if rc == 0 else "modified"
+
+
+def resolve(repo, rel, what="input"):
+    """Absolute path of a repo-relative input. Refuses tmp/ and var/ segments, `..` escapes, and symlinks
+    that resolve outside the repo or into tmp/ or var/."""
+    root = os.path.abspath(repo)
+    if not isinstance(rel, str) or not rel:
+        raise SpecError(f"{what}: path must be a non-empty string")
+    if os.path.isabs(rel):
+        rel = os.path.relpath(rel, root)
+    norm = os.path.normpath(rel)
+    parts = _parts(norm)
+    if parts and parts[0] == "..":
+        raise SpecError(f"REFUSED {what} {rel!r}: it escapes the repo (paths are repo-relative)")
+    bad = {"tmp", "var"} & set(parts)
+    if bad:
+        raise SpecError(f"REFUSED {what} {rel!r}: it has a {sorted(bad)[0]}/ segment. Figures read committed "
+                        f"results only (raw data lives in tmp/, machine state in var/).")
+    full = os.path.join(root, norm)
+    real_rel = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
+    rparts = _parts(real_rel)
+    if rparts and rparts[0] == "..":
+        raise SpecError(f"REFUSED {what} {rel!r}: it resolves (symlink) outside the repo, to {os.path.realpath(full)}")
+    bad = {"tmp", "var"} & set(rparts)
+    if bad:
+        raise SpecError(f"REFUSED {what} {rel!r}: it resolves (symlink) into a {sorted(bad)[0]}/ dir ({real_rel})")
+    if not os.path.isfile(full):
+        raise SpecError(f"{what} {rel!r}: no such file")
+    return full, norm.replace(os.sep, "/")
+
+
+def read_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return f.read()
+    except OSError as e:
+        raise SpecError(f"cannot read {path}: {e}")
+
+
+def parse_jsonl(raw, rel):
+    rows = []
+    for i, line in enumerate(raw.decode("utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            rows.append(json.loads(line))
+        except ValueError as e:
+            raise SpecError(f"{rel}:{i}: not valid JSON: {e}")
+    return rows
+
+
+# ============================================================ spec validation
+def _need(d, k, where):
+    if not isinstance(d, dict) or k not in d:
+        raise SpecError(f"{where}: missing '{k}'")
+    return d[k]
+
+
+def _fmt_ok(fmt, where):
+    try:
+        fmt.format(1234.5)
+    except (ValueError, IndexError, KeyError, TypeError) as e:
+        raise SpecError(f"{where}: bad format {fmt!r}: {e}")
+
+
+def _has_provenance(item, where):
+    p = item.get("provenance")
+    if p is not None:
+        if p not in PROVENANCE:
+            raise SpecError(f"{where}: provenance {p!r} must be one of {PROVENANCE}")
+        return p
+    for tag in PROVENANCE:
+        if tag in str(item.get("text", "")) or tag in str(item.get("label", "")):
+            return tag
+    raise SpecError(f"{where}: a printed annotation needs its provenance (MEASURED|INFERRED|CLAIMED), "
+                    f"as a `provenance` key or a tag in its text (iron rule 1)")
+
+
+def parse_x_key(k):
+    try:
+        f = float(k)
+    except (TypeError, ValueError):
+        raise SpecError(f"x key {k!r} is not a number")
+    return int(f) if f == int(f) else f
+
+
+def is_cat(fig):
+    return "group" in fig["x"]
+
+
+def xk(fig, k):
+    """An x key as used in cells: the string for a categorical x, else the number."""
+    return str(k) if is_cat(fig) else parse_x_key(k)
+
+
+def panel_key(pan):
+    return pan.get("id") or pan.get("metric") or pan.get("derived")
+
+
+def panel_index(fig, ref, where):
+    if isinstance(ref, bool):
+        raise SpecError(f"{where}: panel {ref!r} is not an index or a panel key")
+    if isinstance(ref, int):
+        if not 0 <= ref < len(fig["panels"]):
+            raise SpecError(f"{where}: panel {ref} out of range")
+        return ref
+    for i, p in enumerate(fig["panels"]):
+        if panel_key(p) == ref:
+            return i
+    raise SpecError(f"{where}: unknown panel {ref!r}; panels: {[panel_key(p) for p in fig['panels']]}")
+
+
+ITEM_KINDS = ("written annotation", "derived annotation", "crossing annotation", "reference line", "reference tick")
+FORM_PANEL_KEYS = ("reps", "domain", "color", "at")      # panel keys only some forms use
+
+
+class FormSpec:
+    """fn draws a variant; panels = (min, max); check(fig, where) validates the form's shape; items = the spec item
+    kinds (ITEM_KINDS) the form draws; keys = the FORM_PANEL_KEYS it uses; positive = zero-based bars (no value
+    below 0). Anything else in a spec is refused, never dropped."""
+
+    def __init__(self, fn, panels, check=None, items=(), keys=(), positive=False):
+        self.fn, self.panels, self.check = fn, panels, check
+        self.items, self.keys, self.positive = frozenset(items), frozenset(keys), positive
+
+
+FORMS = {}
+
+
+def form(name, panels=(1, 1), check=None, items=(), keys=(), positive=False):
+    def deco(fn):
+        FORMS[name] = FormSpec(fn, panels, check, items, keys, positive)
+        return fn
+    return deco
+
+
+def _typed(d, k, typ, where, what):
+    """d[k], when present, must be of `typ` (a wrong JSON type is a spec error, not a traceback)."""
+    if k in d and (not isinstance(d[k], typ) or isinstance(d[k], bool)):
+        raise SpecError(f"{where}: '{k}' must be {what}, got {type(d[k]).__name__} {d[k]!r}")
+
+
+def _entries(lst, where, name):
+    for j, e in enumerate(lst):
+        if not isinstance(e, dict):
+            raise SpecError(f"{where} {name}[{j}]: must be an object, got {type(e).__name__} {e!r}")
+
+
+def _validate_value_text(item, where, need_value=True):
+    _fmt_ok(item.get("fmt", "{:g}"), f"{where} fmt")
+    t = item.get("text", "{value}")
+    if need_value and "{value}" not in t:
+        raise SpecError(f"{where}: a derived text must contain {{value}} (the computed number goes there), got {t!r}")
+    if item.get("provenance", "INFERRED") != "INFERRED":
+        raise SpecError(f"{where}: a derived value is INFERRED, not {item['provenance']!r}")
+    if "expect" in item and not isinstance(item["expect"], (str, dict)):
+        raise SpecError(f"{where}: expect must be the printed text as a string")
+
+
+def _validate_pair(fig, d, names, where, allow_crossing=True):
+    fn = _need(d, "fn", where)
+    if fn not in DERIVED or DERIVED[fn].kind != "pair":
+        raise SpecError(f"{where}: unknown pair series {fn!r}; known: "
+                        f"{sorted(k for k, v in DERIVED.items() if v.kind == 'pair')}")
+    if fn == "crossing" and not allow_crossing:
+        raise SpecError(f"{where}: crossing belongs to an annotation on a rate_model panel")
+    of = _need(d, "of", where)
+    if not (isinstance(of, list) and len(of) == 2 and all(s in names for s in of)):
+        raise SpecError(f"{where}: 'of' must name two series of the figure, got {of!r}; series: {names}")
+
+
+def validate_types(fig, w):
+    """JSON types of every container the spec reads (review #11)."""
+    for k in ("x", "where", "prefix", "feed", "delta", "total", "expect", "short_labels"):
+        _typed(fig, k, dict, w, "an object")
+    for k in ("series", "panels", "annotations", "refs"):
+        _typed(fig, k, list, w, "a list")
+    for k in ("series", "panels", "annotations", "refs"):
+        _entries(fig.get(k) or [], w, k)
+    for j, p in enumerate(fig.get("panels") or []):
+        for k in ("where", "prefix"):
+            _typed(p, k, dict, f"{w} panels[{j}]", "an object")
+    x = fig.get("x") or {}
+    _typed(x, "labels", dict, f"{w} x", "an object")
+    _typed(x, "values", list, f"{w} x", "a list")
+    for k in ("from_label", "field", "group", "fmt"):
+        _typed(x, k, str, f"{w} x", "a string")
+    for k, by_s in (fig.get("expect") or {}).items():
+        if not isinstance(by_s, dict) or not all(isinstance(v, dict) for v in by_s.values()):
+            raise SpecError(f"{w} expect[{k}]: must be {{series: {{x: printed text}}}}")
+    feed = fig.get("feed") or {}
+    for k in ("x", "panels", "series"):
+        _typed(feed, k, list, f"{w} feed", "a list")
+    _typed(feed, "short_labels", dict, f"{w} feed", "an object")
+    for k in ("delta", "total"):
+        _typed(fig.get(k) or {}, "expect", dict, f"{w} {k}", "an object")
+
+
+def validate_figure(fig, i, sources):
+    w = f"figures[{i}]"
+    if not isinstance(fig, dict):
+        raise SpecError(f"{w}: a figure must be an object, got {type(fig).__name__} {fig!r}")
+    fid = _need(fig, "id", w)
+    if not isinstance(fid, str) or not ID_RE.match(fid):
+        raise SpecError(f"{w}: id {fid!r} must match [A-Za-z0-9_-]+ (it names the output files)")
+    w = f"figure {fid}"
+    validate_types(fig, w)
+    fm = _need(fig, "form", w)
+    if not isinstance(fm, str) or fm not in FORMS:
+        raise SpecError(f"{w}: unknown form {fm!r}; implemented: {sorted(FORMS)} (lines, heatmap, table are later "
+                        f"work items K6–K8)")
+    pre = fig.get("preset", "article")
+    if pre not in SK.PRESETS:
+        raise SpecError(f"{w}: unknown preset {pre!r}; known: {sorted(SK.PRESETS)}")
+    for k in ("title", "alt"):
+        if not str(_need(fig, k, w)).strip():
+            raise SpecError(f"{w}: '{k}' is empty")
+    x = _need(fig, "x", w)
+    if sum(k in x for k in ("from_label", "field", "group")) != 1:
+        raise SpecError(f"{w}: x needs exactly one of 'from_label' (regex, group 1), 'field' (numeric) or 'group' "
+                        f"(categorical)")
+    if "from_label" in x:
+        try:
+            rx = re.compile(x["from_label"])
+        except re.error as e:
+            raise SpecError(f"{w}: x.from_label is not a valid regex: {e}")
+        if rx.groups < 1:
+            raise SpecError(f"{w}: x.from_label needs one capture group")
+    if "group" not in x:
+        _fmt_ok(x.get("fmt", "{:g}"), f"{w} x.fmt")
+        if "labels" in x:
+            raise SpecError(f"{w}: x.labels is for a categorical x ('group'); a numeric x prints x.fmt(x × x.scale) "
+                            f"(shorten it with short_labels)")
+    if "missing_text" in fig and fm != "dumbbell_pair":
+        raise SpecError(f"{w}: 'missing_text' belongs to the dumbbell_pair form ({fm} would not print it)")
+    series = _need(fig, "series", w)
+    if not isinstance(series, list) or not series:
+        raise SpecError(f"{w}: 'series' must be a non-empty list")
+    names = []
+    for j, s in enumerate(series):
+        for k in ("name", "source"):
+            _need(s, k, f"{w} series[{j}]")
+        if s["source"] not in sources:
+            raise SpecError(f"{w} series {s['name']!r}: unknown source {s['source']!r}; known: {sorted(sources)}")
+        if "labels" in s and (not isinstance(s["labels"], list) or not s["labels"]
+                              or not all(isinstance(l, str) for l in s["labels"])):
+            raise SpecError(f"{w} series {s['name']!r}: 'labels' must be a non-empty list of label strings")
+        if "labels" in s and "label_prefix" in s:
+            raise SpecError(f"{w} series {s['name']!r}: give 'labels' or 'label_prefix', not both")
+        try:
+            SK.color(s.get("color", "accent1"))
+        except ValueError as e:
+            raise SpecError(f"{w} series {s['name']!r}: {e}")
+        names.append(s["name"])
+    if len(set(names)) != len(names):
+        raise SpecError(f"{w}: duplicate series names")
+    panels = _need(fig, "panels", w)
+    lo, hi = FORMS[fm].panels
+    if not isinstance(panels, list) or not lo <= len(panels) <= hi:
+        raise SpecError(f"{w}: form {fm} takes {lo}..{hi} panel(s), got {len(panels) if isinstance(panels, list) else panels!r}"
+                        + (" (a second aligned panel is paired_bars)" if fm == "bars" else ""))
+    keys = []
+    for j, p in enumerate(panels):
+        pw = f"{w} panels[{j}]"
+        if "derived" in p:
+            dn = p["derived"]
+            if dn not in DERIVED or DERIVED[dn].kind != "cell":
+                raise SpecError(f"{pw}: unknown derived series {dn!r}; known cell series: "
+                                f"{sorted(k for k, v in DERIVED.items() if v.kind == 'cell')}")
+            if dn == "rate_model":
+                n = p.get("n")
+                if not (isinstance(n, list) and len(n) == 2 and all(isinstance(v, int) for v in n) and 1 <= n[0] < n[1]):
+                    raise SpecError(f"{pw}: rate_model needs 'n': [n0, n1], integers with 1 <= n0 < n1")
+            if dn == "step_ms":
+                for s in names:
+                    constant_for(p, s, pw)
+        else:
+            _need(p, "metric", pw)
+        st = _need(p, "stat", pw)
+        if st not in STATS and st not in SPECIAL_STATS:
+            raise SpecError(f"{pw}: unknown stat {st!r}; known: {sorted(STATS) + list(SPECIAL_STATS)}")
+        if st == "aggregate_field":
+            if "derived" in p:
+                raise SpecError(f"{pw}: aggregate_field reads one stored column; it cannot be derived")
+            _need(p, "field", pw)
+            if p.get("reps") == "dots":
+                raise SpecError(f"{pw}: aggregate_field has one value per label, no per-request dots")
+        if p.get("reps", "none") not in ("dots", "none"):
+            raise SpecError(f"{pw}: reps must be 'dots' or 'none'")
+        if st == "n" and p.get("reps") == "dots":
+            raise SpecError(f"{pw}: stat 'n' counts rows; its dots would be the metric's values drawn on the count "
+                            f"axis (drop reps)")
+        for k in FORM_PANEL_KEYS:
+            if k in p and k not in FORMS[fm].keys:
+                raise SpecError(f"{pw}: {fm} does not use panel key {k!r} (it would be ignored); it uses "
+                                f"{sorted(FORMS[fm].keys) or 'none of ' + str(list(FORM_PANEL_KEYS))}")
+        if "scale" in p and (not _num(p["scale"]) or p["scale"] == 0):
+            raise SpecError(f"{pw}: scale must be a non-zero number")
+        if "domain" in p and not (isinstance(p["domain"], list) and len(p["domain"]) == 2
+                                  and all(_num(v) for v in p["domain"]) and p["domain"][0] < p["domain"][1]):
+            raise SpecError(f"{pw}: domain must be [lo, hi] with lo < hi")
+        if "color" in p:
+            try:
+                SK.color(p["color"])
+            except ValueError as e:
+                raise SpecError(f"{pw}: {e}")
+        _fmt_ok(p.get("fmt", "{:g}"), f"{pw} fmt")
+        keys.append(panel_key(p))
+    if len(set(keys)) != len(keys):
+        raise SpecError(f"{w}: two panels share the expect key {keys}; give one an 'id'")
+    if FORMS[fm].check:                               # form shape first: its message is the useful one
+        FORMS[fm].check(fig, w)
+    for pk, by_s in (fig.get("expect") or {}).items():
+        if pk not in keys:
+            raise SpecError(f"{w} expect: unknown panel key {pk!r}; panels: {keys}")
+        for sn, by_x in by_s.items():
+            if sn not in names:
+                raise SpecError(f"{w} expect[{pk}]: unknown series {sn!r}; series: {names}")
+            for xkey, val in by_x.items():
+                xk(fig, xkey)
+                if not isinstance(val, str):
+                    raise SpecError(f"{w} expect[{pk}][{sn}][{xkey}]: give the printed text as a string, e.g. \"16.6\"")
+    drawn = FORMS[fm].items
+    crossing_xs = set()
+
+    def drawable(kind, where):
+        if kind not in drawn:
+            raise SpecError(f"{where}: {fm} does not draw a {kind} (it would be listed in values.md and the table "
+                            f"twin but missing from the figure); {fm} draws "
+                            f"{', '.join(sorted(drawn)) if drawn else 'no annotations or references'}")
+    for j, a in enumerate(fig.get("annotations") or []):
+        aw = f"{w} annotations[{j}]"
+        _need(a, "x", aw)
+        xk(fig, a["x"])
+        d = a.get("derive")
+        drawable("written annotation" if d is None else "crossing annotation"
+                 if isinstance(d, dict) and d.get("fn") == "crossing" else "derived annotation", aw)
+        if "derive" in a:
+            _typed(a, "derive", dict, aw, "an object")
+            if d.get("fn") == "crossing" and fm == "crossing":
+                if xk(fig, a["x"]) in crossing_xs:
+                    raise SpecError(f"{aw}: two crossing annotations at x {a['x']} (the crossing form draws one per "
+                                    f"small plot)")
+                crossing_xs.add(xk(fig, a["x"]))
+            _validate_pair(fig, d, names, f"{aw} derive")
+            panel_index(fig, d.get("panel", a.get("panel", 0)), aw)
+            _validate_value_text(a, aw)
+            if "series" in a and a["series"] not in names:
+                raise SpecError(f"{aw}: unknown series {a['series']!r}")
+            a["_prov"] = "INFERRED"
+            continue
+        for k in ("series", "text"):
+            _need(a, k, aw)
+        if a["series"] not in names:
+            raise SpecError(f"{aw}: unknown series {a['series']!r}")
+        panel_index(fig, a.get("panel", 0), aw)
+        a["_prov"] = _has_provenance(a, aw)
+    for j, r in enumerate(fig.get("refs") or []):
+        rw = f"{w} refs[{j}]"
+        for k in ("value", "label"):
+            _need(r, k, rw)
+        if not _num(r["value"]):
+            raise SpecError(f"{rw}: value must be a number")
+        if ("series" in r) != ("x" in r):
+            raise SpecError(f"{rw}: a reference tick needs both 'series' and 'x' (a line needs neither)")
+        drawable("reference tick" if "x" in r else "reference line", rw)
+        if "series" in r and r["series"] not in names:
+            raise SpecError(f"{rw}: unknown series {r['series']!r}")
+        panel_index(fig, r.get("panel", 0), rw)
+        r["_prov"] = _has_provenance(r, rw)
+    if "delta" in fig:
+        if fm != "dumbbell_pair":
+            raise SpecError(f"{w}: 'delta' belongs to the dumbbell_pair form")
+        _validate_pair(fig, fig["delta"], names, f"{w} delta", allow_crossing=False)
+        _validate_value_text(fig["delta"], f"{w} delta")
+        for xkey, v in (fig["delta"].get("expect") or {}).items():
+            xk(fig, xkey)
+            if not isinstance(v, str):
+                raise SpecError(f"{w} delta expect[{xkey}]: give the printed text as a string")
+    if "total" in fig:
+        if fm != "stacked_split":
+            raise SpecError(f"{w}: 'total' belongs to the stacked_split form")
+        t = fig["total"]
+        if ("metric" in t) == ("derived" in t):
+            raise SpecError(f"{w} total: give exactly one of 'metric' or 'derived'")
+        if "derived" in t and (t["derived"] not in DERIVED or DERIVED[t["derived"]].kind != "cell"):
+            raise SpecError(f"{w} total: unknown derived series {t['derived']!r}")
+        if _need(t, "stat", f"{w} total") not in STATS and t["stat"] != "rep_mean":
+            raise SpecError(f"{w} total: unknown stat {t['stat']!r}")
+        _fmt_ok(t.get("fmt", "{:g}"), f"{w} total fmt")
+        for sn, by_x in (t.get("expect") or {}).items():
+            if sn not in names:
+                raise SpecError(f"{w} total expect: unknown series {sn!r}")
+            for xkey, v in by_x.items():
+                xk(fig, xkey)
+                if not isinstance(v, str):
+                    raise SpecError(f"{w} total expect[{sn}][{xkey}]: give the printed text as a string")
+    feed = fig.get("feed")
+    if feed is not None:
+        fp = feed.get("preset", "feed-1x1")
+        if not fp.startswith("feed-") or fp not in SK.PRESETS:
+            raise SpecError(f"{w} feed: preset {fp!r} must be feed-1x1 or feed-4x5")
+        for j in feed.get("panels", range(len(panels))):
+            if not isinstance(j, int) or not 0 <= j < len(panels):
+                raise SpecError(f"{w} feed: panel {j} out of range")
+        for sn in feed.get("series", names):
+            if sn not in names:
+                raise SpecError(f"{w} feed: unknown series {sn!r}")
+    return fid
+
+
+# ============================================================ loading + computing
+def load(spec_path, repo=None, draft=False, only=None):
+    raw = read_bytes(spec_path)
+    try:
+        spec = json.loads(raw)
+    except ValueError as e:
+        raise SpecError(f"{spec_path} is not valid JSON: {e}")
+    spec_sha = hashlib.sha256(raw).hexdigest()
+    if repo is None:
+        repo = git_toplevel(os.path.dirname(os.path.abspath(spec_path)))
+        if repo is None:
+            raise SpecError("the spec is not inside a git repo; pass --repo DIR (inputs are repo-relative)")
+    repo = os.path.abspath(repo)
+    sources = _need(spec, "sources", "spec")
+    figs = _need(spec, "figures", "spec")
+    rounding = spec.get("rounding", "half_even")
+    if rounding not in ROUNDINGS:
+        raise SpecError(f"spec: rounding {rounding!r} must be one of {ROUNDINGS}")
+    if not isinstance(sources, dict) or not isinstance(figs, list) or not figs:
+        raise SpecError("spec: 'sources' must be an object and 'figures' a non-empty list")
+    ids = [validate_figure(f, i, sources) for i, f in enumerate(figs)]
+    if len(set(ids)) != len(ids):
+        raise SpecError("spec: duplicate figure ids")
+    if only:
+        unknown = sorted(set(only) - set(ids))
+        if unknown:
+            raise SpecError(f"--only: unknown figure id(s) {unknown}; spec has {ids}")
+        figs = [f for f in figs if f["id"] in only]
+    used = sorted({s["source"] for f in figs for s in f["series"]})
+    inputs, rows, warnings = {}, {}, []
+    for sid in used:
+        full, rel = resolve(repo, sources[sid], f"source {sid!r}")
+        state = git_state(repo, rel)
+        if state != "tracked":
+            if not draft:
+                raise SpecError(f"REFUSED source {sid!r} {rel}: not committed ({state}). Figures read committed "
+                                f"inputs only; commit it, or pass --draft for a draft render.")
+            warnings.append(f"DRAFT: source {sid!r} {rel} is not committed ({state})")
+        b = read_bytes(full)
+        inputs[sid] = {"id": sid, "path": rel, "sha256": hashlib.sha256(b).hexdigest(), "git": state}
+        rows[sid] = parse_jsonl(b, rel)
+    try:
+        spec_rel = os.path.relpath(os.path.abspath(spec_path), repo).replace(os.sep, "/")
+    except ValueError:
+        spec_rel = os.path.abspath(spec_path)
+    D = {"spec": spec, "spec_path": os.path.abspath(spec_path), "spec_rel": spec_rel, "spec_sha": spec_sha,
+         "repo": repo, "draft": draft, "inputs": inputs, "rows": rows, "warnings": warnings, "figures": [],
+         "rounding": rounding}
+    for f in figs:
+        D["figures"].append(compute_figure(f, D))
+    return D
+
+
+def x_of(label, rows, xspec, where):
+    if "from_label" in xspec:
+        m = re.search(xspec["from_label"], label)
+        if not m:
+            raise SpecError(f"{where}: label {label!r} does not match x.from_label {xspec['from_label']!r} "
+                            f"(select the series' rows with 'labels' or a tighter 'label_prefix')")
+        return parse_x_key(m.group(1))
+    vals = {r.get(xspec["field"]) for r in rows}
+    if len(vals) != 1 or not _num(next(iter(vals))):
+        raise SpecError(f"{where}: x.field {xspec['field']!r} is not one number within label {label!r}: {sorted(map(str, vals))}")
+    return parse_x_key(next(iter(vals)))
+
+
+def x_text(fig, x):
+    xs = fig["x"]
+    if "group" in xs:
+        return str((xs.get("labels") or {}).get(x, x))
+    return xs.get("fmt", "{:g}").format(x * xs.get("scale", 1))
+
+
+def x_label(fig, var, x):
+    """The x text as drawn in a variant: short_labels may shorten it too (e.g. long config names on a phone)."""
+    t = x_text(fig, x)
+    return var["short"].get(t, t)
+
+
+def series_groups(fig, s, pan_where, pan_prefix, D, w):
+    """{x: (labels, rows)} for one series under the merged where/prefix."""
+    sel = select_rows(D["rows"][s["source"]], pan_where, pan_prefix)
+    if "labels" in s:
+        sel = [r for r in sel if str(r.get("label")) in s["labels"]]
+        seen = {str(r.get("label")) for r in sel}
+        for lab in s["labels"]:
+            if lab not in seen:
+                D["warnings"].append(f"{w} series {s['name']!r}: label {lab!r} has no rows")
+    elif s.get("label_prefix"):
+        sel = [r for r in sel if str(r.get("label", "")).startswith(s["label_prefix"])]
+    out = {}
+    if is_cat(fig):
+        g = fig["x"]["group"]
+        for key, grp in group_rows(sel, g).items():
+            labs = sorted({str(r["label"]) for r in grp if "label" in r}) or [f"{g}={key}"]
+            out[key] = (labs, grp)
+        return out
+    for lab, grp in group_rows(sel, "label").items():
+        x = x_of(lab, grp, fig["x"], w)
+        if x in out:
+            raise SpecError(f"{w} series {s['name']!r}: labels {out[x][0][0]!r} and {lab!r} give the same x {x}")
+        out[x] = ([lab], grp)
+    return out
+
+
+def merged(fig, pan, agg=False):
+    where = dict(fig.get("where") or {})
+    if agg and "kind" not in (pan.get("where") or {}):
+        where["kind"] = "aggregate"
+    where.update(pan.get("where") or {})
+    prefix = dict(fig.get("prefix") or {})
+    prefix.update(pan.get("prefix") or {})
+    return where, prefix
+
+
+def cell_from(pan, grp, series, w):
+    kinds = sorted({str(r["kind"]) if "kind" in r else "(none)" for r in grp})
+    if len(kinds) > 1:                                 # review #6: the p50 trap through the back door
+        raise SpecError(f"the cell mixes {' and '.join('kind=' + k for k in kinds)} rows (pooled into one "
+                        f"statistic); add \"where\": {{\"kind\": \"request\"}} (or the kind you mean) to the figure or panel")
+    if "derived" in pan:
+        c = DERIVED[pan["derived"]].fn(grp, pan, series)
+        c["provenance"] = "INFERRED"
+        c["formula"] = DERIVED[pan["derived"]].formula
+    else:
+        c = compute_stat(grp, pan["metric"], pan["stat"], pan.get("field"), pan.get("rep_field", "rep"))
+        c["provenance"] = "MEASURED"
+    sc = pan.get("scale")
+    if sc:
+        c["value"] *= sc
+        c["dots"] = [(t, v * sc) for t, v in c["dots"]]
+        c["stat_text"] += f" ×{sc:g}"
+    return c
+
+
+def compute_figure(fig, D):
+    """Resolve every (panel, series, x) cell: value, printed text, statistic, rows, source; then the derived
+    items (annotations, delta, totals)."""
+    w = f"figure {fig['id']}"
+    cells, xs_seen = {}, []
+    for pi, pan in enumerate(fig["panels"]):
+        where, prefix = merged(fig, pan, pan["stat"] == "aggregate_field")
+        where_text = ", ".join(f"{k}={v}" for k, v in where.items()) or "all rows"
+        for s in fig["series"]:
+            for x, (labs, grp) in series_groups(fig, s, where, prefix, D, w).items():
+                try:
+                    c = cell_from(pan, grp, s["name"], w)
+                except SpecError as e:
+                    raise SpecError(f"{w} series {s['name']!r} label {', '.join(labs)}: {e}")
+                c.update(printed=fmt_value(pan.get("fmt", "{:g}"), c["value"], D["rounding"]), label=labs[0], labels=labs,
+                         source=D["inputs"][s["source"]]["path"], where=where_text,
+                         stat_text=f"{c['stat_text']} ({where_text})", panel=pi, series=s["name"], x=x)
+                cells[(pi, s["name"], x)] = c
+                if x not in xs_seen:
+                    xs_seen.append(x)
+    if fig["x"].get("values"):
+        xs = [xk(fig, v) for v in fig["x"]["values"]]
+    else:
+        xs = xs_seen if is_cat(fig) else sorted(xs_seen)
+    if not cells:
+        raise SpecError(f"{w}: no rows match any series (check where/prefix/label_prefix/labels)")
+    for s in fig["series"]:                            # review #10: a typo'd selector is not a warning
+        if not any(k[1] == s["name"] for k in cells):
+            sel = (f"labels {s['labels']}" if "labels" in s else f"label_prefix {s.get('label_prefix', '')!r}")
+            raise SpecError(f"{w}: series {s['name']!r} matches no row in any panel (source {s['source']!r}, {sel}, "
+                            f"where/prefix of the figure and panels); check the selector")
+    if FORMS[fig["form"]].positive:                    # review #3: a bar below 0 cannot encode its value
+        for (pi, sn, x), c in cells.items():
+            if c["value"] < 0:
+                raise SpecError(f"{w}: {fig['form']} draws zero-based bars, but {sn!r} at x {x} "
+                                f"({panel_key(fig['panels'][pi])}) is {c['printed']}; bars are zero-based and "
+                                f"positive: use dot_strip or dumbbell_pair for values below 0")
+    xs_text = {}
+    for x in xs:                                       # review #12: two rows with one heading
+        t = x_text(fig, x)
+        if t in xs_text:
+            raise SpecError(f"{w}: x values {xs_text[t]} and {x} print the same x text {t!r} (x.fmt / x.scale / "
+                            f"x.labels); a reader could not tell the rows apart")
+        xs_text[t] = x
+    for j, a in enumerate(fig.get("annotations") or []):   # review #2: an item at an x the figure has not
+        if xk(fig, a["x"]) not in xs:
+            raise SpecError(f"{w} annotations[{j}]: x {a['x']} is not an x of the figure "
+                            f"({', '.join(map(str, xs))}); the annotation would not be drawn")
+    for j, r in enumerate(fig.get("refs") or []):
+        if "x" not in r:
+            continue
+        x = xk(fig, r["x"])
+        if x not in xs:
+            raise SpecError(f"{w} refs[{j}]: x {r['x']} is not an x of the figure ({', '.join(map(str, xs))}); the "
+                            f"reference tick would not be drawn")
+        pi = panel_index(fig, r.get("panel", 0), w)
+        if (pi, r["series"], x) not in cells:
+            raise SpecError(f"{w} refs[{j}]: series {r['series']!r} has no value at x {x} "
+                            f"({panel_key(fig['panels'][pi])}); the reference tick would not be drawn")
+    for pi, pan in enumerate(fig["panels"]):
+        for s in fig["series"]:
+            for x in xs:
+                if (pi, s["name"], x) not in cells:
+                    D["warnings"].append(f"{w}: no rows for series {s['name']!r} at x {x} (panel {panel_key(pan)})")
+    footer = fig.get("footer", "")
+    agg = [p["field"] for p in fig["panels"] if p["stat"] == "aggregate_field"]
+    if agg:
+        footer = (footer + " · " if footer else "") + "; ".join(f"{f} of aggregate rows (not a mean of requests)" for f in agg)
+    F = {"fig": fig, "cells": cells, "xs": xs, "footer": footer, "items": []}
+    compute_items(F, D)
+    return F
+
+
+def _fill(text, value, ops):
+    t = text.replace("{value}", value)
+    if ops:
+        t = t.replace("{a}", ops[0]["printed"]).replace("{b}", ops[1]["printed"])
+    if "INFERRED" not in t:
+        t += " (INFERRED)"
+    return t
+
+
+def compute_items(F, D):
+    """Derived and as-written items printed beside the cells: annotations, the dumbbell delta, stacked totals."""
+    fig, w = F["fig"], f"figure {F['fig']['id']}"
+    items = F["items"]
+    for j, a in enumerate(fig.get("annotations") or []):
+        x = xk(fig, a["x"])
+        if "derive" in a:
+            d = a["derive"]
+            pi = panel_index(fig, d.get("panel", a.get("panel", 0)), w)
+            r = DERIVED[d["fn"]].fn(F, pi, d["of"], x)
+            vt = fmt_value(a.get("fmt", "{:g}"), r["value"], D["rounding"])
+            items.append({"kind": "annotation", "fn": d["fn"], "panel": pi, "series": a.get("series", d["of"][0]),
+                          "x": x, "value": r["value"], "printed": vt, "text": _fill(a.get("text", "{value}"), vt, r["operands"]),
+                          "formula": r["formula"], "expect": a.get("expect"), "provenance": "INFERRED",
+                          "in_range": r.get("in_range", True),
+                          "source": ", ".join(sorted({c["source"] for c in r["operands"]})),
+                          "id": f"annotations[{j}]"})
+        else:
+            if NUM_RE.search(a["text"]):
+                D["warnings"].append(f"{w} annotations[{j}]: {a['text']!r} prints numbers as written in the spec "
+                                     f"(not computed); use \"derive\" (ratio, difference, pct_change, crossing) so "
+                                     f"they are checked")
+            items.append({"kind": "annotation", "panel": panel_index(fig, a.get("panel", 0), w), "series": a["series"],
+                          "x": x, "text": a["text"], "printed": a["text"], "provenance": a["_prov"],
+                          "source": "as written in the spec (not computed)", "written": True,
+                          "id": f"annotations[{j}]"})
+    if "delta" in fig:
+        d = fig["delta"]
+        exp = {xk(fig, k): v for k, v in (d.get("expect") or {}).items()}
+        for x in F["xs"]:
+            if all((0, s, x) in F["cells"] for s in d["of"]):
+                r = DERIVED[d["fn"]].fn(F, 0, d["of"], x)
+                vt = fmt_value(d.get("fmt", "{:g}"), r["value"], D["rounding"])
+                items.append({"kind": "delta", "fn": d["fn"], "panel": 0, "series": d["of"][0], "x": x,
+                              "value": r["value"], "printed": vt, "text": _fill(d.get("text", "{value}"), vt, r["operands"]),
+                              "formula": r["formula"], "expect": exp.pop(x, None), "provenance": "INFERRED",
+                              "source": ", ".join(sorted({c["source"] for c in r["operands"]})), "id": "delta"})
+        for x, want in exp.items():                   # an expected delta that cannot be computed is a mismatch
+            items.append({"kind": "delta", "panel": 0, "series": d["of"][0], "x": x, "value": None, "printed": None,
+                          "text": "", "formula": "no value: a state has no rows", "expect": want,
+                          "provenance": "INFERRED", "source": "", "id": "delta"})
+    if fig["form"] == "stacked_split":
+        compute_totals(F, D)
+
+
+def compute_totals(F, D):
+    fig, w = F["fig"], f"figure {F['fig']['id']}"
+    t = fig.get("total")
+    pans = fig["panels"]
+    fmt = (t or {}).get("fmt", pans[0].get("fmt", "{:g}"))
+    exp = {(sn, xk(fig, k)): v for sn, by_x in ((t or {}).get("expect") or {}).items() for k, v in by_x.items()}
+    for s in fig["series"]:
+        for x in F["xs"]:
+            segs = [F["cells"].get((pi, s["name"], x)) for pi in range(len(pans))]
+            if any(c is None for c in segs):
+                continue
+            ssum = sum(c["value"] for c in segs)
+            if t:
+                where, prefix = merged(fig, t)
+                g = series_groups(fig, s, where, prefix, D, w).get(x)
+                if g is None:
+                    raise SpecError(f"{w} total: no rows for series {s['name']!r} at x {x}")
+                c = cell_from(t, g[1], s["name"], w)
+                if abs(c["value"] - ssum) > 1e-6 * max(1.0, abs(c["value"])):
+                    raise SpecError(f"{w} total: the segments of {s['name']!r} at x {x} do not add up to the total "
+                                    f"({' + '.join(f'{v['value']:.6g}' for v in segs)} = {ssum:.6g}, "
+                                    f"{t.get('metric') or t.get('derived')} {t['stat']} {c['value']:.6g}); the "
+                                    f"segments must partition the total")
+                prov, formula, value, src = c["provenance"], f"total: {c['stat_text']}", c["value"], segs[0]["source"]
+            else:
+                prov, value, src = "INFERRED", ssum, segs[0]["source"]
+                formula = f"total = sum of segments ({' + '.join(panel_key(p) for p in pans)})"
+            vt = fmt_value(fmt, value, D["rounding"])
+            unit = (t or {}).get("unit", pans[0].get("unit", ""))
+            F["items"].append({"kind": "total", "panel": "total", "series": s["name"], "x": x, "value": value,
+                               "printed": vt, "text": vt + (f" {unit}" if unit else ""),
+                               "formula": formula, "expect": exp.pop((s["name"], x), None), "provenance": prov,
+                               "source": src, "id": "total"})
+    for (sn, x), want in exp.items():
+        F["items"].append({"kind": "total", "panel": "total", "series": sn, "x": x, "value": None, "printed": None,
+                           "text": "", "formula": "no value: a segment has no rows", "expect": want,
+                           "provenance": "", "source": "", "id": "total"})
+
+
+def check_expect(F):
+    """List of mismatches for one computed figure (cells, then derived items)."""
+    fig, out = F["fig"], []
+    for pi, pan in enumerate(fig["panels"]):
+        pk = panel_key(pan)
+        for sn, by_x in ((fig.get("expect") or {}).get(pk) or {}).items():
+            for xkey, want in by_x.items():
+                x = xk(fig, xkey)
+                c = F["cells"].get((pi, sn, x))
+                got = c["printed"] if c else None
+                if got != want:
+                    msg = (f"{fig['id']} {pk} series {sn!r} x {xkey}: expected {want!r}, computed "
+                           + (f"{got!r} ({c['stat_text']}, raw {c['value']:.6g}, rows {', '.join(c['labels'])}, "
+                              f"{c['source']})" if c else "nothing (no rows)"))
+                    out.append({"figure": fig["id"], "panel": pk, "series": sn, "x": xkey, "expected": want,
+                                "computed": got, "message": msg})
+                elif c:
+                    c["expect"] = want
+    for it in F["items"]:
+        want = it.get("expect")
+        if want is None:
+            continue
+        if it["printed"] != want:
+            raw = f", raw {it['value']:.6g}" if it.get("value") is not None else ""
+            out.append({"figure": fig["id"], "panel": it["id"], "series": it["series"], "x": it["x"], "expected": want,
+                        "computed": it["printed"],
+                        "message": f"{fig['id']} {it['id']} ({it['kind']}) {it['series']!r} x {it['x']}: expected "
+                                   f"{want!r}, computed {it['printed']!r} ({it['formula']}{raw})"})
+        else:
+            it["expect_ok"] = True
+    return out
+
+
+# ============================================================ variants and drawing helpers
+def variants(F):
+    """The main figure and its feed variant as resolved drawing inputs."""
+    fig = F["fig"]
+    short = dict(fig.get("short_labels") or {})
+    base = {"preset": fig.get("preset", "article"), "suffix": "", "xs": F["xs"],
+            "panels": list(range(len(fig["panels"]))), "series": [s["name"] for s in fig["series"]],
+            "title": fig["title"], "subtitle": fig.get("subtitle", ""), "footer": F["footer"],
+            "alt": fig["alt"], "short": short}
+    out = [base]
+    feed = fig.get("feed")
+    if feed is not None:
+        bad = [v for v in feed.get("x", []) if xk(fig, v) not in F["xs"]]
+        if bad:
+            raise SpecError(f"figure {fig['id']} feed: x {bad} not among the figure's x values {F['xs']}")
+        fs = dict(short)
+        fs.update(feed.get("short_labels") or {})
+        footer = feed.get("footer", fig.get("footer", ""))
+        agg = [fig["panels"][j]["field"] for j in feed.get("panels", base["panels"])
+               if fig["panels"][j]["stat"] == "aggregate_field"]
+        if agg:
+            footer = (footer + " · " if footer else "") + "; ".join(f"{f} of aggregate rows (not a mean of requests)" for f in agg)
+        out.append({"preset": feed.get("preset", "feed-1x1"), "suffix": "-feed",
+                    "xs": [xk(fig, v) for v in feed.get("x", F["xs"])],
+                    "panels": list(feed.get("panels", base["panels"])), "series": list(feed.get("series", base["series"])),
+                    "title": feed.get("title", fig["title"]), "subtitle": feed.get("subtitle", fig.get("subtitle", "")),
+                    "footer": footer, "alt": feed.get("alt", fig["alt"]), "short": fs})
+    for v in out:
+        v["uid"] = f"{fig['id']}{v['suffix']}"
+        v["file"] = f"{fig['id']}{v['suffix']}.svg"
+        seen = {}
+        for x in v["xs"]:                              # review #12, after short_labels
+            t = x_label(fig, v, x)
+            if t in seen:
+                raise SpecError(f"figure {v['uid']}: x values {seen[t]} and {x} print the same x text {t!r} "
+                                f"(short_labels); a reader could not tell the rows apart")
+            seen[t] = x
+    return out
+
+
+def shown_items(F, var, kinds, panel=None):
+    names = set(var["series"])
+    return [it for it in F["items"] if it["kind"] in kinds and it["x"] in var["xs"] and it["series"] in names
+            and (panel is None or it["panel"] == panel) and it.get("printed") is not None]
+
+
+def draw(F, var):
+    """Lay out one variant with its form; returns (svg, alt, printed list)."""
+    fig = F["fig"]
+    series = [s for s in fig["series"] if s["name"] in var["series"]]
+    SK.check_palette(var["preset"], [s.get("color", "accent1") for s in series]
+                     + [fig["panels"][i].get("color") for i in var["panels"] if fig["panels"][i].get("color")])
+    # the note explains the mark styles, so it goes only where INFERRED marks are drawn (a derived panel);
+    # derived TEXT (annotation, delta, total) carries its own INFERRED tag
+    inferred = any("derived" in fig["panels"][i] for i in var["panels"])
+    if inferred and "INFERRED" not in var["footer"]:
+        var["footer"] = (var["footer"] + " · " if var["footer"] else "") + INFERRED_NOTE
+    return FORMS[fig["form"]].fn(F, var, series)
+
+
+def axis_title(pan, unit_in=True):
+    unit = pan.get("unit", "")
+    t = pan.get("label", panel_key(pan)) + (f" ({unit})" if unit and unit_in else "")
+    return t + (" · INFERRED" if "derived" in pan else "")
+
+
+def value_text(c, pan, with_unit=True):
+    unit = pan.get("unit", "")
+    return c["printed"] + (f" {unit}" if unit and with_unit else "")
+
+
+def axis_ticks(pan, values, preset, refs=()):
+    """Zero-based nice ticks over the values (or the panel's fixed domain)."""
+    n = 4 if preset.startswith("feed") else 5
+    if "domain" in pan:
+        lo, hi = pan["domain"]
+        out = [v for v in list(values) + list(refs) if v < lo - 1e-9 or v > hi + 1e-9]
+        if out:
+            raise SK.LayoutError(f"panel {panel_key(pan)}: value {out[0]:g} lies outside the fixed domain [{lo:g}, {hi:g}]")
+        return SK.linear_ticks(lo, hi, n)
+    vmax = max(list(values) + list(refs) + [0.0])
+    vmin = min(list(values) + [0.0])
+    return SK.linear_ticks(vmin, vmax, n)
+
+
+def head_and_centre(cv, var, block_h, legend=None):
+    """Header (+ optional legend), then on a fixed-height preset centre the plot block between header and footer."""
+    y = cv.header(var["title"], var["subtitle"])
+    if legend:
+        y = cv.legend(y - cv.size("label") * 0.4, legend) + 4
+    if cv.H is not None:
+        fh = cv.footer_height(var["footer"])
+        y += max(0.0, (cv.H - cv.m - fh - y - block_h) / 2)
+    return y
+
+
+def finish(cv, var, fig, y_end):
+    """Footer after the plot (growing canvas) or pinned to the bottom margin (fixed canvas); render; texts."""
+    if cv.H is None:
+        end_y = cv.footer(y_end, var["footer"])
+    else:
+        fy = cv.H - cv.m - cv.footer_height(var["footer"])
+        if y_end > fy + 0.5:
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the plot ends at y {y_end:.0f} but "
+                                 f"the footer starts at {fy:.0f}; show fewer x/series in `feed` or shorten the title, "
+                                 f"subtitle or footer")
+        end_y = cv.footer(fy, var["footer"])
+    svg, alt = cv.render(var["alt"], end_y)
+    var["texts"] = list(cv.texts)
+    return svg, alt
+
+
+def printed_value(c, text):
+    return {"text": c["printed"], "shown": text, "kind": "value", "cell": c}
+
+
+def printed_item(it, text=None):
+    return {"text": it["text"] if text is None else text, "kind": it["kind"], "item": it,
+            "provenance": it["provenance"], "panel": it["panel"], "series": it["series"], "x": it["x"]}
+
+
+def tip_of(s, xt, c, pan):
+    return (f"{s['name']} at {xt}: {value_text(c, pan)} — {c['stat_text']}; {c['provenance']}; rows "
+            f"{', '.join(c['labels'])}; {c['source']}")
+
+
+# ============================================================ K4 forms
+def _zero_based(fig, w, panels):
+    """Bars start at 0: a domain that starts above 0 would cut every bar and stretch the gaps between them
+    (review #8: domain [60, 130] drew a 2.0x gap as 5.5x). A zoomed axis is for dot_strip and dumbbell_pair."""
+    for j in panels:
+        dom = fig["panels"][j].get("domain")
+        if dom is not None and dom[0] > 0:
+            raise SpecError(f"{w} panels[{j}]: {fig['form']} draws zero-based bars, so its domain must start at or "
+                            f"below 0, got {dom}; a domain above 0 would stretch the gaps between bars (use dot_strip "
+                            f"or dumbbell_pair for a zoomed axis)")
+
+
+def _bars_check(fig, w):
+    _zero_based(fig, w, range(len(fig["panels"])))
+
+
+@form("paired_bars", panels=(1, 2), check=_bars_check, items=ITEM_KINDS, keys=("reps", "domain"), positive=True)
+def form_paired_bars(F, var, series):
+    """Rows = x groups (heading = printed x), one bar per series, zero-based; per panel the printed value at each
+    bar end, optional per-row dots, reference ticks across a bar and reference lines across the plot; an
+    annotation on its own line under its bar. Panels sit side by side and share the rows."""
+    fig = F["fig"]
+    pis = var["panels"]
+    pans = [fig["panels"][i] for i in pis]
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
+    one = len(pis) == 1
+    labels = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
+    notes = {}
+    for it in shown_items(F, var, ("annotation",)):
+        if it["panel"] in pis:
+            notes.setdefault((it["series"], it["x"]), []).append(it)
+    refs = {pi: [r for r in (fig.get("refs") or []) if panel_index(fig, r.get("panel", 0), "") == pi
+                 and ("x" not in r or (xk(fig, r["x"]) in var["xs"] and r["series"] in labels))] for pi in pis}
+    cols = []
+    for pi, pan in zip(pis, pans):
+        drawn = [c for x in var["xs"] for s in series for c in [F["cells"].get((pi, s["name"], x))] if c]
+        if not drawn:
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw in panel {panel_key(pan)}")
+        dots = pan.get("reps") == "dots"
+        vals = [c["value"] for c in drawn] + [v for c in drawn if dots for _, v in c["dots"]]
+        ticks = axis_ticks(pan, vals, var["preset"], [r["value"] for r in refs[pi]])
+        right = max(SK.text_w(value_text(c, pan, one), vs) for c in drawn) + p["dot_r"] + 8
+        right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+        cols.append({"pi": pi, "pan": pan, "ticks": ticks, "right": right, "dots": dots})
+    longest = max(labels.values(), key=lambda t: SK.text_w(t, ls))
+    G = SK.gutter(list(labels.values()), ls, pad=0)
+    x0 = m + G + 8
+    gap = 0 if one else 18
+    plot_w = (W - m - x0 - sum(c["right"] for c in cols) - gap * (len(cols) - 1)) / len(cols)
+    need = p["min_plot"] if one else p["min_panel_plot"]
+    if plot_w < need:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the series label {longest!r} and the "
+                             f"printed values leave {plot_w:.0f} px per plot, the minimum is {need}; shorten it via "
+                             f"short_labels in the spec, or show fewer panels in `feed`")
+    xx = x0
+    for c in cols:
+        c["sc"] = SK.Linear(c["ticks"][0], c["ticks"][-1], xx, xx + plot_w)
+        c["x0"] = xx
+        xx += plot_w + c["right"] + gap
+    bh, rg, gg = p["bar_h"], p["row_gap"], p["group_gap"]
+    head_h, note_h = ls + 6, ns + 6
+    n_notes = sum(len(v) for (sn, x), v in notes.items())
+    rows_h = (len(var["xs"]) * head_h + len(var["xs"]) * len(series) * (bh + rg) + n_notes * note_h
+              + (len(var["xs"]) - 1) * gg - rg)
+    has_line = any(not ("x" in r) for c in cols for r in refs[c["pi"]])
+    ts, asz = cv.size("tick"), cv.size("axis")
+    block_h = rows_h + rg + ts * 1.3 + 4 + (asz * 1.3 + 4) + (ns + 6 if has_line else 0)
+    y = head_and_centre(cv, var, block_h)
+    if has_line:
+        y += ns + 6
+    top, bot = y, y + rows_h + rg
+    y_end = max(cv.x_axis(c["sc"], c["ticks"], top - 2, bot, label=axis_title(c["pan"], one or True)) for c in cols)
+    printed = []
+    for c in cols:
+        for r in refs[c["pi"]]:
+            if "x" not in r:
+                cv.ref_line(c["sc"](r["value"]), top - 2, bot, r["label"], tip=f"{r['label']} ({r['_prov']})")
+                printed.append({"text": r["label"], "kind": "reference", "value": r["value"], "provenance": r["_prov"],
+                                "source": r.get("source", "as written in the spec"), "panel": c["pi"], "ref": r})
+    yy = top
+    for x in var["xs"]:
+        xt = x_label(fig, var, x)
+        cv.text(m, yy + ls, xt, "label", bold=True, cls="t", what="x label")
+        yy += head_h
+        for s in series:
+            cy = yy + bh / 2
+            cv.text(x0 - 8, cy + ls * 0.35, labels[s["name"]], "label", "end", what="series label")
+            for col in cols:
+                pi, pan, sc = col["pi"], col["pan"], col["sc"]
+                cl = F["cells"].get((pi, s["name"], x))
+                if cl is None:
+                    cv.text(col["x0"] + 6, cy + ns * 0.35, "no rows", "note", what="missing value")
+                    continue
+                inf = cl["provenance"] == "INFERRED"
+                cv.bar(sc(0), yy, sc(cl["value"]) - sc(0), bh, SK.color(s.get("color", "accent1")), tip_of(s, xt, cl, pan),
+                       data={"series": s["name"], "x": x, "panel": panel_key(pan)}, inferred=inf)
+                end = sc(cl["value"])
+                if col["dots"] and cl["dots"]:
+                    px = [sc(v) for _, v in cl["dots"]]
+                    cv.rep_dots(px, cy, bh * 0.5, [f"{s['name']} at {xt}, {t}: {v:g} {pan.get('unit', '')}".rstrip()
+                                                   for t, v in cl["dots"]],
+                                data={"series": s["name"], "x": x, "panel": panel_key(pan)}, hollow=inf)
+                    end = max([end] + [v + p["dot_r"] for v in px])
+                for r in refs[pi]:
+                    if "x" in r and r["series"] == s["name"] and xk(fig, r["x"]) == x:
+                        cv.ref_tick(sc(r["value"]), cy, bh / 2 + 3, r["label"], tip=f"{r['label']} ({r['_prov']})")
+                        printed.append({"text": r["label"], "kind": "reference", "value": r["value"],
+                                        "provenance": r["_prov"], "source": r.get("source", "as written in the spec"),
+                                        "panel": pi, "series": s["name"], "x": x, "ref": r})
+                vt = value_text(cl, pan, one)
+                cv.text(cv.clear_x(end + 6, SK.text_w(vt, vs), cy - vs * 0.45, cy + vs * 0.6), cy + vs * 0.35, vt,
+                        "value", what="printed value")
+                printed.append(printed_value(cl, vt))
+            yy += bh
+            for it in notes.get((s["name"], x), []):
+                col = next(c for c in cols if c["pi"] == it["panel"])
+                cv.text(col["x0"], yy + ns * 0.95, it["text"], "note", what="annotation", halo=True)
+                printed.append(printed_item(it))
+                yy += note_h
+            yy += rg
+        yy += gg
+    svg, alt = finish(cv, var, fig, y_end)
+    return svg, alt, printed
+
+
+FORMS["bars"] = FormSpec(form_paired_bars, (1, 1), _bars_check, ITEM_KINDS, ("reps", "domain"), True)  # K3 alias
+
+
+def _dumbbell_check(fig, w):
+    if len(fig["series"]) != 2:
+        raise SpecError(f"{w}: dumbbell_pair needs exactly 2 series (from -> to), got {len(fig['series'])}")
+    feed = fig.get("feed")
+    if feed is not None and "series" in feed and len(feed["series"]) != 2:
+        raise SpecError(f"{w} feed: dumbbell_pair needs exactly 2 series")
+
+
+@form("dumbbell_pair", panels=(1, 1), check=_dumbbell_check, keys=("reps", "domain"))
+def form_dumbbell_pair(F, var, series):
+    """One row per x: the first series as a hollow marker, the second as a solid one, joined on one shared
+    zero-based axis; "from → to unit" printed right of the row, then the optional computed delta."""
+    fig = F["fig"]
+    pi = var["panels"][0]
+    pan = fig["panels"][pi]
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
+    sa, sb = series
+    short = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
+    unit = pan.get("unit", "")
+    deltas = {it["x"]: it for it in shown_items(F, var, ("delta",))}
+    missing = fig.get("missing_text")
+    rows = []
+    for x in var["xs"]:
+        ca, cb = F["cells"].get((pi, sa["name"], x)), F["cells"].get((pi, sb["name"], x))
+        if ca and cb:
+            main = f"{ca['printed']} → {cb['printed']}" + (f" {unit}" if unit else "")
+        elif ca or cb:
+            c = ca or cb
+            main = value_text(c, pan) + f" ({missing or (short[(sa if ca else sb)['name']] + ' only')})"
+        else:
+            main = "no rows"
+        d = deltas.get(x)
+        rows.append((x, ca, cb, main, d))
+    dots = pan.get("reps") == "dots"
+    vals = [c["value"] for _, ca, cb, _, _ in rows for c in (ca, cb) if c]
+    vals += [v for _, ca, cb, _, _ in rows for c in (ca, cb) if c and dots for _, v in c["dots"]]
+    if not vals:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw")
+    ticks = axis_ticks(pan, vals, var["preset"])
+    xts = [x_label(fig, var, x) for x in var["xs"]]
+    G = SK.gutter(xts, ls, pad=0)
+    x0 = m + G + 10
+    r_pt = p["dot_r"] * 1.3
+    tick_half = SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2
+
+    def plot_width(inline):
+        if inline:
+            r = max(SK.text_w(main, vs) + (12 + SK.text_w(d["text"], ns) if d else 0) for _, _, _, main, d in rows)
+        else:                                         # the delta on its own line under the values
+            r = max([SK.text_w(main, vs) for _, _, _, main, _ in rows]
+                    + [SK.text_w(d["text"], ns) for _, _, _, _, d in rows if d])
+        return W - m - max(r + r_pt + 10, tick_half) - x0
+    inline = True
+    plot_w = plot_width(True)
+    if plot_w < p["min_plot"] and deltas:
+        inline, plot_w = False, plot_width(False)
+    if plot_w < p["min_plot"]:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the row labels and the printed values "
+                             f"leave {plot_w:.0f} px for the plot, the minimum is {p['min_plot']}; shorten the x "
+                             f"labels (x.labels), the units or the delta text")
+    sc = SK.Linear(ticks[0], ticks[-1], x0, x0 + plot_w)
+    pitch = p["bar_h"] + p["row_gap"] + 6 + (0 if inline else ns * 1.3)
+    rows_h = len(rows) * pitch
+    ts, asz = cv.size("tick"), cv.size("axis")
+    inf = "derived" in pan
+    legend = [("hollow", SK.color(sa.get("color", "accent1")), short[sa["name"]]),
+              ("solid", SK.color(sb.get("color", "accent1")), short[sb["name"]])]
+    block_h = rows_h + ts * 1.3 + 4 + asz * 1.3 + 4
+    y = head_and_centre(cv, var, block_h, legend)
+    top, bot = y, y + rows_h
+    y_end = cv.x_axis(sc, ticks, top - 2, bot, label=axis_title(pan))
+    printed = []
+    hb = p["bar_h"] + p["row_gap"] + 6
+    for i, (x, ca, cb, main, d) in enumerate(rows):
+        cy = top + i * pitch + hb / 2
+        xt = xts[i]
+        cv.text(x0 - 10, cy + ls * 0.35, xt, "label", "end", what="row label")
+        pts = [c for c in (ca, cb) if c]
+        if ca and cb:
+            cv.el("line", dict(x1=f"{sc(ca['value']):.1f}", y1=f"{cy:.1f}", x2=f"{sc(cb['value']):.1f}", y2=f"{cy:.1f}",
+                               stroke=SK.color(sb.get("color", "accent1")), stroke_width=p["stroke"] + 1,
+                               stroke_dasharray="5 4" if inf else None, data_kind="connector"),
+                  f"{sa['name']} → {sb['name']} at {xt}: {ca['printed']} → {cb['printed']} {unit}".rstrip())
+        end = 0.0
+        for s, c, kind, hollow in ((sa, ca, "point-from", True), (sb, cb, "point-to", False)):
+            if not c:
+                continue
+            col = SK.color(s.get("color", "accent1"))
+            if dots and c["dots"]:
+                px = [sc(v) for _, v in c["dots"]]
+                cv.rep_dots(px, cy, p["bar_h"] * 0.7, [f"{s['name']} at {xt}, {t}: {v:g} {unit}".rstrip()
+                                                       for t, v in c["dots"]],
+                            data={"series": s["name"], "x": x}, hollow=True, color=col)
+                end = max([end] + [v + p["dot_r"] for v in px])
+            cv.dot(sc(c["value"]), cy, col, tip_of(s, xt, c, pan), kind=kind, hollow=hollow,
+                   data={"series": s["name"], "x": x})
+            end = max(end, sc(c["value"]) + r_pt)
+            printed.append(printed_value(c, main))
+        if not pts:
+            end = x0
+        tx = end + 8
+        w = cv.text(tx, cy + vs * 0.35, main, "value", what="printed value")
+        if d:
+            if inline:
+                cv.text(tx + w + 12, cy + ns * 0.35, d["text"], "note", what="delta label")
+            else:
+                cv.text(tx, cy + vs * 0.35 + ns * 1.3, d["text"], "note", what="delta label")
+            printed.append(printed_item(d))
+    svg, alt = finish(cv, var, fig, y_end)
+    return svg, alt, printed
+
+
+def _strip_check(fig, w):
+    if fig["panels"][0].get("reps", "dots") != "dots":
+        raise SpecError(f"{w} panels[0]: dot_strip always draws the dots (one per row); drop reps or use paired_bars")
+    if fig["panels"][0]["stat"] == "n":
+        raise SpecError(f"{w} panels[0]: stat 'n' counts rows; dot_strip would draw the metric's values on the count "
+                        f"axis (use paired_bars without reps)")
+
+
+@form("dot_strip", panels=(1, 1), check=_strip_check, items=("reference line",), keys=("reps", "domain"))
+def form_dot_strip(F, var, series):
+    """Rows = x (and series, when there is more than one): one dot per rep, a mean tick with the printed mean,
+    labelled reference lines; zero-based axis (or the panel's domain)."""
+    fig = F["fig"]
+    pi = var["panels"][0]
+    pan = fig["panels"][pi]
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
+    one = len(series) == 1
+    labels = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
+    refs = [r for r in (fig.get("refs") or []) if panel_index(fig, r.get("panel", 0), "") == pi and "x" not in r]
+    rows = [(x, s, F["cells"].get((pi, s["name"], x))) for x in var["xs"] for s in series]
+    drawn = [c for _, _, c in rows if c]
+    if not drawn:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw")
+    vals = [c["value"] for c in drawn] + [v for c in drawn for _, v in c["dots"]]
+    ticks = axis_ticks(pan, vals, var["preset"], [r["value"] for r in refs])
+    row_labels = [x_label(fig, var, x) for x in var["xs"]] if one else list(labels.values())
+    G = SK.gutter(row_labels, ls, pad=0)
+    x0 = m + G + 10
+    right = max(SK.text_w(value_text(c, pan), vs) for c in drawn) + p["dot_r"] + 10
+    right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+    plot_w = W - m - right - x0
+    if plot_w < p["min_plot"]:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): labels and printed values leave "
+                             f"{plot_w:.0f} px for the plot, the minimum is {p['min_plot']}; use short_labels")
+    sc = SK.Linear(ticks[0], ticks[-1], x0, x0 + plot_w)
+    pitch = p["bar_h"] + p["row_gap"]
+    head_h = 0 if one else ls + 6
+    rows_h = len(var["xs"]) * (head_h + len(series) * pitch) + (0 if one else (len(var["xs"]) - 1) * p["group_gap"])
+    ts, asz = cv.size("tick"), cv.size("axis")
+    block_h = rows_h + ts * 1.3 + 4 + asz * 1.3 + 4 + (ns + 6 if refs else 0)
+    y = head_and_centre(cv, var, block_h)
+    if refs:
+        y += ns + 6
+    top, bot = y, y + rows_h
+    y_end = cv.x_axis(sc, ticks, top - 2, bot, label=axis_title(pan))
+    printed = []
+    for r in refs:
+        cv.ref_line(sc(r["value"]), top - 2, bot, r["label"], tip=f"{r['label']} ({r['_prov']})")
+        printed.append({"text": r["label"], "kind": "reference", "value": r["value"], "provenance": r["_prov"],
+                        "source": r.get("source", "as written in the spec"), "panel": pi, "ref": r})
+    yy = top
+    for x in var["xs"]:
+        xt = x_label(fig, var, x)
+        if not one:
+            cv.text(m, yy + ls, xt, "label", bold=True, cls="t", what="x label")
+            yy += head_h
+        for s in series:
+            c = F["cells"].get((pi, s["name"], x))
+            cy = yy + pitch / 2
+            cv.text(x0 - 10, cy + ls * 0.35, xt if one else labels[s["name"]], "label", "end", what="row label")
+            if c is None:
+                cv.text(x0 + 6, cy + ns * 0.35, "no rows", "note", what="missing value")
+                yy += pitch
+                continue
+            inf = c["provenance"] == "INFERRED"
+            col = SK.color(s.get("color", "accent1"))
+            px = [sc(v) for _, v in c["dots"]]
+            if px:
+                cv.rep_dots(px, cy, p["bar_h"] * 0.5, [f"{s['name']} at {xt}, {t}: {v:g} {pan.get('unit', '')}".rstrip()
+                                                      for t, v in c["dots"]],
+                            data={"series": s["name"], "x": x}, hollow=inf, color=col)
+            mx = sc(c["value"])
+            cv.mean_tick(mx, cy, p["bar_h"] / 2, tip_of(s, xt, c, pan), data={"series": s["name"], "x": x}, dashed=inf)
+            end = max([mx + 2] + [v + p["dot_r"] for v in px])
+            vt = value_text(c, pan)
+            cv.text(cv.clear_x(end + 8, SK.text_w(vt, vs), cy - vs * 0.45, cy + vs * 0.6), cy + vs * 0.35, vt,
+                    "value", what="printed value")
+            printed.append(printed_value(c, vt))
+            yy += pitch
+        if not one:
+            yy += p["group_gap"]
+    svg, alt = finish(cv, var, fig, y_end)
+    return svg, alt, printed
+
+
+def _split_check(fig, w):
+    units = {p.get("unit", "") for p in fig["panels"]}
+    if len(units) != 1:
+        raise SpecError(f"{w}: stacked_split segments must share one unit, got {sorted(units)}")
+    feed = fig.get("feed")
+    if feed is not None and "panels" in feed and sorted(feed["panels"]) != list(range(len(fig["panels"]))):
+        raise SpecError(f"{w} feed: stacked_split shows every segment (drop feed.panels)")
+    if any("domain" in p for p in fig["panels"][1:]):
+        raise SpecError(f"{w}: stacked_split takes the axis domain from panels[0] only (the segments share one axis)")
+    _zero_based(fig, w, [0])
+
+
+@form("stacked_split", panels=(2, 4), check=_split_check, keys=("color", "domain"), positive=True)
+def form_stacked_split(F, var, series):
+    """Rows = x groups, one horizontal stacked bar per series; the segments are the panels (e.g. prompt time,
+    generation time) in their own colours with a legend; the total printed at the bar end; zero-based axis."""
+    fig = F["fig"]
+    pis = var["panels"]
+    pans = [fig["panels"][i] for i in pis]
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
+    labels = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
+    totals = {(it["series"], it["x"]): it for it in shown_items(F, var, ("total",))}
+    if not totals:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw (no series has every segment)")
+    ticks = axis_ticks(pans[0], [it["value"] for it in totals.values()], var["preset"])
+    G = SK.gutter(list(labels.values()), ls, pad=0)
+    x0 = m + G + 8
+    right = max(SK.text_w(it["text"], vs) for it in totals.values()) + 10
+    right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+    plot_w = W - m - right - x0
+    if plot_w < p["min_plot"]:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): labels and totals leave {plot_w:.0f} px "
+                             f"for the bars, the minimum is {p['min_plot']}; use short_labels")
+    sc = SK.Linear(ticks[0], ticks[-1], x0, x0 + plot_w)
+    unit = pans[0].get("unit", "")
+    legend = [("swatch-inferred" if "derived" in pan else "swatch", SK.color(pan.get("color", "grey")),
+               pan.get("label", panel_key(pan))
+               + (" · INFERRED" if "derived" in pan else "")) for pan in pans]
+    bh, rg, gg = p["bar_h"], p["row_gap"], p["group_gap"]
+    head_h = ls + 6
+    rows_h = len(var["xs"]) * head_h + len(var["xs"]) * len(series) * (bh + rg) + (len(var["xs"]) - 1) * gg - rg
+    ts, asz = cv.size("tick"), cv.size("axis")
+    block_h = rows_h + rg + ts * 1.3 + 4 + asz * 1.3 + 4
+    y = head_and_centre(cv, var, block_h, legend)
+    top, bot = y, y + rows_h + rg
+    y_end = cv.x_axis(sc, ticks, top - 2, bot, label=pans[0].get("axis", "time") + (f" ({unit})" if unit else ""))
+    printed = []
+    yy = top
+    for x in var["xs"]:
+        xt = x_label(fig, var, x)
+        cv.text(m, yy + ls, xt, "label", bold=True, cls="t", what="x label")
+        yy += head_h
+        for s in series:
+            cy = yy + bh / 2
+            cv.text(x0 - 8, cy + ls * 0.35, labels[s["name"]], "label", "end", what="series label")
+            it = totals.get((s["name"], x))
+            if it is None:
+                cv.text(x0 + 6, cy + ns * 0.35, "no rows", "note", what="missing value")
+                yy += bh + rg
+                continue
+            acc = 0.0
+            for pi, pan in zip(pis, pans):
+                c = F["cells"][(pi, s["name"], x)]
+                cv.bar(sc(acc), yy, sc(acc + c["value"]) - sc(acc), bh, SK.color(pan.get("color", "grey")),
+                       f"{s['name']} at {xt}, {pan.get('label', panel_key(pan))}: " + tip_of(s, xt, c, pan),
+                       kind="segment", data={"series": s["name"], "x": x, "panel": panel_key(pan)},
+                       inferred=c["provenance"] == "INFERRED")
+                acc += c["value"]
+            cv.text(sc(acc) + 6, cy + vs * 0.35, it["text"], "value", what="printed total")
+            printed.append(printed_item(it))
+            yy += bh + rg
+        yy += gg
+    svg, alt = finish(cv, var, fig, y_end)
+    return svg, alt, printed
+
+
+def _crossing_check(fig, w):
+    if fig["panels"][0].get("derived") != "rate_model":
+        raise SpecError(f"{w}: crossing needs panel 0 to be a rate_model panel (\"derived\": \"rate_model\")")
+    if len(fig["panels"]) == 2 and fig["panels"][1].get("derived") == "rate_model":
+        raise SpecError(f"{w}: crossing's second panel is the measured one (drawn as dots)")
+    feed = fig.get("feed")
+    if feed is not None and 0 not in feed.get("panels", [0]):
+        raise SpecError(f"{w} feed: crossing needs its rate_model panel 0")
+    if "at" in fig["panels"][0]:
+        raise SpecError(f"{w} panels[0]: 'at' belongs to the measured panel 1 (the n its dots are drawn at)")
+    if len(fig["panels"]) == 2 and "at" in fig["panels"][1] and not _num(fig["panels"][1]["at"]):
+        raise SpecError(f"{w} panels[1]: 'at' must be a number (the n of the measured dots)")
+
+
+@form("crossing", panels=(1, 2), check=_crossing_check, items=("crossing annotation",), keys=("at",))
+def form_crossing(F, var, series):
+    """One small plot per x, stacked: y = request time, x = generated tokens n; one dashed (INFERRED) model line
+    per series, the measured panel's means as solid dots at n = "at"; the crossing annotation as a dotted
+    vertical line with its computed text. Each small plot has its own y range, stated in its label."""
+    fig = F["fig"]
+    pm = fig["panels"][0]
+    meas_pi = 1 if (1 in var["panels"] and len(fig["panels"]) == 2) else None
+    pmeas = fig["panels"][meas_pi] if meas_pi is not None else None
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns, ts = cv.size("label"), cv.size("value"), cv.size("note"), cv.size("tick")
+    n0, n1 = pm["n"]
+    at = pmeas.get("at", n1) if pmeas else n1
+    unit = pm.get("unit", "")
+    short = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
+    cross = {it["x"]: it for it in shown_items(F, var, ("annotation",)) if it.get("fn") == "crossing"}
+    subs = []
+    for x in var["xs"]:
+        cl = {s["name"]: F["cells"].get((0, s["name"], x)) for s in series}
+        if not any(cl.values()):
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']}: no model rows at x {x}")
+        meas = {s["name"]: F["cells"].get((meas_pi, s["name"], x)) for s in series} if pmeas else {}
+        ys = [c["model"]["a"] + (n - 1) / c["model"]["b"] for c in cl.values() if c for n in (n0, n1)]
+        ys += [c["value"] for c in meas.values() if c]
+        subs.append({"x": x, "cells": cl, "meas": meas, "ticks": SK.linear_ticks(0.0, max(ys), 3)})
+    ytw = max(SK.text_w(SK.fmt_tick(t), ts) for sub in subs for t in sub["ticks"])
+    x0 = m + ytw + 10
+    right = 10 + p["dot_r"] * 1.3
+    if pmeas:
+        right += max([SK.text_w(value_text(c, pmeas), vs) for sub in subs for c in sub["meas"].values() if c] + [0]) + 8
+    nt = SK.linear_ticks(0, n1, 4 if var["preset"].startswith("feed") else 5)
+    right = max(right, SK.text_w(SK.fmt_tick(nt[-1]), ts) / 2 + 2)
+    plot_w = W - m - right - x0
+    if plot_w < p["min_plot"]:
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): tick labels and printed values leave "
+                             f"{plot_w:.0f} px for the plot, the minimum is {p['min_plot']}")
+    sx = SK.Linear(nt[0], nt[-1], x0, x0 + plot_w)
+    sub_h = p["bar_h"] * 4.5
+    lab_h = ls + 10
+    pitch = lab_h + sub_h + p["group_gap"] + 6
+    legend = [("dash", SK.color(s.get("color", "accent1")), f"{short[s['name']]} (model, INFERRED)") for s in series]
+    if pmeas:
+        legend.append(("solid", "var(--ink)", f"{pmeas.get('label', panel_key(pmeas))} at n = {at:g}"))
+    asz = cv.size("axis")
+    block_h = len(subs) * pitch - p["group_gap"] - 6 + ts * 1.3 + 4 + asz * 1.3 + 4
+    y = head_and_centre(cv, var, block_h, legend)
+    printed = []
+    y_end = y
+    xname = fig["x"].get("name", "")
+    for i, sub in enumerate(subs):
+        x = sub["x"]
+        xt = x_label(fig, var, x)
+        ty = sub["ticks"]
+        top = y + i * pitch + lab_h
+        bot = top + sub_h
+        sy = SK.Linear(ty[0], ty[-1], bot, top)
+        cv.text(m, top - 10, f"{xt}{' ' + xname if xname else ''} · y 0–{SK.fmt_tick(ty[-1])} {unit}".rstrip(),
+                "label", bold=True, cls="t", what="small-plot label")
+        cv.y_axis(sy, ty, x0, x0 + plot_w)
+        last = i == len(subs) - 1
+        if last:
+            y_end = cv.x_axis(sx, nt, top, bot, label=f"generated tokens n · {pm.get('label', 'request time')} "
+                                                       f"T(n) = TTFT + (n − 1) / decode")
+        else:
+            for t in nt:
+                cv.el("line", dict(x1=f"{sx(t):.1f}", y1=f"{top:.1f}", x2=f"{sx(t):.1f}", y2=f"{bot:.1f}",
+                                   stroke="var(--grid)", stroke_width=1))
+        for s in series:
+            c = sub["cells"][s["name"]]
+            if not c:
+                continue
+            a, b = c["model"]["a"], c["model"]["b"]
+            cv.polyline([(sx(n0), sy(a + (n0 - 1) / b)), (sx(n1), sy(a + (n1 - 1) / b))],
+                        SK.color(s.get("color", "accent1")),
+                        f"{s['name']} at {xt}: T(n) = {a:.4g} + (n − 1) / {b:.4g} {unit} (INFERRED; {c['stat_text']})",
+                        dashed=True, data={"series": s["name"], "x": x})
+        ci = cross.get(x)
+        if ci is not None:
+            if n0 <= ci["value"] <= n1:
+                cx = sx(ci["value"])
+                cv.vline(cx, top, bot, f"{ci['text']} — {ci['formula']}", kind="crossing")
+                w = SK.text_w(ci["text"], ns)
+                lx, anc = (cx + 6, "start") if cx + 6 + w <= x0 + plot_w else (cx - 6, "end")
+                cv.text(lx, top + ns, ci["text"], "note", anc, what="crossing label")
+            else:
+                cv.text(x0 + 6, top + ns, f"{ci['text']} (outside n {n0}–{n1})", "note", what="crossing label")
+            printed.append(printed_item(ci))
+        if pmeas:
+            ms = sorted(((s, sub["meas"][s["name"]]) for s in series if sub["meas"].get(s["name"])),
+                        key=lambda t: -t[1]["value"])
+            last_y = None
+            for s, c in ms:
+                py = sy(c["value"])
+                cv.dot(sx(at), py, SK.color(s.get("color", "accent1")), tip_of(s, xt, c, pmeas), kind="point",
+                       data={"series": s["name"], "x": x})
+                vt = value_text(c, pmeas)
+                ty_ = py + vs * 0.35
+                if last_y is not None and ty_ - last_y < vs * 1.1:      # keep two close values readable
+                    ty_ = last_y + vs * 1.1
+                cv.text(sx(at) + p["dot_r"] * 1.3 + 6, ty_, vt, "value", what="measured value")
+                last_y = ty_
+                printed.append(printed_value(c, vt))
+    svg, alt = finish(cv, var, fig, y_end)
+    return svg, alt, printed
+
+
+# ============================================================ outputs
+def alt_warnings(fid, alt, texts):
+    """Numbers in the alt text that appear in no text of the figure (a warning, not an error: the check is
+    lexical). `texts` = every string the form printed (title, labels, values, ticks, footer)."""
+    have = {n.rstrip(",") for t in texts for n in NUM_RE.findall(t)}
+    return [f"{fid}: alt text number {n!r} is printed nowhere in the figure"
+            for n in NUM_RE.findall(alt) if n.rstrip(",") not in have]
+
+
+def table_twin(F):
+    fig = F["fig"]
+    L = []
+    for pi, pan in enumerate(fig["panels"]):
+        unit = pan.get("unit", "")
+        L.append(f"| {fig['x'].get('name', 'x')} | " + " | ".join(
+            f"{s['name']} — {pan.get('label', panel_key(pan))}" + (f" ({unit})" if unit else "") for s in fig["series"]) + " |")
+        L.append("|---|" + "--:|" * len(fig["series"]))
+        for x in F["xs"]:
+            vals = []
+            for s in fig["series"]:
+                c = F["cells"].get((pi, s["name"], x))
+                vals.append(c["printed"] if c else "—")
+            L.append(f"| {x_text(fig, x)} | " + " | ".join(vals) + " |")
+        stats = sorted({c["stat_text"] for (i, _, _), c in F["cells"].items() if i == pi})
+        L.append("")
+        L.append("Statistic: " + "; ".join(stats) + ".")
+        L.append("")
+    items = [it for it in F["items"] if it.get("printed") is not None]
+    if items:
+        L += ["| derived / annotated | series | x | printed | provenance |", "|---|---|---|---|---|"]
+        for it in items:
+            L.append(f"| {it['kind']} ({it.get('fn', it['id'])}) | {it['series']} | {x_text(fig, it['x'])} | "
+                     f"{it['text']} | {it['provenance']} |")
+        L.append("")
+    return "\n".join(L)
+
+
+def values_md(D, rendered):
+    L = [f"# Figure values — {D['spec'].get('article', '')} (generated by `bench/core/figures.py`; do not edit)", ""]
+    if D["draft"]:
+        L += ["**DRAFT render: at least one input is not committed (see sources.json).**", ""]
+    L += [f"Spec `{D['spec_rel']}` (sha256 `{D['spec_sha'][:16]}…`); inputs and hashes in `sources.json`. "
+          "Every value printed in a figure is listed with its statistic or formula, rows, source file and "
+          "provenance. INFERRED values are computed by a named series of figures.py DERIVED.", ""]
+    for F, outs in rendered:
+        fig = F["fig"]
+        L += [f"## {fig['id']} — {fig['title']}", ""]
+        for v, alt, _ in outs:
+            L.append(f"- `{v['file']}` ({v['preset']}) alt: {alt}")
+        L += ["", "### Table twin", "", table_twin(F), "### Printed values", "",
+              "| printed | unit | panel | series | x | statistic | n | raw value | per-row values | provenance | "
+              "rows (labels) | source file | expect |", "|---|---|---|---|---|---|--:|--:|---|---|---|---|---|"]
+        for pi, pan in enumerate(fig["panels"]):
+            for s in fig["series"]:
+                for x in F["xs"]:
+                    c = F["cells"].get((pi, s["name"], x))
+                    if not c:
+                        continue
+                    per = ", ".join(f"{val:g}" for _, val in c["dots"]) or "—"
+                    exp = f"ok ({c['expect']})" if c.get("expect") else "not in spec"
+                    L.append(f"| {c['printed']} | {pan.get('unit', '')} | {panel_key(pan)} | {s['name']} | "
+                             f"{x_text(fig, x)} | {c['stat_text']} | {c['n']} | {c['value']:.6g} | {per} | "
+                             f"{c['provenance']} | {', '.join(c['labels'])} | `{c['source']}` | {exp} |")
+        extra = {}
+        for _, _, printed in outs:
+            for pr in printed:
+                if pr["kind"] != "value":
+                    extra[(pr["kind"], pr["text"], str(pr.get("x")))] = pr
+        for (kind, text, _), pr in extra.items():
+            it = pr.get("item")
+            if it is not None:
+                pk = it["panel"] if isinstance(it["panel"], str) else panel_key(fig["panels"][it["panel"]])
+                stat = f"{kind}: {it.get('formula', '')}"
+                raw = f"{it['value']:.6g}" if it.get("value") is not None else ""
+                exp = f"ok ({it['expect']})" if it.get("expect_ok") else "not in spec"
+                L.append(f"| {text} | | {pk} | {it['series']} | {x_text(fig, it['x'])} | {stat} | | {raw} | | "
+                         f"{it['provenance']} | | {it['source']} | {exp} |")
+            else:
+                L.append(f"| {text} | | {panel_key(fig['panels'][pr['panel']])} | {pr.get('series', '')} | "
+                         f"{x_text(fig, pr['x']) if 'x' in pr else ''} | {kind} | | "
+                         f"{pr['value'] if 'value' in pr else ''} | | {pr['provenance']} | | {pr['source']} | |")
+        L.append("")
+    return "\n".join(L)
+
+
+def tool_rev():
+    rc, rev = git(HERE, "rev-parse", "HEAD")
+    _, dirty = git(HERE, "status", "--porcelain", "--", "figures.py", "svgkit.py", "svg2png.py")
+    return {"git_rev": rev if rc == 0 else None, "dirty": bool(dirty)}
+
+
+def sources_json(D, outputs, png=None):
+    return {"tool": {"name": "bench/core/figures.py", **tool_rev(),
+                     "python": ".".join(map(str, sys.version_info[:3]))},
+            "spec": {"path": D["spec_rel"], "sha256": D["spec_sha"]},
+            "draft": D["draft"],
+            "inputs": [D["inputs"][k] for k in sorted(D["inputs"])],
+            "outputs": outputs,
+            "png": png or []}                  # svg2png records (Chrome version, font, scale, sha256)
+
+
+# ============================================================ commands
+def not_drawn(F, main):
+    """Every derived/annotated item and every reference of the spec must be drawn in the main variant (a feed may
+    hide an x, a panel or a series). A form that accepts an item and leaves it off is refused: the item would be
+    listed in values.md and the table twin without being in the figure."""
+    fig = F["fig"]
+    v, _, printed = main
+    got_items = {id(pr["item"]) for pr in printed if pr.get("item") is not None}
+    got_refs = {id(pr["ref"]) for pr in printed if pr.get("ref") is not None}
+    for it in F["items"]:
+        if it.get("printed") is not None and it["x"] in v["xs"] and id(it) not in got_items:
+            raise SpecError(f"figure {fig['id']}: {it['kind']} {it['text']!r} ({it['id']}, x {it['x']}) is not drawn by "
+                            f"the {fig['form']} form; it would be listed in values.md and the table twin only")
+    for j, r in enumerate(fig.get("refs") or []):
+        if id(r) not in got_refs:
+            raise SpecError(f"figure {fig['id']}: refs[{j}] {r['label']!r} is not drawn by the {fig['form']} form; it "
+                            f"would be listed in values.md only")
+
+
+def build(spec, repo=None, draft=False, only=None):
+    """Load, compute, check expect, lay out. Raises SpecError / ExpectError / SK.LayoutError; writes nothing."""
+    D = load(spec, repo, draft, only)
+    mism = [m for F in D["figures"] for m in check_expect(F)]
+    if mism:
+        raise ExpectError(mism)
+    rendered = []
+    for F in D["figures"]:
+        outs = []
+        for v in variants(F):
+            svg, alt, printed = draw(F, v)
+            D["warnings"].extend(alt_warnings(v["uid"], alt, v.get("texts", [p["text"] for p in printed])))
+            outs.append((v, alt, printed))
+            v["svg"] = svg
+        rendered.append((F, outs))
+        not_drawn(F, outs[0])
+        seen = set()
+        for _, _, printed in outs:
+            for pr in printed:
+                c, it = pr.get("cell"), pr.get("item")
+                if c is not None and not c.get("expect") and id(c) not in seen:
+                    seen.add(id(c))
+                    D["warnings"].append(f"{F['fig']['id']}: printed {c['printed']!r} ({panel_key(F['fig']['panels'][c['panel']])}, "
+                                         f"{c['series']}, x {c['x']}) has no `expect` entry (unchecked)")
+                if it is not None and not it.get("written") and it.get("expect") is None and id(it) not in seen:
+                    seen.add(id(it))
+                    D["warnings"].append(f"{F['fig']['id']}: derived {it['kind']} {it['text']!r} (x {it['x']}) has no "
+                                         f"`expect` (computed, but unchecked against the article)")
+    return D, rendered
+
+
+def write(D, rendered, out_dir, png=None):
+    os.makedirs(out_dir, exist_ok=True)
+    outputs = []
+    for F, outs in rendered:
+        for v, _, _ in outs:
+            b = v["svg"].encode("utf-8")
+            with open(os.path.join(out_dir, v["file"]), "wb") as f:
+                f.write(b)
+            outputs.append({"path": v["file"], "sha256": hashlib.sha256(b).hexdigest(), "preset": v["preset"],
+                            "font": SK.PRESETS[v["preset"]]["font"]})
+        tw = table_twin(F).encode("utf-8")
+        name = f"{F['fig']['id']}-table.md"
+        with open(os.path.join(out_dir, name), "wb") as f:
+            f.write(tw)
+        outputs.append({"path": name, "sha256": hashlib.sha256(tw).hexdigest()})
+    with open(os.path.join(out_dir, "values.md"), "w", encoding="utf-8") as f:
+        f.write(values_md(D, rendered))
+    with open(os.path.join(out_dir, "sources.json"), "w", encoding="utf-8") as f:
+        json.dump(sources_json(D, outputs, png), f, indent=1, ensure_ascii=False)
+        f.write("\n")
+
+
+def png_jobs(rendered):
+    """(variant, png name, svg2png kwargs) for every feed variant (at its preset target) and, when the figure
+    asks with "article_png": true, the article variant at scale 2."""
+    jobs = []
+    for F, outs in rendered:
+        for v, _, _ in outs:
+            pre = SK.PRESETS[v["preset"]]
+            margin = min(40, 2 * pre["margin"] - 4)
+            if v["preset"].startswith("feed-"):
+                target = f"{pre['width'] * 2}x{pre['height'] * 2}"
+                jobs.append((v, f"{v['uid']}-{target}.png", dict(target=target, margin=margin)))
+            elif F["fig"].get("article_png"):
+                jobs.append((v, f"{v['uid']}-2x.png", dict(scale=2, margin=margin)))
+    return jobs
+
+
+class WriteError(Exception):
+    """An I/O error while writing the outputs: exit 1."""
+
+
+def stale_outputs(out_dir, keep, ids):
+    """Files in out_dir that an earlier figures.py render wrote and this one does not: those its sources.json lists
+    (outputs and PNGs), and those named after a figure id of this render (<id>.svg, <id>-feed.svg,
+    <id>-feed-WxH.png, <id>-2x.png, <id>-table.md). Other files (hand-made figures) are never touched."""
+    if not os.path.isdir(out_dir):
+        return []
+    old = set()
+    try:
+        with open(os.path.join(out_dir, "sources.json"), encoding="utf-8") as f:
+            src = json.load(f)
+        old = {o["path"] for o in src.get("outputs", [])} | {p["png"] for p in src.get("png", [])}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    old = {n for n in old if isinstance(n, str) and n == os.path.basename(n) and not n.startswith(".")}
+    pat = re.compile(r"^(?:%s)(?:\.svg|-feed\.svg|-feed-\d+x\d+\.png|-2x\.png|-table\.md)$"
+                     % "|".join(map(re.escape, ids))) if ids else None
+    return sorted(n for n in os.listdir(out_dir)
+                  if n not in keep and os.path.isfile(os.path.join(out_dir, n))
+                  and (n in old or (pat is not None and pat.match(n))))
+
+
+def write_out(D, rendered, out_dir, found=None, png=False):
+    """Stage every output under bench/core/tmp/ (and rasterise there with --png), then move it into out_dir and
+    remove the stale outputs of an earlier render (review #5). A failure before the move leaves out_dir untouched.
+    Returns (number of PNGs, removed stale names)."""
+    stage = os.path.join(HERE, "tmp", f"figures-stage-{os.getpid()}-{time.time_ns()}")
+    try:
+        try:
+            write(D, rendered, stage)
+            recs = []
+            if png:
+                for v, name, kw in png_jobs(rendered):
+                    rec = svg2png.render(os.path.join(stage, v["file"]), out=os.path.join(stage, name), theme="light",
+                                         surface=SK.THEME_L["surface"], sidecar=False, prereqs=found, **kw)
+                    rec["svg"], rec["png"] = v["file"], name
+                    recs.append(rec)
+                write(D, rendered, stage, png=recs)
+            keep = set(os.listdir(stage))
+            stale = stale_outputs(out_dir, keep, [F["fig"]["id"] for F, _ in rendered])
+        except OSError as e:
+            raise WriteError(f"writing the staged render failed, nothing written to {out_dir}: {e}")
+        try:
+            os.makedirs(out_dir, exist_ok=True)
+            for name in sorted(keep):
+                shutil.move(os.path.join(stage, name), os.path.join(out_dir, name))
+            for name in stale:
+                os.remove(os.path.join(out_dir, name))
+        except OSError as e:
+            raise WriteError(f"moving the staged render into {out_dir} failed part-way, the dir may hold a partial "
+                             f"render (re-run the render): {e}")
+        return len(recs), stale
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="figures.py", description=__doc__.split("\n\n")[0],
+                                 epilog="Prerequisites: none for SVG (stdlib). --png: " + svg2png.PREREQ_LINE
+                                        + ". Format, forms, derived series: this module's docstring and "
+                                          "docs/guides/figures.md.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    for name in ("check", "render"):
+        s = sub.add_parser(name)
+        s.add_argument("--spec", required=True, help="figures.json (paths inside are repo-relative)")
+        s.add_argument("--only", help="comma-separated figure ids")
+        s.add_argument("--draft", action="store_true", help="admit uncommitted inputs (warning per file)")
+        s.add_argument("--repo", help="repo root (default: git top-level of the spec's dir)")
+        if name == "render":
+            s.add_argument("--out", help="output dir (default: <spec dir>/img)")
+            s.add_argument("--png", action="store_true", help="also rasterise each feed SVG at its preset target "
+                           "(and article SVGs at 2x when the figure sets article_png) via bench/core/svg2png.py")
+    a = ap.parse_args(argv)
+    only = [s.strip() for s in a.only.split(",") if s.strip()] if a.only else None
+    if a.cmd == "render" and only and not a.out:       # review #4: values.md/sources.json would lose the others
+        print("figures.py: render --only needs --out DIR: values.md and sources.json are rewritten from the figures "
+              "of this render, so a partial render into img/ would drop the provenance of the others. Render the "
+              "whole spec into img/, or try figures in a scratch dir (--out bench/core/tmp/try/img).", file=sys.stderr)
+        return 2
+    found = None
+    if a.cmd == "render" and a.png:
+        try:                                          # before anything is computed or written
+            found = svg2png.check_prereqs()
+        except svg2png.PrereqError as e:
+            print(str(e), file=sys.stderr)
+            return 3
+    try:
+        D, rendered = build(a.spec, a.repo, a.draft, only)
+    except SpecError as e:
+        print(f"figures.py: {e}", file=sys.stderr)
+        return 2
+    except ExpectError as e:
+        print("figures.py: EXPECT MISMATCH (the figure would print values the article does not):", file=sys.stderr)
+        for m in e.mismatches:
+            print(f"  {m['message']}", file=sys.stderr)
+        return 5
+    except SK.LayoutError as e:
+        print(f"figures.py: LAYOUT: {e}", file=sys.stderr)
+        return 6
+    for w in D["warnings"]:
+        print(f"figures.py: WARN {w}", file=sys.stderr)
+    for F, outs in rendered:
+        n = sum(1 for c in F["cells"].values() if c.get("expect")) + sum(1 for it in F["items"] if it.get("expect_ok"))
+        print(f"{F['fig']['id']}: {len(F['cells'])} values, {len(F['items'])} derived/annotated items, {n} match "
+              f"expect; variants: {', '.join(v['preset'] for v, _, _ in outs)}")
+        for (pi, sn, x), c in F["cells"].items():
+            print(f"  {panel_key(F['fig']['panels'][pi])}\t{sn}\t{x}\t{c['printed']}\t{c['provenance']}\t{c['stat_text']}"
+                  + ("\tok" if c.get("expect") else ""))
+        for it in F["items"]:
+            print(f"  {it['id']}\t{it['series']}\t{it['x']}\t{it['text']}\t{it['provenance']}"
+                  + ("\tok" if it.get("expect_ok") else ""))
+    if a.cmd == "check":
+        print("figures.py check: OK (nothing written)")
+        return 0
+    out = os.path.abspath(a.out) if a.out else os.path.join(os.path.dirname(os.path.abspath(a.spec)), "img")
+    if a.png and not png_jobs(rendered):
+        print("figures.py: WARN --png: no feed variant and no article_png in the rendered figures; no PNG made",
+              file=sys.stderr)
+    try:
+        n_png, stale = write_out(D, rendered, out, found, a.png)
+    except svg2png.PrereqError as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    except (svg2png.RenderError, svg2png.InputError) as e:
+        print(f"figures.py: PNG failed, nothing written: {e}", file=sys.stderr)
+        return 4
+    except WriteError as e:
+        print(f"figures.py: {e}", file=sys.stderr)
+        return 1
+    print(f"figures.py render: wrote {sum(len(o) for _, o in rendered)} SVG(s), {n_png} PNG(s), table twins, "
+          f"values.md, sources.json -> {os.path.relpath(out, os.getcwd())}" + (" [DRAFT]" if D["draft"] else ""))
+    if stale:
+        print(f"figures.py render: removed stale output(s) of an earlier render: {', '.join(stale)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

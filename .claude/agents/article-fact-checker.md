@@ -67,7 +67,9 @@ each chart prints vs the text and the ledger, its data file and statistic).
    or a spec.
 6. **Figures.** Every embedded or named path exists. The statistic a chart prints equals the one the text quotes (a
    chart of p50 aggregates under a caption quoting means is must-fix). A figure spec names a results file and fields
-   that exist (check them).
+   that exist (check them). For a rendered figure, `img/values.md` lists every printed value with its source file,
+   labels, statistic and provenance, and `img/sources.json` the input hashes: compare those with the text and the
+   ledger, and run `python3 bench/core/figures.py check --spec <folder>/figures.json` (it writes nothing).
 7. **Post vs article.** Every number in the post appears in the article with the same condition.
 
 ## Output — the review file

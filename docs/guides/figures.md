@@ -1,0 +1,293 @@
+# Article figures — prerequisites and tools
+
+Article figures are drawn as theme-aware SVG by the repo's stdlib chart tools and rasterised to PNG for platforms that
+need an image (LinkedIn post images at 1080×1080 or 1080×1350, PNG exports of long-form figures). The rasteriser is
+headless Google Chrome, driven by `bench/core/svg2png.py`: Chrome is the engine the chart tools' text widths were
+calibrated against, it honours the SVGs' CSS variables and `prefers-color-scheme`, and with the window sized from the
+SVG it gives an exact pixel size. The plan behind this is `docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md`
+(§5, §6).
+
+## Prerequisites
+
+| needed | why | checked by |
+|---|---|---|
+| `google-chrome-stable` (the Google deb, `/usr/bin/google-chrome[-stable]`) | the rasteriser | `svg2png.py`, before any work |
+| `fontconfig` (`fc-match`) and `fonts-noto-core` | the pinned face: `fc-match "Noto Sans"` must return Noto Sans, so another box cannot silently change text metrics | `svg2png.py`, before any work |
+| `python3-pil` (apt) | the margin check and `--preview` | `svg2png.py`, before any work |
+
+Not used, even when present: the snap `chromium`, `firefox`, `rsvg-convert`, `cairosvg`, ImageMagick, Playwright.
+There is no fallback to any of them. `CHROME=/path/to/google-chrome` is the only override, and it refuses a snap,
+chromium or firefox binary.
+
+**Install on a fresh box** (as root; a box that already has the three items needs nothing):
+
+```bash
+apt-get update
+apt-get install -y fontconfig fonts-noto-core python3-pil curl gnupg
+install -d -m 0755 /etc/apt/keyrings
+curl -fsSL https://dl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /etc/apt/keyrings/google-chrome.gpg
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/google-chrome.gpg] https://dl.google.com/linux/chrome/deb/ stable main" \
+  > /etc/apt/sources.list.d/google-chrome.list
+apt-get update
+apt-get install -y google-chrome-stable
+```
+
+No pip, npm or `playwright install` step is part of this route.
+
+**Verify** (as the normal user):
+
+```bash
+google-chrome --version; fc-match -f '%{family}\n' 'Noto Sans'; python3 -c 'import PIL; print(PIL.__version__)'
+python3 bench/core/svg2png.py --check-prereqs
+```
+
+`--check-prereqs` prints what it found and exits 0, e.g. (this box, 2026-11-24):
+
+```
+chrome:     /usr/bin/google-chrome-stable (Google Chrome 158.0.8127.36)
+fontconfig: fontconfig version 2.17.1
+font:       Noto Sans -> /usr/share/fonts/truetype/noto/NotoSans-Regular.ttf (system-ui -> Noto Sans)
+PIL:        12.1.1
+svg2png: prerequisites OK
+```
+
+**When something is missing**, the tool prints one line on stderr naming it and the install command, exits **3**, and
+writes nothing:
+
+```
+svg2png: google-chrome not found (looked for $CHROME, google-chrome-stable, google-chrome) — install as root: apt-get install google-chrome-stable (repo setup: docs/guides/figures.md#prerequisites)
+svg2png: fc-match not found — install as root: apt-get install fontconfig
+svg2png: font "Noto Sans" missing (fc-match gave "DejaVu Sans") — install as root: apt-get install fonts-noto-core
+svg2png: Python package PIL not importable — install as root: apt-get install python3-pil
+```
+
+The first missing item is reported; fix it and run again. Other tools that export PNG call `svg2png.check_prereqs()`
+before writing any file and print the same message. The browser tests in `bench/core/test_svg2png.py` fail with the
+same message; they are skipped only with `FIGURES_NO_BROWSER=1`, which prints
+`SKIPPED: browser tests disabled by FIGURES_NO_BROWSER=1`.
+
+## svg2png.py
+
+```bash
+# post image: a 540×675 (or 540×540) feed SVG → exactly 1080×1350 (or 1080×1080), light
+python3 bench/core/svg2png.py F1-feed.svg --out img/F1-feed-1080x1350.png --target 1080x1350
+# long-form figure as PNG at 2× (the default scale), with a 400 px-wide preview for a desktop look
+python3 bench/core/svg2png.py chart.svg --out img/chart.png --preview
+# dark render of a theme-aware SVG (a light-only feed SVG stays light)
+python3 bench/core/svg2png.py chart.svg --out img/chart-dark.png --theme dark
+python3 bench/core/svg2png.py --check-prereqs
+```
+
+| option | meaning |
+|---|---|
+| `--out PNG` | output path (default: the SVG path with `.png`) |
+| `--scale S` | device scale factor; output = SVG `width`/`height` × S (default 2) |
+| `--target 1080x1350\|1080x1080` | feed preset: exact output size, scale derived from the SVG; an SVG of the wrong aspect is refused (exit 2) |
+| `--theme light\|dark` | forces `prefers-color-scheme` (default light) |
+| `--margin PX` | width of the blank edge band in physical px (default 40, the feed safe margin; 0 = off) |
+| `--surface '#rrggbb'` | surface colour for the margin check (default: the top-left pixel) |
+| `--preview` | also writes `<out>-preview.png`, 400 px wide |
+| `--no-sidecar` | do not write `<out>.json` |
+
+**What it does.** The Chrome window is sized from the SVG's own `width`/`height` (or its `viewBox`), because a window
+smaller than the SVG crops without any warning. Chrome runs headless with a throwaway profile under the ignored
+`bench/core/tmp/`, so the owner's running Chrome is never touched and parallel renders do not lock each other. The
+render is then checked, and only a render that passes every check is moved to `--out`:
+
+| check | passes when |
+|---|---|
+| size | exactly SVG size × scale (or the `--target` size) |
+| opaque | PNG colour type RGB, no alpha channel |
+| bytes | ≤ 5,000,000 bytes |
+| margin | every pixel of the outer `--margin` px band equals the surface colour (catches content that touches or overflows the edge, i.e. a crop inside the SVG itself) |
+
+A failure exits **4** with one line naming the check and both values, e.g.
+`svg2png: margin check failed (40 px edge band, surface #fcfcfb): right band has #fcfcf3 at (1430,167) — …`; the
+rejected PNG is kept under `bench/core/tmp/svg2png-rejected/` for a look. A Chrome failure exits 4 too
+(`chrome exited <rc> for <svg>: <last stderr line>` or `chrome wrote no file for <svg>: …`). Bad input (unreadable
+SVG, `%` sizes, `--scale` contradicting `--target`) exits **2**.
+
+The 40 px default is the feed safe margin. Charts from the campaign tools (`report.py`, `make_charts.py`) put their
+title about 14 px from the top, so they fail it by design; rasterise those with `--margin 0` or a small band, and read
+any failure on the left, right or bottom band as a real overflow in the SVG.
+
+**Provenance.** Each PNG gets a sidecar `<out>.json` (iron rule 2): Chrome path and version, the font fc-match
+resolves for Noto Sans and for `system-ui`, fontconfig and PIL versions, scale, target, theme, margin, surface colour,
+and the sha256 of the SVG and the PNG. `render()` returns the same record, so a caller that keeps its own
+`sources.json` can pass `sidecar=False` and store it there.
+
+**From Python:** `import svg2png` (with `bench/core` on `sys.path`), then `svg2png.check_prereqs()` (dict of versions,
+or `PrereqError` whose message is the one-line text above) and `svg2png.render(svg, out=…, target=…|scale=…,
+theme=…, margin=…, preview=…, sidecar=…)`, which raises `InputError` (2), `PrereqError` (3) or `RenderError` (4).
+
+**Tests:** `python3 bench/core/test_svg2png.py` (IHDR parse, the four checks, size planning, every prerequisite
+message with `PATH`/`CHROME` emptied or faked, Chrome failures, and end-to-end renders: 540×675 → exactly 1080×1350
+RGB with a marker flush with the bottom edge intact, 540×540 → 1080×1080, dark theme). Scratch goes to
+`bench/core/tmp/unit-svg2png/`.
+
+<!-- figures.py sections follow -->
+
+## figures.py
+
+`bench/core/figures.py` draws an article's figures from a spec, `docs/articles/<id>-<slug>/figures.json`, over
+**committed** campaign rows only. Every printed number is computed from the rows with a named statistic (or a named
+derived formula), compared with the number the article prints (`expect`), and listed in `values.md` with its rows,
+source file and provenance tag. The full key reference is the module docstring (`python3 bench/core/figures.py -h`
+points to it); this section is the working summary.
+
+```bash
+python3 bench/core/figures.py check  --spec docs/articles/<id>-<slug>/figures.json            # writes nothing
+python3 bench/core/figures.py render --spec docs/articles/<id>-<slug>/figures.json --png      # → img/
+python3 bench/core/figures.py render --spec … --only F1,F3 --out bench/core/tmp/try/img       # a scratch look
+```
+
+### The spec
+
+```json
+{
+  "article": "S5.4",
+  "sources": {"k7": "campaigns/perf/…/dflash-k7/results.jsonl", "unf": "campaigns/perf/…/dflash-unfused/results.jsonl"},
+  "rounding": "half_up",
+  "figures": [{
+    "id": "F1", "form": "paired_bars", "preset": "article", "article_png": true,
+    "title": "One vLLM flag: 35B-A3B MXFP4 decode 16.6 → 110.2 tok/s at 10k (Sly 1.9.1, R9700)",
+    "subtitle": "Mean of 3 requests (dots: each request)", "footer": "campaign 2026-11-04-1527 · 3 depths, no fit",
+    "alt": "…every number the figure shows, in words…",
+    "where": {"kind": "request"},
+    "x": {"from_label": "-(\\d+)$", "name": "context", "fmt": "{:,.0f}k", "scale": 0.001},
+    "series": [{"name": "default (EMULATION)", "source": "k7", "label_prefix": "dflash-k7-", "color": "grey"},
+               {"name": "triton_unfused", "source": "unf", "label_prefix": "dflash-unfused-", "color": "accent1"}],
+    "short_labels": {"default (EMULATION)": "EMULATION"},
+    "panels": [{"metric": "decode_tok_s", "stat": "mean", "reps": "dots", "unit": "tok/s", "fmt": "{:.1f}", "label": "decode"},
+               {"metric": "prefill_tok_s", "stat": "mean", "reps": "dots", "unit": "tok/s", "fmt": "{:,.0f}", "label": "prefill"}],
+    "expect": {"decode_tok_s": {"triton_unfused": {"10000": "110.2"}, "default (EMULATION)": {"10000": "16.6"}}},
+    "annotations": [{"panel": 0, "series": "triton_unfused", "x": 10000,
+                     "derive": {"fn": "ratio", "of": ["triton_unfused", "default (EMULATION)"]},
+                     "fmt": "{:.1f}×", "text": "{value} (INFERRED: {a} / {b})", "expect": "6.6×"}],
+    "feed": {"preset": "feed-1x1", "x": [10000], "panels": [0], "title": "One vLLM flag: decode 16.6 → 110.2 tok/s",
+             "alt": "…"}
+  }]
+}
+```
+
+- **Inputs.** Repo-relative JSONL files, committed and unmodified. A `tmp/` or `var/` segment, a `..` escape or an
+  uncommitted file is refused (exit 2); `--draft` admits uncommitted files with a warning and marks the outputs draft.
+- **x.** `from_label` (a regex group of the row label), `field` (a numeric field constant within a label) or `group`
+  (categorical: rows grouped by a field, e.g. `config`; `labels` maps a value to its display text). `values` picks
+  and orders the x values.
+- **series.** Each names its `source` and selects rows with `label_prefix` or an exact `labels` list. Use `labels`
+  when a prefix would also catch a sibling arm (`pf-cr32000` vs `pf-cr32000-q8`): the check names the stray label.
+- **panels.** One metric (or one `derived` series) each, with its statistic, `fmt`, `unit` and `label`; `scale`
+  (0–1 score → 0–100) and `domain` (the axis range, e.g. `[0, 100]`, rounded out to nice ticks; a value outside it is
+  a layout error) are optional. The bar forms are zero-based: their `domain` must start at or below 0 (exit 2); a
+  zoomed axis is for `dot_strip` and `dumbbell_pair`.
+- **rounding.** `half_even` (the default, Python's `format`: an exact binary tie goes to even, 3678.5 → `3,678`) or
+  `half_up` (the row's decimal value rounded half up, 3678.5 → `3,679`, the way a reader rounds). Set it to whatever the article's ledger used; a mismatch shows up as an `expect` failure on a tie.
+- **feed.** A phone variant of the same figure: its own preset (`feed-1x1` 540×540, `feed-4x5` 540×675, light only,
+  larger minimum font sizes), and optionally fewer x values, panels or series, its own title, subtitle, footer and alt.
+  `short_labels` shortens series names and x texts in every variant.
+
+### Statistics
+
+A panel always names its statistic; nothing is defaulted. `mean`, `median`, `min`, `max`, `n` run over the metric in
+the rows of one label (one x, one series). `rep_mean` is the mean of per-rep means (quality scores: rows grouped by
+`rep_field`, default `rep`). `aggregate_field` reads `field` from the one aggregate row of the label and says so in the
+footer. The engine follows `docs/articles.py stat`, so the ledger's "how checked" number and the chart agree, with one
+difference: figures.py skips booleans and non-finite values (NaN, inf), which `articles.py stat` counts (`true` as 1).
+**The trap it exists for:** the mean of request rows and an aggregate row's p50 are different numbers (S5.4, default
+backend at 10k: mean of 3 request rows 16.6 tok/s, aggregate `decode_tok_s_per_stream_p50` 17.07, both MEASURED,
+label `dflash-k7-10000`); `expect` catches a figure that prints the other one.
+
+### Forms
+
+Every form honours the preset's minimum sizes and safe margin, raises a layout error (exit 6) instead of drawing
+outside the margin, on top of another label or across a reference line, and lists every value it prints for
+`values.md`. INFERRED (derived) values are drawn lighter, dashed or hollow; their axis title carries `· INFERRED`, and
+the footer gets `dashed/lighter = INFERRED (computed, not measured)` unless it already names INFERRED.
+
+| form | panels | shows | minimal spec beyond id/title/alt/x/series |
+|---|---|---|---|
+| `paired_bars` (`bars` = one panel) | 1–2 | rows = x groups, one bar per series, value at the bar end, rep dots, ref ticks/lines, annotations on their own line; a 2nd panel (cost) shares the rows | `"panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}, {"metric": "prefill_tok_s", "stat": "mean", "fmt": "{:,.0f}", "unit": "tok/s"}]` |
+| `dumbbell_pair` | 1 | exactly 2 series (from → to) per x row: hollow "from", solid "to", `from → to unit`, optional computed `delta`, `missing_text` where one state has no rows | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "reps": "dots"}], "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)", "expect": {"32000": "13.7×"}}, "missing_text": "cold only"` |
+| `dot_strip` | 1 | one dot per rep, a mean tick, the printed mean, labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
+| `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
+| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed model lines T(n), the crossing marked and labelled, measured dots at the model's last n | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
+
+`stacked_split` with a measured `total` refuses segments that do not add up to it (exit 2); without one the total is
+the segment sum, tagged INFERRED. Reference marks (`refs`) are written values: each needs a provenance (key or tag in
+its label). A line without `series`/`x` crosses the plot; with them it is a tick across that one bar.
+
+### Derived series
+
+A named registry (not an expression evaluator). Every derived value is tagged INFERRED, and its formula, operands and
+rows go to `values.md`.
+
+| name | kind | formula |
+|---|---|---|
+| `client_decode` | panel | (gen_tokens − 1) / (total_s − ttft_s) per row: the client-clock decode rate |
+| `gen_time` | panel | total_s − ttft_s per row: the generation time |
+| `step_ms` | panel | 1000 × constant / stat(of); `of` = a row field (default `decode_tok_s`) or `client_decode`; `constant` = `{"value", "provenance", "source"}`, once or per series name (e.g. tokens per step 2.881 from the findings doc) |
+| `rate_model` | panel | T(n) = TTFT + (n − 1) / decode over `"n": [n0, n1]`; the cell value is T(n1) |
+| `ratio` | pair | A / B |
+| `difference` | pair | A − B |
+| `pct_change` | pair | (A − B) / B × 100 |
+| `crossing` | pair | the n where two rate_model lines cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B) |
+
+A panel series replaces `metric` (`"derived": "client_decode"`); the panel's statistic applies to the per-row values.
+A pair series fills an annotation's `derive` or a dumbbell `delta`: `"of": [A, B]` at the annotation's x and panel.
+The text may use `{value}`, `{a}` and `{b}`; `INFERRED` is appended when the text does not carry it. A written
+annotation (no `derive`) is printed as written and needs a provenance; a number in it draws the warning "as written in
+the spec (not computed); use "derive"".
+
+### expect
+
+`expect` maps panel key → series → x → the text the article prints, and `annotations[].expect`, `delta.expect` and
+`total.expect` do the same for computed labels. `check` and `render` compare at the printed precision and stop with
+exit 5 on the first table of mismatches, e.g.
+`F3 annotations[0] (crossing) 'default (EMULATION)' x 10000: expected '6', computed '7' (…formula…, raw 6.56)`.
+A printed value or a derived label with no `expect` is a warning, not an error, so a draft can be looked at before the
+ledger exists; a published figure should have none.
+
+### Outputs and exit codes
+
+`render` writes into the article folder's `img/` (or `--out`): `<id>.svg` (article preset, theme-aware), `<id>-feed.svg`
+(the phone variant), `<id>-table.md` (the table twin, with the derived items), `values.md` (every printed value: text,
+raw value, statistic or formula, n, per-row values, row labels, source, provenance, expect result; each figure's alt
+text) and `sources.json` (sha256 of spec, inputs and outputs, the inputs' git state, the tool rev). With `--png`:
+`<id>-feed-1080x1080.png` / `<id>-feed-1080x1350.png` for each feed variant at its preset target, and `<id>-2x.png`
+for the article SVG when the figure sets `"article_png": true`; the svg2png records go to `sources.json["png"]`.
+
+| exit | meaning |
+|---|---|
+| 0 | ok |
+| 1 | an I/O error while writing (the render is staged: the output dir is untouched unless the final move failed, and the message says which) |
+| 2 | spec error or refused input |
+| 3 | `--png`: a rasteriser prerequisite is missing (checked before anything is computed or written) |
+| 4 | `--png`: a rasterisation or PNG check failed |
+| 5 | an `expect` value does not match |
+| 6 | layout: a text does not fit its preset, overlaps another, or sits on a reference/marker line |
+
+Nothing is written on a non-zero exit: every file (with `--png` every PNG too) is staged under
+`bench/core/tmp/figures-stage-*` and moved into the output dir only when everything passed; the stage dir is always
+removed. Files an earlier render wrote that this one does not (a dropped feed, a renamed figure, the PNGs of an earlier
+`--png` run; found by the old `sources.json` and the figure ids) are removed, and the render names them. `render
+--only` needs `--out`, since `values.md` and `sources.json` describe the rendered figures only.
+
+### The loop: check → render → look → fact-check
+
+1. **check** — `figures.py check --spec …` until it exits 0 with no `no expect` warnings: every printed value and
+   derived label matches the article's text and ledger.
+2. **render** — `figures.py render --spec … --png`.
+3. **look** — open every PNG at phone width (a 390 px-wide downscale is a fair stand-in: article figures at 640 px
+   shrink to 61 %, so their 14 px text reads as about 8.5 px; feed images at 540 px shrink to 72 %). Look for cut-off
+   text, labels on top of marks, a compressed plot, empty space on the feed canvas, and a title that reads differently
+   from the chart. The tool catches overflow and overlaps; it cannot judge whether the figure says the right thing.
+4. **fact-check** — the fact-checker reads `values.md` and `sources.json`, not the picture: every number printed in
+   the figure appears there with its rows, statistic or formula, provenance and expect result. Title, subtitle and
+   footer numbers are written text, not computed: they go in the article's ledger like any other sentence.
+
+**Tests:** `python3 bench/core/test_figures.py` (spec validation, committed-only inputs, every statistic, each form
+and each derived series, expect mismatches including a derived ratio and a crossing, layout errors, byte-stable
+renders, `--png` prerequisite and render failures that leave no output, and an end-to-end `--png` render) and
+`python3 bench/core/test_svgkit.py`. The end-to-end browser test is skipped only with `FIGURES_NO_BROWSER=1`.
+Scratch goes to `bench/core/tmp/unit-figures/`.

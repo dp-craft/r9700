@@ -18,6 +18,10 @@ from contextlib import redirect_stdout
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import articles  # noqa: E402
 
+# Scratch under the project's ignored tmp/, never machine /tmp (CLAUDE.md iron rule 19).
+SCRATCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tmp", "unit")
+os.makedirs(SCRATCH, exist_ok=True)
+
 ARTICLE = """<!-- article
 id: S9.9
 version: 1
@@ -85,7 +89,7 @@ NOTES = "# Notes\n\n## OWNER items\n\n- OWNER: data access.\n"
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp()
+        self.tmp = tempfile.mkdtemp(dir=SCRATCH)
         self.dir = os.path.join(self.tmp, "s9-9-test")
         os.makedirs(self.dir)
         self.files = {"article.md": ARTICLE, "post.md": POST, "sources.md": SOURCES, "figures.md": FIGURES,
@@ -250,7 +254,7 @@ class IndexAndFigures(Base):
 
 class Stat(unittest.TestCase):
     def test_mean_is_not_the_stored_p50(self):
-        tmp = tempfile.mkdtemp()
+        tmp = tempfile.mkdtemp(dir=SCRATCH)
         try:
             p = os.path.join(tmp, "results.jsonl")
             rows = [{"kind": "request", "label": "k7-100000", "decode_tok_s": v} for v in (19.22, 14.22, 14.08)]

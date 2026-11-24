@@ -33,7 +33,7 @@ plan replaces one of these when the handoff says so.
   articles' `figures.md` then add only new gaps.
 
 **The article folder** `docs/articles/<id>-<slug>/` is the article's permanent home, committed to git: written,
-reviewed, published and corrected there. Its five files and what each is for:
+reviewed, published and corrected there. Its files and what each is for (`img/` is written by the render step):
 
 | file | what it is | who uses it, when |
 |---|---|---|
@@ -41,6 +41,8 @@ reviewed, published and corrected there. Its five files and what each is for:
 | `post.md` | the LinkedIn post, then `---`, the `**Image:**` note and the alt text | the reader in the feed |
 | `sources.md` | the number ledger: every printed number, its meaning, provenance and source | the fact-check of every round; a correction after publication |
 | `figures.md` | the figure manifest: per figure its status (`ready`, `tool-run`, `gap`), data source and statistic | the figure work list (`articles.py figures`); the post-render re-check |
+| `figures.json` | the machine spec of the figures `bench/core/figures.py` can draw, with `expect` values | `figures.py check` (writer, fact-checker), `figures.py render` (main session, step 4) |
+| `img/` | rendered figures: SVG per preset, feed PNGs, `values.md` (every printed value and its source), `sources.json` (input hashes, Chrome version) | the reader; the post image; the post-render re-check |
 | `notes.md` | defaults used, `OWNER:` items, `DISPUTED:` review issues, cut candidates | the owner; the next revise or condense pass |
 
 `docs/articles.py` reads these formats: `check` (free checks), `index` (`INDEX.md`), `figures` (the work list), `stat`
@@ -98,15 +100,25 @@ secondary clause goes to the writer as a structure issue.
 
 ## 4. Figures — one work list for all articles
 
-`python3 docs/articles.py figures` prints every `gap` and `tool-run` figure of every article, grouped by tool gap (plan
-§3 G1–G13, plus `NEW:` capabilities the writers named). Which tool does what, what is missing and the install
-prerequisites: `docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md`. Tool extensions are code changes in
-`bench/`: they need the owner's yes (iron rule 9), run as their own task (one tool per change, code review per
-`dp-fan-out-subagents` §5), and only then do the tools render the figures (PNG for posts via G1). Until then the
-articles carry figure specs. Nobody draws a chart by hand (iron rule 6). When a figure is rendered, its `figures.md`
-status becomes `ready` with the committed path, and `article.md` embeds it in place of the spec block.
+**Render what the tools can draw** (owner decision O3, 2026-11-24: no separate approval per run, because it writes
+only the article's `img/`): `python3 bench/core/figures.py check --spec <folder>/figures.json`, then
+`render --png --spec <folder>/figures.json`. Exit 5 (a printed value differs from the rows) goes back to the writer;
+so do exit 6 (layout: a label does not fit or overlaps; shorten it via `short_labels` or the `feed` variant) and exit 2
+(a spec error, e.g. an item the form does not draw; the message names it), except a refused uncommitted input (tell
+the owner);
+exit 3 names a missing prerequisite and its install command (`docs/guides/figures.md#prerequisites`): tell the owner,
+do not work around it. Look at each feed PNG (Read tool) at phone size. Then a writer pass (`mode revise`, task line
+"embed rendered figures") sets each rendered figure `ready` in `figures.md` and embeds the rendered SVG in place of
+its spec block (`img/<id>.svg`; the feed variant `img/<id>-feed.svg` and its PNG are for the post), keeping
+the caption and alt text.
 
-After the tools have rendered an article's figures and before any PNG export: re-run `article-fact-checker` with
+**What the tools cannot draw yet:** `python3 docs/articles.py figures` prints every `gap` figure of every article,
+grouped by tool gap (plan §3 G1–G13, plus `NEW:` capabilities). Which tool does what and what is missing:
+`docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md` and `docs/guides/figures.md`. Tool extensions are code
+changes in `bench/`: they need the owner's yes (iron rule 9), run as their own task (one tool per change, code review
+per `dp-fan-out-subagents` §5). Until then those figures stay specs. Nobody draws a chart by hand (iron rule 6).
+
+After the tools have rendered an article's figures and before the post uses a PNG: re-run `article-fact-checker` with
 `only figures: F1, F2, …` and `article-reader-reviewer` with `figures only`. The pre-render reviews judged specs; the
 known traps (a chart of p50 aggregates under a caption quoting means, a server-timing field under a client-clock
 number) only show once the chart exists.

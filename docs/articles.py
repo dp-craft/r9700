@@ -234,13 +234,13 @@ def check(folder, publish=False):
             if re.match(r"[a-z]+:", target) or target.startswith("#") or target.startswith("<"):
                 continue
             p = os.path.normpath(os.path.join(folder, target.split("#")[0]))
-            if "/tmp/" in p or "/var/" in p:
+            if re.search(r"(^|/)(tmp|var)/", target):
                 errors.append(f"{name}: link into raw data: {target}")
             elif not os.path.exists(p):
                 errors.append(f"{name}: link target missing: {target}")
     for p in sorted(set(PATH_RE.findall(src))):
         clean = p.rstrip(".,;:)")
-        if "/tmp/" in clean or "/var/" in clean:
+        if re.search(r"(^|/)(tmp|var)/", clean):
             errors.append(f"sources.md: cites raw data: {clean}")
         elif not glob.glob(os.path.join(ROOT, re.sub(r"\{[^}]*\}|\*", "*", clean))):
             errors.append(f"sources.md: cited path missing: {clean}")

@@ -71,8 +71,9 @@ These owner decisions do **not** block a draft (they block publishing); use the 
 
 `<id>` with a hyphen (`s5-4`), `<slug>` kebab-case from the working title, at most six words. Draft mode creates the
 folder (it must not exist yet); revise and condense modes find it with `ls -d docs/articles/<id>-*/`. The folder is the
-article's permanent home: it is reviewed, published and corrected there, and `docs/articles.py` reads its five files
-by their fixed formats below. Create nothing else anywhere.
+article's permanent home: it is reviewed, published and corrected there. You write its six files: `docs/articles.py`
+reads five of them by their fixed formats below, and `figures.json` is read by `bench/core/figures.py` (its `img/` is
+written by the render step, not by you). Create nothing else anywhere.
 
 ### `article.md` — the long form
 
@@ -114,7 +115,9 @@ by their fixed formats below. Create nothing else anywhere.
     the caption the figure will carry (the spec itself lives in `figures.md`; never name that file in reader text).
   Markdown tables are welcome wherever readers look things up (rule C17).
   **Never draw a chart** (iron rule 6): no plotting code, hand-written SVG, ASCII chart or diagram markup. **Never
-  run a chart tool**: they write into shared campaign folders; figures are produced in a separate, owner-approved step.
+  run a chart tool that writes**: the campaign tools write into shared campaign folders, and `bench/core/figures.py
+  render` is run by the orchestrator in a later step. You may run `python3 bench/core/figures.py check --spec
+  <folder>/figures.json` (it writes nothing).
 - **Numbers:** quote only numbers you have traced: a Key-numbers row with status `quotable`, or a value you read in a
   cited source section or committed row. Never quote a `do not quote` row; quote a `fix first` row only after you
   found the marker that settles it (cite it in `sources.md`). Phrase numbers per plan §2.3 (absolute pair beside every
@@ -141,11 +144,21 @@ the owner, not published: the figure id and phone size, or "no image until G10")
 ### `figures.md` — the figure manifest
 
 One block per figure, headed `## F<n> — <title>`, with a line `- **Status:** \`ready|tool-run|gap\` — …`
-(`docs/articles.py figures` builds the work list from it): `ready` (committed SVG path; the §3 rules you checked) |
+(`docs/articles.py figures` builds the work list from it): `ready` (a rendered SVG in the folder's `img/`, or a
+committed campaign chart; the §3 rules you checked) |
 `tool-run` (an existing tool makes it: the exact command, **not run**) | `gap` (the plan's G-number, or
 `NEW: <the capability the tool needs>`). Then: where it is used; data source (campaign, results file, row labels, fields, and which statistic: mean of
 request rows, p50, per-rep); form; takeaway title with scope; annotations; phone variant; alt text; the main
 misreading risk. Check every path you name with `ls`.
+
+### `figures.json` — the machine spec of the figures a tool can draw
+
+For every figure whose form `bench/core/figures.py` has (`docs/guides/figures.md`: forms, statistics, derived series),
+write its entry: the committed input files, row filters, the statistic named explicitly (the mean of `kind=request`
+rows, never a stored p50 unless the text quotes that p50), the series, the presets (article, and the feed variant for
+the post image), title, subtitle, footer, alt text, and `expect` holding every value the figure prints, equal to the
+value the text quotes. Run `figures.py check`; it must pass (exit 5 means a value differs from the rows: fix the
+spec or the text, never the expectation alone). A figure whose form the tool lacks stays a `gap` in `figures.md` only.
 
 ### `sources.md` — the number ledger
 

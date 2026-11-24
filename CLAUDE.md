@@ -13,7 +13,9 @@ Dependency direction: `stack/` ← `bench/` ← `campaigns/` ← `docs/`; nothin
 ## Hardware / software fixpoints (cite these, don't re-derive)
 
 - **GPU:** AMD Radeon AI PRO R9700 — RDNA4, **gfx1201**, 32 GB (~31.86 GiB usable)
-- **Override:** `HSA_OVERRIDE_GFX_VERSION=12.0.1` · ROCm 10.1 (clang 24) · Mesa/RADV 26.2.4 · Ubuntu 24.04 · kernel 7.0.0-38-generic (HWE; -34 kept for the FA-fault attribution test) · Ryzen 5 3600, 31 GB RAM, swap: recommended off (the box has a 4.7 GiB partition)
+- **Override:** `HSA_OVERRIDE_GFX_VERSION=12.0.1` · ROCm 10.1 (clang 24) · Mesa/RADV 26.2.4 · kernel 7.0.0-38-generic (HWE; -34 kept for the FA-fault attribution test) · Ryzen 5 3600, 31 GB RAM, swap: recommended off (the box has a 4.7 GiB partition)
+- **OS release and other drifting system facts are not pinned here:** when a benchmark or article needs them,
+  query them fresh (`cat /etc/os-release`, `uname -r`, tool `--version`) and record the answer with the run.
 - **Runtimes:** llama.cpp (`latest-vulkan` = b11448 · SDK 1.4.363.0; `latest-rocm` = stew675-patched, ROCm-10.0-linked), ollama, vLLM, transformers/HF
 - **Models under test:** current (docs from 2026-09) — `Qwen3.8-27B` (most docs; GGUF `UD-Q4_K_XL` on
   llama.cpp, MXFP4 on vLLM: RedHatAI, amd Quark AWQ, Swift-1.5 heretic) · `Qwen3.5-35B-A3B` (MoE, amd
@@ -45,7 +47,8 @@ bench/                 ← reusable tools (see bench/README.md); how-to in docs/
   core/                ← gen_campaign.py (spec.json → resumable run.sh + README; kinds throughput | quality |
                          agentic; `vram-ctx`) · gguf_kv.py (KV geometry → guard block) · capture_engine.py
                          (THE prober: `probe` + `tasks`) · capture_proxy.py · report.py (campaign → charts,
-                         appendix.md, gpu_peaks.json)
+                         appendix.md, gpu_peaks.json) · figures.py (article figures.json → img/ SVG/PNG, values.md)
+                         · svgkit.py (its SVG frame, presets, layout checks) · svg2png.py (SVG → PNG, headless Chrome)
   perf/                ← model-bench/ (llama-bench: run.sh grid + sweep.py adaptive optimum, KV ≤5% rule) ·
                          engine-bench/ (run.sh + campaign.sh: MTP×KV×depth×parallel) · hipfire/
   build-check/         ← compare_builds.py: new llama.cpp build vs previous → VERDICT + report
@@ -244,6 +247,8 @@ embedded via `results/appendix.md`.
 | Throughput run/campaign dir → theme-aware SVG charts + appendix.md | `bench/core/report.py <campaign_dir>` (auto-run by gen_campaign's `run.sh`) | `results/charts/*.svg` + `results/appendix.md` + `results/gpu_peaks.json` |
 | Fetch + build a llama.cpp tag (vulkan+rocm), promote / roll back `latest-*` | `stack/llamacpp/build_llamacpp.sh build\|promote\|status` (skill **`/llamacpp-build`**) | `stack/llamacpp/var/builds/<ver>-{src,vulkan,rocm}` + `latest-*` symlinks + Vulkan SDK (`stack/llamacpp/setup_vulkan.sh`) |
 | KLD campaign → theme-aware SVG charts (scorecard dot+CI band, paired-effects forest, typical-vs-mean) + table twin | `bench/perf/kld_charts.py --spec <campaign>/inputs/kld-charts.json` (reads committed `kldf2-*`/`diff2-*` JSON only, refuses `tmp/`) | `results/kld-final/charts/*.svg` + `appendix.md` + `sources.json` (sha256) |
+| Article figures from committed rows (paired bars, dumbbell, dot strip, time split, crossing; explicit statistic; `expect` values) | `bench/core/figures.py check\|render [--png] --spec <article>/figures.json` (guide: `docs/guides/figures.md`) | `<article>/img/`: SVG per preset, feed PNGs, `values.md`, `sources.json` |
+| SVG → PNG at exact feed sizes (headless Chrome; fails loudly naming a missing prerequisite) | `bench/core/svg2png.py --check-prereqs` · `svg2png.py <svg> --out <png> [--target 1080x1350]` | PNG + sidecar `.json` (versions, hashes) |
 | Article free checks · status index · figure work list · a statistic over results rows | `docs/articles.py check <folder> [--publish]` · `index` · `figures` · `stat <jsonl> --field F --where K=V --group label` (skill **`/article-write`**) | errors + warnings · `docs/articles/INDEX.md` · work list by tool gap · n/mean/median/min/max |
 | New llama.cpp build vs previous (llama-bench request shapes pp128/tg64 … pp32768/tg2048 → verdict; optional `--parallel 2` = 2 concurrent 32k requests via llama-batched-bench) | `bench/build-check/compare_builds.py run --new <ver> [--parallel 2]` | campaign `campaigns/build-check/<stamp>-llamacpp-<ver>/` + `docs/findings/llamacpp/build-checks/<stamp>-llamacpp-<ver>-build-check.md` + `VERDICT` line |
 

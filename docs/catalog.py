@@ -32,7 +32,8 @@ SECTIONS = ("findings", "research", "articles", "guides")
 CATALOG = os.path.join(DOCS, "catalog.jsonl")
 VIEW = os.path.join(DOCS, "CATALOG.md")
 VIEW_PROBLEMS = os.path.join(DOCS, "CATALOG-problems.md")
-SKIP = {"docs/articles/CANDIDATES.md", "docs/articles/TOPIC-MAP.md"}
+SKIP = {"docs/articles/CANDIDATES.md", "docs/articles/TOPIC-MAP.md", "docs/articles/INDEX.md"}
+ARTICLE_SUPPORT_DIRS = {"linkedin", "assets"}  # docs/articles/ subdirs that are not article folders
 
 DOMAINS = {
     "prefill": "prompt-processing throughput (pp tok/s, TTFT)",
@@ -78,13 +79,31 @@ LINK_RE = re.compile(r"\]\(([^)\s#]+\.md)")
 PATH_RE = re.compile(r"(?<![\w./-])((?:docs|campaigns)/[\w.\-/]+)")
 
 
+def published_article(rel):
+    """An article folder (docs/articles/<id>-<slug>/, see docs/articles.py) enters the catalog only as its
+    article.md, and only once its meta block carries a `published:` date: the ledger, figure manifest, notes and post
+    are working files, and an unpublished article is not yet a doc others cite."""
+    parts = rel.split("/")
+    if len(parts) < 4 or parts[2] in ARTICLE_SUPPORT_DIRS:
+        return True  # a flat article (legacy) or linkedin/, assets/
+    if len(parts) != 4 or parts[3] != "article.md":
+        return False
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        m = re.match(r"\s*<!--\s*article\b(.*?)-->", f.read(), re.S)
+    pub = re.search(r"^\s*published:\s*(\S+)", m.group(1), re.M) if m else None
+    return bool(pub and re.fullmatch(r"\d{4}-\d{2}-\d{2}", pub.group(1)))
+
+
 def doc_paths():
     out = []
     for s in SECTIONS:
         for p in glob.glob(os.path.join(DOCS, s, "**", "*.md"), recursive=True):
             rel = os.path.relpath(p, ROOT)
-            if rel not in SKIP and "/tmp/" not in rel:
-                out.append(rel)
+            if rel in SKIP or "/tmp/" in rel:
+                continue
+            if s == "articles" and not published_article(rel):
+                continue
+            out.append(rel)
     return sorted(out)
 
 

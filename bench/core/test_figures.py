@@ -1,0 +1,1258 @@
+#!/usr/bin/env python3
+"""Tests for figures.py on a synthetic campaign inside a git-initialised scratch repo under
+bench/core/tmp/unit-figures/ (iron rule 19: never machine /tmp)."""
+import contextlib
+import copy
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+import xml.etree.ElementTree as ET
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import figures as FG  # noqa: E402
+import svgkit as SK  # noqa: E402
+
+SCRATCH = os.path.join(HERE, "tmp", "unit-figures")
+REPO = os.path.join(SCRATCH, "repo")
+SVG_NS = "{http://www.w3.org/2000/svg}"
+CAMP = "campaigns/perf/c1/results"
+SRC_A = f"{CAMP}/arm-a/results.jsonl"
+SRC_B = f"{CAMP}/arm-b/results.jsonl"
+SPEC_DIR = os.path.join(REPO, "docs", "articles", "s9-test")
+
+# the mean-vs-p50 trap: request means print differently from the aggregate p50 at 0.1 precision
+DATA = {
+    SRC_A: {"a-1000": [19.22, 14.22, 14.08], "a-2000": [10.0, 11.0, 12.5]},     # means 15.84 / 11.17
+    SRC_B: {"b-1000": [113.78, 106.21, 110.51], "b-2000": [61.15, 70.19, 70.48]},  # 110.17 / 67.27
+}
+MEANS = {"A": {"1000": "15.8", "2000": "11.2"}, "B": {"1000": "110.2", "2000": "67.3"}}
+P50S = {"A": {"1000": "14.2", "2000": "11.0"}, "B": {"1000": "110.5", "2000": "70.2"}}
+
+
+def sh(*args, cwd=REPO):
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false",
+                    "-c", "core.hooksPath=/dev/null", *args], cwd=cwd, check=True, capture_output=True)
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def rows_text(groups, extra_rows=()):
+    out = []
+    for lab, vals in groups.items():
+        for i, v in enumerate(vals):
+            out.append({"kind": "request", "label": lab, "rep": i, "decode_tok_s": v, "prompt_tokens": int(lab.split("-")[1]),
+                        "flag": True})
+        s = sorted(vals)
+        out.append({"kind": "aggregate", "label": lab, "decode_tok_s_per_stream_p50": s[1]})
+    out.extend(extra_rows)
+    return "".join(json.dumps(r) + "\n" for r in out) + "not json, skipped\n"
+
+
+# ---- K4/K5 fixtures: timing rows (two arms), cold/warm rows, categorical quality scores
+SRC_C = f"{CAMP}/arm-c/results.jsonl"          # baseline arm, labels c-1000, c-2000
+SRC_D = f"{CAMP}/arm-d/results.jsonl"          # flag arm, labels d-1000, d-2000
+SRC_W = f"{CAMP}/coldwarm/results.jsonl"       # pf-cr1000, pf-cr2000, warm-cr1000, pf-cr1000-q8 (must stay out)
+SRC_QO = "campaigns/quality/q1/results/scores_orig.jsonl"
+SRC_QR = "campaigns/quality/q1/results/scores_regraded.jsonl"
+GEN = 101                                      # generated tokens per request
+TIMING = {   # label: (ttft_s per rep, generation seconds per rep, server decode_tok_s, prefill_tok_s)
+    "c-1000": ([1.0, 1.0, 1.0], [10.0, 9.0, 11.0], [10.2, 9.8, 10.0], [1000, 1010, 990]),
+    "c-2000": ([2.0, 2.2, 2.4], [12.5, 12.5, 12.5], [8.1, 7.9, 8.0], [900, 905, 895]),
+    "d-1000": ([1.5, 1.5, 1.5], [2.0, 2.0, 2.0], [50.5, 49.5, 50.0], [800, 810, 790]),
+    "d-2000": ([3.0, 3.0, 3.0], [4.0, 4.0, 4.0], [25.0, 25.0, 25.0], [700, 700, 700]),
+}
+COLDWARM = {"pf-cr1000": [10.0, 10.2, 9.8], "pf-cr2000": [20.0, 20.0, 20.0], "warm-cr1000": [1.0, 1.1, 0.9, 1.0],
+            "pf-cr1000-q8": [5.0, 5.0, 5.0]}
+SCORES = {   # config: {rep: [task scores]}
+    "orig": {"cfg-a": {0: [0.2, 0.3], 1: [0.25, 0.35]}, "cfg-b": {0: [0.1, 0.2], 1: [0.3, 0.2]}},
+    "regraded": {"cfg-a": {0: [0.7, 0.8], 1: [0.75, 0.75]}, "cfg-b": {0: [0.6, 0.6], 1: [0.7, 0.7]}},
+}
+
+
+def timing_text(prefix):
+    out = []
+    for lab, (tt, gt, dec, pf) in TIMING.items():
+        if not lab.startswith(prefix):
+            continue
+        for i in range(3):
+            out.append({"kind": "request", "label": lab, "rep": i, "ttft_s": tt[i], "total_s": round(tt[i] + gt[i], 6),
+                        "gen_tokens": GEN, "decode_tok_s": dec[i], "prefill_tok_s": pf[i]})
+        out.append({"kind": "aggregate", "label": lab, "decode_tok_s_per_stream_p50": sorted(dec)[1]})
+    return "".join(json.dumps(r) + "\n" for r in out)
+
+
+def coldwarm_text():
+    out = []
+    for lab, vals in COLDWARM.items():
+        for i, v in enumerate(vals):
+            out.append({"kind": "request", "label": lab, "rep": i, "ttft_s": v,
+                        "prefix_mode": "shared" if lab.startswith("warm") else "unique"})
+    return "".join(json.dumps(r) + "\n" for r in out)
+
+
+def scores_text(which):
+    out = []
+    for cfg, reps in SCORES[which].items():
+        for rep, vals in reps.items():
+            for t, v in enumerate(vals):
+                out.append({"config": cfg, "task_id": f"t{t}", "rep": rep, "score": v})
+    return "".join(json.dumps(r) + "\n" for r in out)
+
+
+def make_repo():
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    os.makedirs(REPO)
+    sh("init", "-q")
+    for rel, groups in DATA.items():
+        write(os.path.join(REPO, rel), rows_text(groups))
+    write(os.path.join(REPO, SRC_C), timing_text("c-"))
+    write(os.path.join(REPO, SRC_D), timing_text("d-"))
+    write(os.path.join(REPO, SRC_W), coldwarm_text())
+    write(os.path.join(REPO, SRC_QO), scores_text("orig"))
+    write(os.path.join(REPO, SRC_QR), scores_text("regraded"))
+    write(os.path.join(REPO, "README"), "scratch\n")
+    sh("add", "-A")
+    sh("commit", "-q", "-m", "init")
+    # files that must be refused (left uncommitted on purpose)
+    write(os.path.join(REPO, "campaigns/perf/c1/tmp/raw.jsonl"), rows_text(DATA[SRC_A]))
+    write(os.path.join(REPO, "campaigns/perf/c1/var/state.jsonl"), rows_text(DATA[SRC_A]))
+    write(os.path.join(REPO, f"{CAMP}/arm-new/results.jsonl"), rows_text(DATA[SRC_A]))
+    write(os.path.join(SCRATCH, "outside", "rows.jsonl"), rows_text(DATA[SRC_A]))
+    os.symlink(os.path.join(SCRATCH, "outside", "rows.jsonl"), os.path.join(REPO, CAMP, "escape.jsonl"))
+    os.symlink(os.path.join(REPO, "campaigns/perf/c1/tmp"), os.path.join(REPO, CAMP, "linked"))
+
+
+def base_spec(stat="mean", expect=None, feed=True, **panel_extra):
+    pan = {"metric": "decode_tok_s", "stat": stat, "reps": "dots", "unit": "tok/s", "fmt": "{:.1f}", "label": "decode"}
+    if stat == "aggregate_field":
+        pan.pop("reps")
+        pan["field"] = "decode_tok_s_per_stream_p50"
+    pan.update(panel_extra)
+    exp = copy.deepcopy(MEANS if expect is None else expect)
+    fig = {
+        "id": "F1", "form": "bars", "preset": "article",
+        "title": "Synthetic decode A/B: 15.8 → 110.2 tok/s at 1k",
+        "subtitle": "Mean of 3 requests (dots: each request)",
+        "footer": "synthetic campaign c1 · 2 depths, no fit",
+        "where": {"kind": "request"},
+        "x": {"from_label": "-(\\d+)$", "name": "context (tokens)", "fmt": "{:,.0f}k", "scale": 0.001},
+        "series": [{"name": "A default", "source": "a", "label_prefix": "a-", "color": "grey"},
+                   {"name": "B flag", "source": "b", "label_prefix": "b-", "color": "accent1"}],
+        "panels": [pan],
+        "expect": {"decode_tok_s": {"A default": exp["A"], "B flag": exp["B"]}},
+        "annotations": [{"panel": 0, "series": "B flag", "x": 1000, "text": "7.0× (INFERRED: 110.2 / 15.8)"}],
+        "refs": [{"panel": 0, "value": 100, "label": "target 100 (CLAIMED)"}],
+        "alt": "Horizontal bars at 1k and 2k tokens: A at 15.8 and 11.2, B at 110.2 and 67.3 tokens per second.",
+    }
+    if feed:
+        fig["feed"] = {"preset": "feed-1x1", "x": [1000], "title": "Flag: decode 15.8 → 110.2 tok/s",
+                       "subtitle": "synthetic, 1k context", "footer": "synthetic campaign c1",
+                       "alt": "Two bars at 1k: A 15.8, B 110.2 tokens per second."}
+    return {"article": "S9.9 test", "sources": {"a": SRC_A, "b": SRC_B}, "figures": [fig]}
+
+
+def put_spec(spec, name="figures.json"):
+    p = os.path.join(SPEC_DIR, name)
+    write(p, json.dumps(spec, ensure_ascii=False, indent=1))
+    return p
+
+
+def rb(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def rt(path):
+    return rb(path).decode("utf-8")
+
+
+def run_cli(*argv):
+    err, out = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out):
+        rc = FG.main(list(argv))
+    return rc, out.getvalue(), err.getvalue()
+
+
+def svg_texts(path):
+    root = ET.parse(path).getroot()
+    return root, ["".join(t.itertext()) for t in root.iter(SVG_NS + "text")]
+
+
+class FiguresTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+        cls.spec = put_spec(base_spec())
+        cls.out = os.path.join(SPEC_DIR, "img")
+        cls.rc, cls.stdout, cls.stderr = run_cli("render", "--spec", cls.spec)
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def out_for(self, name):
+        return os.path.join(SCRATCH, "out-" + name)
+
+    # ---------------------------------------------------------------- happy path
+    def test_mean_render_passes_and_writes_outputs(self):
+        self.assertEqual(self.rc, 0, self.stderr)
+        for f in ("F1.svg", "F1-feed.svg", "F1-table.md", "values.md", "sources.json"):
+            self.assertTrue(os.path.exists(os.path.join(self.out, f)), f)
+        for f in ("F1.svg", "F1-feed.svg"):
+            root, _ = svg_texts(os.path.join(self.out, f))
+            self.assertEqual(root.tag, SVG_NS + "svg")
+            self.assertEqual(root.get("role"), "img")
+            self.assertTrue(root.find(SVG_NS + "title").text)
+            self.assertTrue(root.find(SVG_NS + "desc").text)
+            self.assertIn("-title", root.get("aria-labelledby"))
+
+    def test_every_printed_value_in_svg_and_values_md(self):
+        _, tx = svg_texts(os.path.join(self.out, "F1.svg"))
+        joined = "\n".join(tx)
+        md = rt(os.path.join(self.out, "values.md"))
+        lines = md.splitlines()
+        for ser, src, pre in (("A", SRC_A, "a-"), ("B", SRC_B, "b-")):
+            for x, printed in MEANS[ser].items():
+                self.assertIn(f"{printed} tok/s", joined)
+                row = [l for l in lines if l.startswith(f"| {printed} |")]
+                self.assertEqual(len(row), 1, (printed, row))
+                self.assertIn(f"`{src}`", row[0])
+                self.assertIn(f"{pre}{x}", row[0])
+                self.assertIn("MEASURED", row[0])
+                self.assertIn("mean of 3 rows (kind=request)", row[0])
+                self.assertIn(f"ok ({printed})", row[0])
+        for t in ("7.0× (INFERRED: 110.2 / 15.8)", "target 100 (CLAIMED)"):
+            self.assertIn(t, joined)
+            self.assertTrue(any(l.startswith(f"| {t} |") and ("INFERRED" in l or "CLAIMED" in l) for l in lines), t)
+        _, ftx = svg_texts(os.path.join(self.out, "F1-feed.svg"))
+        self.assertIn("15.8 tok/s", ftx)
+        self.assertIn("110.2 tok/s", ftx)
+        self.assertNotIn("67.3 tok/s", ftx)                     # feed shows x=1000 only
+        twin = rt(os.path.join(self.out, "F1-table.md"))
+        self.assertIn("| 1k | 15.8 | 110.2 |", twin)
+        self.assertIn("| 2k | 11.2 | 67.3 |", twin)
+
+    def test_rep_dot_count_equals_request_rows(self):
+        root, _ = svg_texts(os.path.join(self.out, "F1.svg"))
+        dots = [c for c in root.iter(SVG_NS + "circle") if c.get("data-kind") == "rep-dot"]
+        n_req = sum(len(v) for g in DATA.values() for v in g.values())
+        self.assertEqual(len(dots), n_req)
+        per = {}
+        for d in dots:
+            per[(d.get("data-series"), d.get("data-x"))] = per.get((d.get("data-series"), d.get("data-x")), 0) + 1
+        self.assertEqual(set(per.values()), {3})
+        self.assertEqual(len(per), 4)
+
+    def test_every_mark_has_a_title(self):
+        for f in ("F1.svg", "F1-feed.svg"):
+            root, _ = svg_texts(os.path.join(self.out, f))
+            marks = [e for e in root.iter() if e.get("data-kind")]
+            self.assertTrue(marks)
+            for e in marks:
+                t = e.find(SVG_NS + "title")
+                self.assertTrue(t is not None and t.text, (f, e.attrib))
+            bars = [e for e in marks if e.get("data-kind") == "bar"]
+            for b in bars:
+                self.assertIn("mean of 3 rows", b.find(SVG_NS + "title").text)   # tooltip names the statistic
+
+    def test_feed_fonts_margin_and_light_only(self):
+        p = os.path.join(self.out, "F1-feed.svg")
+        raw = rt(p)
+        self.assertNotIn("@media", raw)
+        root, _ = svg_texts(p)
+        self.assertEqual((root.get("width"), root.get("height")), ("540", "540"))
+        pre = SK.PRESETS["feed-1x1"]
+        m, W, H = pre["margin"], pre["width"], pre["height"]
+        lo = min(pre["mins"].values())
+        for t in root.iter(SVG_NS + "text"):
+            fs = float(t.get("font-size"))
+            self.assertGreaterEqual(fs, lo, t.text)
+            s = "".join(t.itertext())
+            w = (SK.text_wb if t.get("font-weight") == "600" or t.get("class") == "t" else SK.text_w)(s, fs)
+            x = float(t.get("x"))
+            a = t.get("text-anchor")
+            x0 = x - (w if a == "end" else w / 2 if a == "middle" else 0)
+            self.assertGreaterEqual(x0, m - 0.5, s)
+            self.assertLessEqual(x0 + w, W - m + 0.5, s)
+            y = float(t.get("y"))
+            self.assertGreaterEqual(y - fs * 0.8, m - 0.5, s)
+            self.assertLessEqual(y + fs * 0.25, H - m + 0.5, s)
+        titles = [t for t in root.iter(SVG_NS + "text") if t.get("class") == "t" and float(t.get("font-size")) >= 28]
+        self.assertTrue(titles)
+
+    def test_article_is_theme_aware_640(self):
+        raw = rt(os.path.join(self.out, "F1.svg"))
+        self.assertIn("prefers-color-scheme:dark", raw)
+        root, _ = svg_texts(os.path.join(self.out, "F1.svg"))
+        self.assertEqual(root.get("width"), "640")
+        for t in root.iter(SVG_NS + "text"):
+            self.assertGreaterEqual(float(t.get("font-size")), 14)
+
+    def test_sources_json_sha256(self):
+        src = json.loads(rt(os.path.join(self.out, "sources.json")))
+        self.assertFalse(src["draft"])
+        self.assertEqual(sorted(i["path"] for i in src["inputs"]), sorted([SRC_A, SRC_B]))
+        for ent in src["inputs"]:
+            raw = rb(os.path.join(REPO, ent["path"]))
+            self.assertEqual(ent["sha256"], hashlib.sha256(raw).hexdigest())
+            self.assertEqual(ent["git"], "tracked")
+        self.assertEqual(src["spec"]["sha256"], hashlib.sha256(rb(self.spec)).hexdigest())
+        self.assertEqual(src["spec"]["path"], "docs/articles/s9-test/figures.json")
+        for o in src["outputs"]:
+            raw = rb(os.path.join(self.out, o["path"]))
+            self.assertEqual(o["sha256"], hashlib.sha256(raw).hexdigest(), o["path"])
+        self.assertEqual(src["png"], [])
+
+    def test_render_is_byte_stable(self):
+        out = self.out_for("stable")
+        rc, _, err = run_cli("render", "--spec", self.spec, "--out", out)
+        self.assertEqual(rc, 0, err)
+        for f in ("F1.svg", "F1-feed.svg", "values.md", "F1-table.md"):
+            self.assertEqual(rb(os.path.join(out, f)), rb(os.path.join(self.out, f)), f)
+
+    # ---------------------------------------------------------------- the p50 trap
+    def test_mean_vs_p50_trap(self):
+        sp = put_spec(base_spec(stat="aggregate_field"), "p50.json")
+        out = self.out_for("p50")
+        rc, _, err = run_cli("check", "--spec", sp)
+        self.assertEqual(rc, 5, err)
+        self.assertIn("expected '15.8', computed '14.2'", err)
+        self.assertIn("decode_tok_s_per_stream_p50", err)
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 5)
+        self.assertFalse(os.path.exists(out))                   # nothing written
+        # the median of the request rows lands on the same wrong values
+        sp = put_spec(base_spec(stat="median"), "median.json")
+        self.assertEqual(run_cli("check", "--spec", sp)[0], 5)
+        # the mean passes (setUpClass) — and the aggregate field passes only against p50 expectations,
+        # with the footer saying what it is
+        sp = put_spec(base_spec(stat="aggregate_field", expect=P50S), "p50ok.json")
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 0, err)
+        _, tx = svg_texts(os.path.join(out, "F1.svg"))
+        self.assertIn("aggregate rows (not a mean of requests)", " ".join(tx))
+        self.assertIn("of the aggregate row", rt(os.path.join(out, "values.md")))
+
+    # ---------------------------------------------------------------- refusals
+    def test_tmp_var_escape_and_symlinks_refused(self):
+        for rel, needle in (("campaigns/perf/c1/tmp/raw.jsonl", "tmp/"),
+                            ("campaigns/perf/c1/var/state.jsonl", "var/"),
+                            ("campaigns/perf/c1/results/./../tmp/raw.jsonl", "tmp/"),
+                            ("../outside/rows.jsonl", "escapes"),
+                            (f"{CAMP}/escape.jsonl", "outside the repo"),
+                            (f"{CAMP}/linked/raw.jsonl", "into a tmp/")):
+            with self.assertRaises(FG.SpecError, msg=rel) as cm:
+                FG.resolve(REPO, rel)
+            self.assertIn(needle, str(cm.exception), rel)
+            spec = base_spec()
+            spec["sources"]["a"] = rel
+            sp = put_spec(spec, "refused.json")
+            out = self.out_for("refused")
+            rc, _, err = run_cli("render", "--spec", sp, "--out", out, "--draft")   # --draft never admits these
+            self.assertEqual(rc, 2, (rel, err))
+            self.assertFalse(os.path.exists(out))
+        self.assertTrue(FG.resolve(REPO, f"{CAMP}/arm-a/results.jsonl")[0].endswith("results.jsonl"))
+
+    def test_untracked_input_needs_draft(self):
+        spec = base_spec()
+        spec["sources"]["a"] = f"{CAMP}/arm-new/results.jsonl"
+        sp = put_spec(spec, "untracked.json")
+        out = self.out_for("untracked")
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 2)
+        self.assertIn("not committed (untracked)", err)
+        self.assertFalse(os.path.exists(out))
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out, "--draft")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("WARN DRAFT", err)
+        self.assertTrue(json.loads(rt(os.path.join(out, "sources.json")))["draft"])
+        self.assertIn("DRAFT render", rt(os.path.join(out, "values.md")))
+
+    def test_modified_tracked_input_refused(self):
+        p = os.path.join(REPO, SRC_B)
+        orig = rt(p)
+        try:
+            write(p, orig + json.dumps({"kind": "note"}) + "\n")
+            rc, _, err = run_cli("check", "--spec", self.spec)
+            self.assertEqual(rc, 2)
+            self.assertIn("not committed (modified)", err)
+        finally:
+            write(p, orig)
+        self.assertEqual(run_cli("check", "--spec", self.spec)[0], 0)
+
+    def test_check_writes_nothing(self):
+        sp = put_spec(base_spec(), "checkonly.json")
+        before = sorted(os.listdir(SPEC_DIR))
+        rc, out, err = run_cli("check", "--spec", sp)
+        self.assertEqual(rc, 0, err)
+        self.assertIn("nothing written", out)
+        self.assertEqual(sorted(os.listdir(SPEC_DIR)), before)
+
+    # ---------------------------------------------------------------- spec and layout errors
+    def test_spec_errors_exit_2(self):
+        def broken(fn):
+            s = base_spec()
+            fn(s["figures"][0], s)
+            return put_spec(s, "broken.json")
+        cases = {
+            "missing 'stat'": lambda f, s: f["panels"][0].pop("stat"),
+            "unknown form": lambda f, s: f.update(form="pie"),
+            "unknown source": lambda f, s: f["series"][0].update(source="zz"),
+            "unknown series": lambda f, s: f["expect"]["decode_tok_s"].update(Z={"1000": "1"}),
+            "provenance": lambda f, s: f["annotations"][0].update(text="7.0×"),
+            "unknown derived": lambda f, s: f["panels"][0].update(derived="no_such_series"),
+            "unknown colour": lambda f, s: f["series"][0].update(color="red"),
+            "printed text as a string": lambda f, s: f["expect"]["decode_tok_s"]["A default"].update({"1000": 15.8}),
+            "one of 'from_label'": lambda f, s: f["x"].update(field="prompt_tokens"),
+            "unknown stat": lambda f, s: f["panels"][0].update(stat="p50"),
+            "not among the figure's x values": lambda f, s: f["feed"].update(x=[5000]),
+            "panel(s)": lambda f, s: f["panels"].append(copy.deepcopy(f["panels"][0])),
+            "unknown figure id": None,
+        }
+        for needle, fn in cases.items():
+            if fn is None:
+                rc, _, err = run_cli("check", "--spec", self.spec, "--only", "F7")
+            else:
+                rc, _, err = run_cli("check", "--spec", broken(fn))
+            self.assertEqual(rc, 2, (needle, err))
+            self.assertIn(needle, err, needle)
+
+    def test_layout_error_names_label_and_short_labels(self):
+        s = base_spec()
+        s["figures"][0]["series"][1]["name"] = "B flag with a very long descriptive backend label"
+        s["figures"][0]["expect"]["decode_tok_s"] = {"B flag with a very long descriptive backend label": MEANS["B"]}
+        s["figures"][0]["annotations"][0]["series"] = "B flag with a very long descriptive backend label"
+        sp = put_spec(s, "layout.json")
+        rc, _, err = run_cli("check", "--spec", sp)
+        self.assertEqual(rc, 6, err)
+        self.assertIn("short_labels", err)
+        self.assertIn("very long descriptive", err)
+        s["figures"][0]["short_labels"] = {"B flag with a very long descriptive backend label": "B flag"}
+        sp = put_spec(s, "layout.json")
+        rc, _, err = run_cli("check", "--spec", sp)
+        self.assertEqual(rc, 0, err)
+
+    def test_missing_expect_is_warned(self):
+        s = base_spec()
+        del s["figures"][0]["expect"]["decode_tok_s"]["B flag"]
+        rc, _, err = run_cli("check", "--spec", put_spec(s, "noexpect.json"))
+        self.assertEqual(rc, 0)
+        self.assertIn("has no `expect` entry", err)
+
+    # ---------------------------------------------------------------- row engine
+    def test_row_engine_semantics(self):
+        rows = [{"kind": "request", "label": "a-1", "c": 1, "v": 1.0}, {"kind": "request", "label": "b-1", "c": 2, "v": 3.0},
+                {"kind": "aggregate", "label": "a-1", "v": 9.0}, {"kind": "request", "label": "a-2", "v": True}]
+        self.assertEqual(len(FG.select_rows(rows, {"kind": "request"})), 3)
+        self.assertEqual(len(FG.select_rows(rows, {"c": 1})), 1)          # str(1) == "1", as articles.py --where
+        self.assertEqual(len(FG.select_rows(rows, {"c": "1"})), 1)
+        self.assertEqual(len(FG.select_rows(rows, None, {"label": "a-"})), 3)
+        self.assertEqual(list(FG.group_rows(rows)), ["a-1", "b-1", "a-2"])
+        c = FG.compute_stat([{"v": 1.0, "rep": 0}, {"v": 2.0, "rep": 1}, {"v": True}, {"v": float("nan")}], "v", "mean")
+        self.assertEqual((c["value"], c["n"], len(c["dots"])), (1.5, 2, 2))       # bool and NaN skipped
+        self.assertEqual(FG.compute_stat([{"v": 1}, {"v": 5}, {"v": 2}], "v", "median")["value"], 2)
+        rm = FG.compute_stat([{"rep": 0, "v": 1}, {"rep": 0, "v": 3}, {"rep": 1, "v": 10}], "v", "rep_mean")
+        self.assertEqual((rm["value"], rm["n"], [d[1] for d in rm["dots"]]), (6.0, 2, [2.0, 10.0]))
+        with self.assertRaises(FG.SpecError):
+            FG.compute_stat([{"f": 1}, {"f": 2}], "v", "aggregate_field", field="f")   # two rows: ambiguous
+
+    def test_rounding_half_even_default_and_half_up_option(self):
+        self.assertEqual(FG.fmt_value("{:,.0f}", 3678.5), "3,678")                 # Python: exact tie to even
+        self.assertEqual(FG.fmt_value("{:,.0f}", 3678.5, "half_up"), "3,679")      # as a reader rounds the row
+        self.assertEqual(FG.fmt_value("{:.1f}", 15.85, "half_up"), "15.9")         # repr 15.85, binary 15.8499…
+        self.assertEqual(FG.fmt_value("{:.1f}", 15.85), "15.8")
+        self.assertEqual(FG.fmt_value("{:.1f}×", 6.6193, "half_up"), "6.6×")
+        self.assertEqual(FG.fmt_value("{:g}", 2.5, "half_up"), "2.5")             # not fixed-point: unchanged
+        s = base_spec()
+        s["rounding"] = "nearest"
+        rc, _, err = run_cli("check", "--spec", put_spec(s, "rounding.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("rounding", err)
+
+    def test_x_from_field(self):
+        s = base_spec(feed=False)
+        s["figures"][0]["x"] = {"field": "prompt_tokens", "name": "prompt", "fmt": "{:,.0f}k", "scale": 0.001}
+        rc, _, err = run_cli("check", "--spec", put_spec(s, "xfield.json"))
+        self.assertEqual(rc, 0, err)
+
+
+# ==================================================================== K4 forms, K5 derived series, --png
+NO_BROWSER = os.environ.get("FIGURES_NO_BROWSER") == "1"
+TWO_ARMS = [{"name": "base", "source": "c", "label_prefix": "c-", "color": "grey"},
+            {"name": "flag", "source": "d", "label_prefix": "d-", "color": "accent1"}]
+XK = {"from_label": "-(\\d+)$", "name": "context (tokens)", "fmt": "{:,.0f}k", "scale": 0.001}
+
+
+def spec_of(*figs):
+    return {"article": "S9.9 forms", "figures": list(figs),
+            "sources": {"c": SRC_C, "d": SRC_D, "w": SRC_W, "qo": SRC_QO, "qr": SRC_QR}}
+
+
+def fig_paired(**kw):
+    f = {"id": "P1", "form": "paired_bars", "preset": "article",
+         "title": "Flag: decode 10.0 → 50.0 tok/s at 1k, prefill cost beside",
+         "subtitle": "Mean of 3 requests (dots: each request)", "footer": "synthetic campaign c1 · 2 depths, no fit",
+         "where": {"kind": "request"}, "x": dict(XK), "series": copy.deepcopy(TWO_ARMS),
+         "panels": [{"metric": "decode_tok_s", "stat": "mean", "reps": "dots", "fmt": "{:.1f}", "unit": "tok/s",
+                     "label": "decode"},
+                    {"metric": "prefill_tok_s", "stat": "mean", "reps": "dots", "fmt": "{:,.0f}", "unit": "tok/s",
+                     "label": "prefill"}],
+         "expect": {"decode_tok_s": {"base": {"1000": "10.0", "2000": "8.0"}, "flag": {"1000": "50.0", "2000": "25.0"}},
+                    "prefill_tok_s": {"base": {"1000": "1,000", "2000": "900"}, "flag": {"1000": "800", "2000": "700"}}},
+         "annotations": [{"panel": 0, "series": "flag", "x": 1000, "derive": {"fn": "ratio", "of": ["flag", "base"]},
+                          "fmt": "{:.1f}×", "text": "{value} (INFERRED: {a} / {b})", "expect": "5.0×"}],
+         "refs": [{"panel": 0, "series": "base", "x": 1000, "value": 8, "label": "floor 8 (CLAIMED)"}],
+         "alt": "Paired bars at 1k and 2k: base 10.0 and 8.0, flag 50.0 and 25.0 tokens per second; prefill beside.",
+         "feed": {"preset": "feed-1x1", "x": [1000], "panels": [0], "title": "Flag: decode 10.0 → 50.0 tok/s",
+                  "subtitle": "synthetic, 1k context", "footer": "synthetic campaign c1",
+                  "alt": "Two bars at 1k: base 10.0, flag 50.0 tokens per second."}}
+    f.update(kw)
+    return f
+
+
+def fig_dumbbell(**kw):
+    f = {"id": "D1", "form": "dumbbell_pair", "preset": "article",
+         "title": "Prefix cache: time to first token 10.00 → 1.00 s at 1k",
+         "subtitle": "Mean of 3 cold and 4 warm requests (dots: each request)", "footer": "synthetic campaign c1",
+         "where": {"kind": "request"}, "x": {"from_label": "cr(\\d+)$", "name": "prompt", "fmt": "{:,.0f}k",
+                                              "scale": 0.001},
+         "series": [{"name": "cold", "source": "w", "labels": ["pf-cr1000", "pf-cr2000"], "color": "accent1"},
+                    {"name": "warm", "source": "w", "labels": ["warm-cr1000"], "color": "accent1"}],
+         "panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "label": "time to first token",
+                     "reps": "dots"}],
+         "expect": {"ttft_s": {"cold": {"1000": "10.00", "2000": "20.00"}, "warm": {"1000": "1.00"}}},
+         "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)",
+                   "expect": {"1000": "10.0×"}},
+         "missing_text": "cold only",
+         "alt": "Dumbbells: at 1k cold 10.00 s to warm 1.00 s; at 2k cold only, 20.00 s.",
+         "feed": {"preset": "feed-4x5", "x": [1000], "title": "Prefix cache: 10.00 → 1.00 s",
+                  "footer": "synthetic campaign c1", "alt": "Cold 10.00 s, warm 1.00 s at 1k."}}
+    f.update(kw)
+    return f
+
+
+def fig_scores(**kw):
+    f = {"id": "Q1", "form": "dumbbell_pair", "preset": "article",
+         "title": "Same answers, two graders: 27.5 → 75.0 on cfg-a",
+         "footer": "synthetic quality campaign q1", "x": {"group": "config", "name": "cell"},
+         "series": [{"name": "voided", "source": "qo", "color": "accent6"},
+                    {"name": "clean", "source": "qr", "color": "accent2"}],
+         "panels": [{"metric": "score", "stat": "rep_mean", "scale": 100, "domain": [0, 100], "fmt": "{:.1f}",
+                     "label": "score (0–100)", "reps": "dots"}],
+         "expect": {"score": {"voided": {"cfg-a": "27.5", "cfg-b": "20.0"}, "clean": {"cfg-a": "75.0", "cfg-b": "65.0"}}},
+         "delta": {"fn": "difference", "of": ["clean", "voided"], "fmt": "+{:.1f}", "text": "{value} pts (INFERRED)",
+                   "expect": {"cfg-a": "+47.5", "cfg-b": "+45.0"}},
+         "alt": "Two cells: cfg-a 27.5 to 75.0, cfg-b 20.0 to 65.0 on a 0 to 100 axis."}
+    f.update(kw)
+    return f
+
+
+def fig_strip(**kw):
+    f = {"id": "S1", "form": "dot_strip", "preset": "article",
+         "title": "Base arm decodes 10.07 / 8.00 tok/s by the client clock",
+         "footer": "synthetic campaign c1 · 2 depths, no fit", "where": {"kind": "request"}, "x": dict(XK),
+         "series": [{"name": "base", "source": "c", "label_prefix": "c-", "color": "accent2"}],
+         "panels": [{"derived": "client_decode", "stat": "mean", "reps": "dots", "fmt": "{:.2f}", "unit": "tok/s",
+                     "label": "client-clock decode"}],
+         "expect": {"client_decode": {"base": {"1000": "10.07", "2000": "8.00"}}},
+         "refs": [{"panel": 0, "value": 9, "label": "target 9 tok/s (CLAIMED)"}],
+         "alt": "Dot strip, two rows: means 10.07 and 8.00 tokens per second, dashed line at 9.",
+         "feed": {"preset": "feed-1x1", "title": "Client-clock decode", "footer": "synthetic c1",
+                  "alt": "Means 10.07 and 8.00."}}
+    f.update(kw)
+    return f
+
+
+def fig_split(**kw):
+    f = {"id": "T1", "form": "stacked_split", "preset": "article",
+         "title": "Where a request's time goes: 11.0 → 3.5 s at 1k",
+         "footer": "synthetic campaign c1", "where": {"kind": "request"}, "x": dict(XK),
+         "series": copy.deepcopy(TWO_ARMS),
+         "panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "label": "prompt (TTFT)",
+                     "color": "grey"},
+                    {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "label": "generation",
+                     "color": "accent1"}],
+         "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s",
+                   "expect": {"base": {"1000": "11.0", "2000": "14.7"}, "flag": {"1000": "3.5", "2000": "7.0"}}},
+         "expect": {"ttft_s": {"base": {"1000": "1.0", "2000": "2.2"}, "flag": {"1000": "1.5", "2000": "3.0"}},
+                    "gen_time": {"base": {"1000": "10.0", "2000": "12.5"}, "flag": {"1000": "2.0", "2000": "4.0"}}},
+         "alt": "Stacked bars: totals 11.0 vs 3.5 s at 1k and 14.7 vs 7.0 s at 2k.",
+         "feed": {"preset": "feed-4x5", "x": [1000], "title": "11.0 → 3.5 s at 1k", "footer": "synthetic c1",
+                  "alt": "Totals 11.0 and 3.5 s."}}
+    f.update(kw)
+    return f
+
+
+def fig_cross(**kw):
+    cross = {"fn": "crossing", "panel": "model", "of": ["base", "flag"]}
+    f = {"id": "X1", "form": "crossing", "preset": "article",
+         "title": "The flag pays once a reply passes about 7 tokens at 1k, 10 at 2k",
+         "footer": "Lines are INFERRED (constant decode rate); dots are MEASURED means of 3 requests",
+         "where": {"kind": "request"}, "x": dict(XK), "series": copy.deepcopy(TWO_ARMS),
+         "panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, GEN], "fmt": "{:.2f}",
+                     "unit": "s", "label": "request time"},
+                    {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "label": "measured total"}],
+         "expect": {"total_s": {"base": {"1000": "11.0", "2000": "14.7"}, "flag": {"1000": "3.5", "2000": "7.0"}}},
+         "annotations": [{"x": 1000, "derive": dict(cross), "fmt": "{:.0f}", "text": "pays after ~{value} tokens",
+                          "expect": "7"},
+                         {"x": 2000, "derive": dict(cross), "fmt": "{:.0f}", "text": "pays after ~{value} tokens",
+                          "expect": "10"}],
+         "alt": "Two panels of request time against reply length; crossings at about 7 and 10 tokens."}
+    f.update(kw)
+    return f
+
+
+def assert_inside_preset(tc, path):
+    """Every text of a feed SVG: font >= preset minimum, box inside the safe margin (recomputed from the SVG)."""
+    root, _ = svg_texts(path)
+    pre = SK.PRESETS[root.get("data-preset")]
+    tc.assertNotIn("@media", rt(path))
+    m, W, H = pre["margin"], pre["width"], pre["height"]
+    tc.assertEqual((int(root.get("width")), int(root.get("height"))), (W, H))
+    for t in root.iter(SVG_NS + "text"):
+        fs = float(t.get("font-size"))
+        tc.assertGreaterEqual(fs, min(pre["mins"].values()), t.text)
+        s = "".join(t.itertext())
+        w = (SK.text_wb if t.get("font-weight") == "600" or t.get("class") == "t" else SK.text_w)(s, fs)
+        x, a = float(t.get("x")), t.get("text-anchor")
+        x0 = x - (w if a == "end" else w / 2 if a == "middle" else 0)
+        tc.assertGreaterEqual(x0, m - 0.5, s)
+        tc.assertLessEqual(x0 + w, W - m + 0.5, s)
+        y = float(t.get("y"))
+        tc.assertGreaterEqual(y - fs * 0.8, m - 0.5, s)
+        tc.assertLessEqual(y + fs * 0.25, H - m + 0.5, s)
+
+
+class FormsTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def render(self, fig, name):
+        sp = put_spec(spec_of(fig), f"{name}.json")
+        out = os.path.join(SCRATCH, "out-" + name)
+        rc, so, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 0, err)
+        return sp, out, err
+
+    def marks(self, path):
+        root, tx = svg_texts(path)
+        kinds = {}
+        for e in root.iter():
+            if e.get("data-kind"):
+                t = e.find(SVG_NS + "title")
+                self.assertTrue(t is not None and t.text, (path, e.attrib))
+                kinds.setdefault(e.get("data-kind"), []).append(e)
+        return kinds, tx
+
+    def coverage(self, sp):
+        """Every printed text of every variant is in values.md and in an SVG text element."""
+        D, rendered = FG.build(sp)
+        md = FG.values_md(D, rendered)
+        for F, outs in rendered:
+            for v, _, printed in outs:
+                tx = " | ".join(v["texts"])
+                self.assertTrue(printed)
+                for p in printed:
+                    self.assertIn(p["text"], md, (v["uid"], p))
+                    self.assertIn(p["text"], tx, (v["uid"], p))
+        return md
+
+    # ---------------------------------------------------------------- paired_bars
+    def test_paired_bars_two_panels_dots_ref_tick_ratio(self):
+        sp, out, err = self.render(fig_paired(), "paired")
+        k, tx = self.marks(os.path.join(out, "P1.svg"))
+        self.assertEqual(len(k["bar"]), 8)                                   # 2 panels x 2 series x 2 x
+        self.assertEqual(len(k["rep-dot"]), 24)                              # one per request row
+        self.assertEqual(len(k["ref-tick"]), 1)
+        joined = " | ".join(tx)
+        for t in ("10.0", "8.0", "50.0", "25.0", "1,000", "900", "800", "700", "floor 8 (CLAIMED)",
+                  "5.0× (INFERRED: 50.0 / 10.0)", "decode (tok/s)", "prefill (tok/s)"):
+            self.assertIn(t, joined)
+        md = self.coverage(sp)
+        row = [l for l in md.splitlines() if l.startswith("| 5.0× (INFERRED: 50.0 / 10.0) |")]
+        self.assertEqual(len(row), 1, md)
+        self.assertIn("INFERRED", row[0])
+        self.assertIn("ratio", row[0])
+        self.assertIn("ok (5.0×)", row[0])
+        assert_inside_preset(self, os.path.join(out, "P1-feed.svg"))
+        fk, ftx = self.marks(os.path.join(out, "P1-feed.svg"))
+        self.assertEqual(len(fk["bar"]), 2)
+        self.assertNotIn("900", " ".join(ftx))                               # feed: decode panel, 1k only
+
+    def test_ratio_annotation_mismatch_exit_5(self):
+        f = fig_paired()
+        f["annotations"][0]["expect"] = "5.1×"
+        sp = put_spec(spec_of(f), "ratio-bad.json")
+        out = os.path.join(SCRATCH, "out-ratio-bad")
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 5, err)
+        self.assertIn("expected '5.1×', computed '5.0×'", err)
+        self.assertIn("ratio", err)
+        self.assertFalse(os.path.exists(out))
+        f["annotations"][0].pop("expect")                                    # unchecked: allowed, but warned
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "ratio-noexp.json"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("no `expect`", err)
+        f["annotations"][0]["text"] = "ratio is big"                         # no {value}: spec error
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "ratio-novalue.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("{value}", err)
+
+    def test_written_number_in_annotation_is_warned(self):
+        f = fig_paired()
+        f["annotations"] = [{"panel": 0, "series": "flag", "x": 1000, "text": "5.0× (INFERRED: 50.0 / 10.0)"}]
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "ratio-written.json"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("as written in the spec", err)
+
+    def test_inferred_panel_drawn_lighter_dashed_and_tagged(self):
+        f = fig_paired(feed=None)
+        f.pop("feed")
+        f["panels"] = [f["panels"][0], {"id": "step", "derived": "step_ms", "of": "decode_tok_s", "stat": "mean",
+                                        "reps": "dots",
+                                        "fmt": "{:.0f}", "unit": "ms", "label": "time per step",
+                                        "constant": {"base": {"value": 2.0, "provenance": "INFERRED", "source": "doc §3"},
+                                                     "flag": {"value": 3.0, "provenance": "INFERRED", "source": "doc §3"}}}]
+        f["expect"] = {"decode_tok_s": f["expect"]["decode_tok_s"],
+                       "step": {"base": {"1000": "200", "2000": "250"}, "flag": {"1000": "60", "2000": "120"}}}
+        sp, out, _ = self.render(f, "inferred")
+        k, tx = self.marks(os.path.join(out, "P1.svg"))
+        inf = [b for b in k["bar"] if b.get("data-provenance") == "INFERRED"]
+        self.assertEqual(len(inf), 4)
+        for b in inf:
+            self.assertTrue(b.get("stroke-dasharray"))
+            self.assertLess(float(b.get("fill-opacity")), 1)
+        dots = [d for d in k["rep-dot"] if d.get("data-provenance") == "INFERRED"]
+        self.assertEqual(len(dots), 12)                                      # per-row derived values: hollow
+        joined = " | ".join(tx)
+        self.assertIn("time per step (ms) · INFERRED", joined)
+        self.assertIn("INFERRED", rt(os.path.join(out, "values.md")))
+        md = rt(os.path.join(out, "values.md"))
+        self.assertIn("1000 × 2 (INFERRED, doc §3)", md)
+        self.assertTrue(any("dashed/lighter = INFERRED" in t for t in tx))   # footer note added
+        bad = copy.deepcopy(f)
+        bad["panels"][1]["constant"]["base"].pop("source")
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(bad), "const-nosource.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("source", err)
+
+    # ---------------------------------------------------------------- dumbbell_pair
+    def test_dumbbell_cold_warm(self):
+        sp, out, _ = self.render(fig_dumbbell(), "dumbbell")
+        k, tx = self.marks(os.path.join(out, "D1.svg"))
+        self.assertEqual(len(k["point-from"]), 2)
+        self.assertEqual(len(k["point-to"]), 1)
+        self.assertEqual(k["point-from"][0].get("fill"), "var(--surface)")  # hollow = from (cold)
+        self.assertNotEqual(k["point-to"][0].get("fill"), "var(--surface)")
+        self.assertEqual(len(k["connector"]), 1)
+        self.assertEqual(len(k["rep-dot"]), 3 + 3 + 4)                     # q8 label excluded by `labels`
+        joined = " | ".join(tx)
+        for t in ("10.00 → 1.00 s", "10.0× (INFERRED)", "20.00 s", "cold only", "cold", "warm"):
+            self.assertIn(t, joined)
+        self.assertNotIn("5.00", joined)
+        self.coverage(sp)
+        assert_inside_preset(self, os.path.join(out, "D1-feed.svg"))
+        # delta mismatch -> 5
+        f = fig_dumbbell()
+        f["delta"]["expect"]["1000"] = "13.7×"
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "dumbbell-bad.json"))
+        self.assertEqual(rc, 5, err)
+        self.assertIn("expected '13.7×', computed '10.0×'", err)
+        # a label_prefix would pull in pf-cr1000-q8, whose label has no x: refused, not silently dropped
+        f = fig_dumbbell()
+        f["series"][0] = {"name": "cold", "source": "w", "label_prefix": "pf-cr", "color": "accent1"}
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "dumbbell-prefix.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("pf-cr1000-q8", err)
+        f = fig_dumbbell(series=fig_dumbbell()["series"][:1])
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "dumbbell-one.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("exactly 2 series", err)
+
+    def test_dumbbell_categorical_scores_0_100(self):
+        sp, out, _ = self.render(fig_scores(), "scores")
+        k, tx = self.marks(os.path.join(out, "Q1.svg"))
+        self.assertEqual(len(k["point-from"]), 2)
+        self.assertEqual(len(k["point-to"]), 2)
+        self.assertEqual(len(k["rep-dot"]), 8)                               # per-rep means, 2 reps x 2 states x 2
+        joined = " | ".join(tx)
+        for t in ("cfg-a", "cfg-b", "27.5 → 75.0", "20.0 → 65.0", "+47.5 pts (INFERRED)", "+45.0 pts (INFERRED)",
+                  "100", "score (0–100)"):
+            self.assertIn(t, joined)
+        md = self.coverage(sp)
+        self.assertIn("mean of 2 per-rep means", md)
+        self.assertIn("×100", md)
+
+    # ---------------------------------------------------------------- dot_strip
+    def test_dot_strip_mean_tick_ref_line_client_decode(self):
+        sp, out, _ = self.render(fig_strip(), "strip")
+        k, tx = self.marks(os.path.join(out, "S1.svg"))
+        self.assertEqual(len(k["rep-dot"]), 6)
+        self.assertTrue(all(d.get("data-provenance") == "INFERRED" for d in k["rep-dot"]))
+        self.assertEqual(len(k["mean-tick"]), 2)
+        self.assertEqual(len(k["ref-line"]), 1)
+        joined = " | ".join(tx)
+        for t in ("10.07 tok/s", "8.00 tok/s", "target 9 tok/s (CLAIMED)", "1k", "2k"):
+            self.assertIn(t, joined)
+        md = self.coverage(sp)
+        self.assertIn("(gen_tokens − 1) / (total_s − ttft_s)", md)
+        assert_inside_preset(self, os.path.join(out, "S1-feed.svg"))
+
+    # ---------------------------------------------------------------- stacked_split
+    def test_stacked_split_totals(self):
+        sp, out, _ = self.render(fig_split(), "split")
+        k, tx = self.marks(os.path.join(out, "T1.svg"))
+        self.assertEqual(len(k["segment"]), 8)                               # 2 segments x 2 series x 2 x
+        joined = " | ".join(tx)
+        for t in ("11.0 s", "14.7 s", "3.5 s", "7.0 s", "prompt (TTFT)", "generation"):
+            self.assertIn(t, joined)
+        self.coverage(sp)
+        assert_inside_preset(self, os.path.join(out, "T1-feed.svg"))
+        f = fig_split()
+        f["total"]["expect"]["base"]["1000"] = "11.1"
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "split-bad.json"))
+        self.assertEqual(rc, 5, err)
+        f = fig_split()
+        f["total"]["metric"] = "prefill_tok_s"                               # segments do not add up to it
+        f["total"].pop("expect")
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "split-sum.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("do not add up", err)
+
+    # ---------------------------------------------------------------- crossing
+    def test_crossing_model_lines(self):
+        sp, out, _ = self.render(fig_cross(), "cross")
+        k, tx = self.marks(os.path.join(out, "X1.svg"))
+        self.assertEqual(len(k["model-line"]), 4)
+        self.assertTrue(all(l.get("stroke-dasharray") for l in k["model-line"]))
+        self.assertEqual(len(k["crossing"]), 2)
+        self.assertEqual(len(k["point"]), 4)                                 # measured means at n = 101
+        joined = " | ".join(tx)
+        for t in ("pays after ~7 tokens (INFERRED)", "pays after ~10 tokens (INFERRED)", "11.0 s", "3.5 s",
+                  "14.7 s", "7.0 s"):
+            self.assertIn(t, joined)
+        md = self.coverage(sp)
+        self.assertIn("T(n) = TTFT + (n − 1) / decode", md)
+        f = fig_cross()
+        f["annotations"][0]["expect"] = "6"
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "cross-bad.json"))
+        self.assertEqual(rc, 5, err)
+        self.assertIn("expected '6', computed '7'", err)
+
+
+class DerivedTest(unittest.TestCase):
+    """The K5 registry, called directly on rows."""
+
+    def rows(self, lab):
+        tt, gt, dec, pf = TIMING[lab]
+        return [{"label": lab, "rep": i, "ttft_s": tt[i], "total_s": tt[i] + gt[i], "gen_tokens": GEN,
+                 "decode_tok_s": dec[i]} for i in range(3)]
+
+    def test_registry_names(self):
+        for n in ("client_decode", "gen_time", "step_ms", "rate_model", "ratio", "difference", "pct_change",
+                  "crossing"):
+            self.assertIn(n, FG.DERIVED)
+            self.assertTrue(FG.DERIVED[n].formula)
+
+    def test_cell_series(self):
+        r = self.rows("c-1000")
+        c = FG.DERIVED["client_decode"].fn(r, {"stat": "mean"}, "base")
+        self.assertAlmostEqual(c["value"], (10 + 100 / 9 + 100 / 11) / 3)
+        self.assertEqual(len(c["dots"]), 3)
+        self.assertAlmostEqual(FG.DERIVED["gen_time"].fn(r, {"stat": "mean"}, "base")["value"], 10.0)
+        self.assertAlmostEqual(FG.DERIVED["gen_time"].fn(r, {"stat": "max"}, "base")["value"], 11.0)
+        pan = {"stat": "mean", "of": "decode_tok_s",
+               "constant": {"base": {"value": 2.0, "provenance": "INFERRED", "source": "doc"}}}
+        s = FG.DERIVED["step_ms"].fn(r, pan, "base")
+        self.assertAlmostEqual(s["value"], 200.0)
+        self.assertIn("1000 × 2", s["stat_text"])
+        pan["of"] = "client_decode"
+        self.assertAlmostEqual(FG.DERIVED["step_ms"].fn(r, pan, "base")["value"],
+                               2000 / ((10 + 100 / 9 + 100 / 11) / 3))
+        m = FG.DERIVED["rate_model"].fn(r, {"stat": "mean", "n": [1, GEN]}, "base")
+        b = (10 + 100 / 9 + 100 / 11) / 3
+        self.assertAlmostEqual(m["model"]["a"], 1.0)
+        self.assertAlmostEqual(m["model"]["b"], b)
+        self.assertAlmostEqual(m["value"], 1.0 + (GEN - 1) / b)
+        with self.assertRaises(FG.SpecError):
+            FG.DERIVED["step_ms"].fn(r, {"stat": "mean"}, "base")          # no constant
+
+    def test_pair_series(self):
+        sp = put_spec(spec_of(fig_cross(), fig_paired()), "pairs.json")
+        make_repo() if not os.path.exists(os.path.join(REPO, SRC_C)) else None
+        D = FG.load(sp)
+        X, P = D["figures"]
+        b = (10 + 100 / 9 + 100 / 11) / 3
+        cr = FG.DERIVED["crossing"].fn(X, 0, ["base", "flag"], 1000)
+        self.assertAlmostEqual(cr["value"], 1 + 0.5 / (1 / b - 1 / 50))
+        cr2 = FG.DERIVED["crossing"].fn(X, 0, ["base", "flag"], 2000)
+        self.assertAlmostEqual(cr2["value"], 1 + 0.8 / (1 / 8 - 1 / 25))
+        self.assertAlmostEqual(FG.DERIVED["ratio"].fn(P, 0, ["flag", "base"], 1000)["value"], 5.0)
+        self.assertAlmostEqual(FG.DERIVED["difference"].fn(P, 0, ["flag", "base"], 1000)["value"], 40.0)
+        self.assertAlmostEqual(FG.DERIVED["pct_change"].fn(P, 1, ["flag", "base"], 1000)["value"], -20.0)
+        with self.assertRaises(FG.SpecError):
+            FG.DERIVED["crossing"].fn(P, 0, ["base", "flag"], 1000)         # not a rate_model panel
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+
+class ReviewFixesTest(unittest.TestCase):
+    """The review of 2026-11-24 (59-opus-review-figure-tools): a figure never prints or omits something silently.
+    A spec item the form cannot draw, a value it cannot place or an input it does not use is a spec error."""
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def rc_of(self, fig, name, *extra, cmd="check"):
+        rc, _, err = run_cli(cmd, "--spec", put_spec(spec_of(fig), f"rv-{name}.json"), *extra)
+        return rc, err
+
+    def refused(self, fig, name, needle):
+        rc, err = self.rc_of(fig, name)
+        self.assertEqual(rc, 2, (name, err))
+        self.assertIn(needle, err, name)
+
+    # ---- 1: items a form does not draw are refused, per form
+    def test_01_items_the_form_does_not_draw_are_refused(self):
+        note = {"panel": 0, "series": "base", "x": 1000, "text": "note (MEASURED)"}
+        tick = {"panel": 0, "series": "base", "x": 1000, "value": 9, "label": "tick (CLAIMED)"}
+        line = {"panel": 0, "value": 40, "label": "line 40 (CLAIMED)"}
+        ratio = {"panel": 0, "x": 1000, "derive": {"fn": "ratio", "of": ["cold", "warm"]}, "fmt": "{:.1f}×",
+                 "text": "{value} (INFERRED)", "expect": "10.0×"}
+        self.refused(fig_strip(annotations=[note]), "strip-note", "dot_strip does not draw a written annotation")
+        self.refused(fig_strip(refs=[tick]), "strip-tick", "dot_strip does not draw a reference tick")
+        self.refused(fig_dumbbell(annotations=[ratio]), "dumb-ratio", "dumbbell_pair does not draw a derived annotation")
+        self.refused(fig_dumbbell(refs=[line]), "dumb-line", "dumbbell_pair does not draw a reference line")
+        self.refused(fig_split(annotations=[note]), "split-note", "stacked_split does not draw a written annotation")
+        self.refused(fig_split(refs=[line]), "split-line", "stacked_split does not draw a reference line")
+        self.refused(fig_cross(annotations=fig_cross()["annotations"] + [note]), "cross-note",
+                     "crossing does not draw a written annotation")
+        self.refused(fig_cross(refs=[line]), "cross-line", "crossing does not draw a reference line")
+        dup = fig_cross()
+        dup["annotations"].append(copy.deepcopy(dup["annotations"][0]))
+        self.refused(dup, "cross-dup", "two crossing annotations at x 1000")
+        # form-specific panel keys the form does not use
+        f = fig_split()
+        f["panels"][1]["reps"] = "dots"
+        self.refused(f, "split-reps", "stacked_split does not use panel key 'reps'")
+        f = fig_cross()
+        f["panels"][0]["domain"] = [0, 30]
+        self.refused(f, "cross-domain", "crossing does not use panel key 'domain'")
+        f = fig_paired()
+        f["panels"][0]["color"] = "accent2"
+        self.refused(f, "paired-color", "paired_bars does not use panel key 'color'")
+        f = fig_strip()
+        f["panels"][0]["reps"] = "none"
+        self.refused(f, "strip-repsnone", "dot_strip always draws the dots")
+        self.refused(fig_paired(missing_text="gone"), "paired-missing", "'missing_text' belongs to the dumbbell_pair")
+        f = fig_paired()
+        f["x"]["labels"] = {"1000": "one"}
+        self.refused(f, "paired-xlabels", "x.labels is for a categorical x")
+        # what paired_bars draws still passes
+        line1 = {"panel": 1, "value": 300, "label": "line (CLAIMED)"}
+        rc, err = self.rc_of(fig_paired(refs=[tick, line1], annotations=fig_paired()["annotations"] + [note]),
+                             "paired-all")
+        self.assertEqual(rc, 0, err)
+
+    def test_01_post_draw_completeness_guard(self):
+        """Belt and braces: if a form accepted an item and did not draw it, build() refuses (exit 2)."""
+        fs = FG.FORMS["dot_strip"]
+        saved = fs.items
+        fs.items = saved | {"written annotation"}
+        try:
+            note = {"panel": 0, "series": "base", "x": 1000, "text": "note (MEASURED)"}
+            rc, err = self.rc_of(fig_strip(annotations=[note]), "guard")
+        finally:
+            fs.items = saved
+        self.assertEqual(rc, 2, err)
+        self.assertIn("is not drawn", err)
+        self.assertIn("note (MEASURED)", err)
+
+    # ---- 2: an annotation or a ref tick at an x the figure does not have
+    def test_02_item_x_not_in_figure_is_refused(self):
+        note = {"panel": 0, "series": "base", "x": 1001, "text": "lost note (MEASURED)"}
+        self.refused(fig_paired(annotations=[note]), "typox-note", "x 1001 is not an x of the figure")
+        tick = {"panel": 0, "series": "base", "x": 1001, "value": 9, "label": "lost tick (CLAIMED)"}
+        self.refused(fig_paired(refs=[tick]), "typox-tick", "x 1001 is not an x of the figure")
+        f = fig_paired()
+        f["x"]["values"] = [2000]
+        f["feed"]["x"] = [2000]
+        for k in ("decode_tok_s", "prefill_tok_s"):
+            for s in f["expect"][k].values():
+                s.pop("1000")
+        self.refused(f, "xvals-derived", "x 1000 is not an x of the figure")
+        # a ref tick on a series with no rows at that x would be skipped with the missing bar: refused
+        g = fig_paired()
+        g["series"][0]["label_prefix"] = "c-2"
+        for k in ("decode_tok_s", "prefill_tok_s"):
+            g["expect"][k]["base"].pop("1000")
+        g["annotations"] = []
+        self.refused(g, "tick-norows", "has no value at x 1000")
+        # hiding an annotated x in the feed is fine
+        h = fig_paired(annotations=fig_paired()["annotations"] + [dict(note, x=2000, text="2k note (MEASURED)")])
+        rc, err = self.rc_of(h, "feed-hides")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 3: negative values in a zero-based bar form
+    def test_03_negative_bar_values_refused(self):
+        f = fig_paired()
+        f["panels"][0]["scale"] = -1
+        f["expect"].pop("decode_tok_s")
+        self.refused(f, "neg-bars", "use dot_strip")
+        g = fig_split()
+        g.pop("total")
+        g["panels"][0]["scale"] = -1
+        g["expect"].pop("ttft_s")
+        self.refused(g, "neg-split", "use dot_strip")
+        s = fig_strip()                                      # a dot strip may go below zero
+        s["panels"][0]["scale"] = -1
+        s["expect"] = {"client_decode": {"base": {"1000": "-10.07", "2000": "-8.00"}}}
+        s["refs"] = [{"panel": 0, "value": -9, "label": "target -9 tok/s (CLAIMED)"}]
+        s["alt"] = "Dot strip, two rows: means -10.07 and -8.00, dashed line at -9."
+        s["feed"]["alt"] = "Means -10.07 and -8.00."
+        rc, err = self.rc_of(s, "neg-strip")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 4: --only rewrites values.md/sources.json: it needs --out
+    def test_04_only_needs_out(self):
+        sp = put_spec(spec_of(fig_paired(), fig_strip()), "rv-two.json")
+        img = os.path.join(SPEC_DIR, "img-two")
+        rc, _, err = run_cli("render", "--spec", sp, "--out", img)
+        self.assertEqual(rc, 0, err)
+        before = {n: rb(os.path.join(img, n)) for n in os.listdir(img)}
+        rc, _, err = run_cli("render", "--spec", sp, "--only", "P1")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("--only", err)
+        self.assertIn("--out", err)
+        self.assertFalse(os.path.exists(os.path.join(SPEC_DIR, "img")))         # the default out: untouched
+        self.assertEqual({n: rb(os.path.join(img, n)) for n in os.listdir(img)}, before)
+        rc, _, err = run_cli("render", "--spec", sp, "--only", "P1", "--out", os.path.join(SCRATCH, "out-only"))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(run_cli("check", "--spec", sp, "--only", "P1")[0], 0)
+
+    # ---- 5: stale outputs are removed; the SVG path is staged too
+    def test_05_stale_outputs_removed(self):
+        out = os.path.join(SCRATCH, "out-stale")
+        rc, _, err = run_cli("render", "--spec", put_spec(spec_of(fig_paired(), fig_strip()), "rv-st1.json"),
+                             "--out", out)
+        self.assertEqual(rc, 0, err)
+        for n in ("P1-2x.png", "P1-feed-1080x1350.png"):     # PNGs of an earlier --png run
+            write(os.path.join(out, n), "png")
+        write(os.path.join(out, "hand-made.svg"), "<svg/>")  # not ours: kept
+        f = fig_paired()
+        f.pop("feed")
+        rc, so, err = run_cli("render", "--spec", put_spec(spec_of(f), "rv-st2.json"), "--out", out)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(sorted(os.listdir(out)),
+                         ["P1-table.md", "P1.svg", "hand-made.svg", "sources.json", "values.md"])
+        self.assertIn("removed stale", so)
+        self.assertIn("S1.svg", so)
+        src = json.loads(rt(os.path.join(out, "sources.json")))
+        self.assertEqual(sorted(o["path"] for o in src["outputs"]), ["P1-table.md", "P1.svg"])
+
+    def test_05_write_failure_leaves_out_untouched(self):
+        out = os.path.join(SCRATCH, "out-oserror")
+        orig = FG.values_md
+
+        def boom(*a, **k):
+            raise OSError(28, "No space left on device")
+        FG.values_md = boom
+        try:
+            rc, _, err = run_cli("render", "--spec", put_spec(spec_of(fig_paired()), "rv-oserr.json"), "--out", out)
+        finally:
+            FG.values_md = orig
+        self.assertEqual(rc, 1, err)
+        self.assertIn("nothing written", err)
+        self.assertFalse(os.path.exists(out))
+        d = os.path.join(HERE, "tmp")
+        self.assertEqual([n for n in os.listdir(d) if n.startswith("figures-stage-")], [])
+
+    # ---- 6: a cell pooling request and aggregate rows
+    def test_06_mixed_kind_rows_refused(self):
+        s = base_spec()
+        s["figures"][0].pop("where")
+        s["figures"][0]["panels"][0]["metric"] = "prompt_tokens"
+        s["figures"][0].pop("expect")
+        rc, _, err = run_cli("check", "--spec", put_spec(s, "rv-nowhere.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("mixes kind=", err)
+        self.assertIn("where", err)
+
+    # ---- 7: rep_mean over rows without the rep field
+    def test_07_rep_mean_missing_rep_field(self):
+        f = fig_scores()
+        f["panels"][0]["rep_field"] = "seed"
+        self.refused(f, "repmissing", "no 'seed'")
+        with self.assertRaises(FG.SpecError):
+            FG.compute_stat([{"v": 1.0}, {"v": 2.0}], "v", "rep_mean", rep_field="seed")
+
+    # ---- 8: a bar form starts at zero
+    def test_08_bar_domain_must_include_zero(self):
+        f = fig_paired()
+        f["panels"][0]["domain"] = [5, 60]
+        self.refused(f, "dom-bars", "domain must start at or below 0")
+        g = fig_split()
+        g["panels"][0]["domain"] = [1, 20]
+        self.refused(g, "dom-split", "domain must start at or below 0")
+        q = fig_scores()
+        q["panels"][0]["domain"] = [10, 100]                # a dumbbell may zoom
+        rc, err = self.rc_of(q, "dom-dumb")
+        self.assertEqual(rc, 0, err)
+
+    # ---- 9: stat n with dots
+    def test_09_n_with_dots_refused(self):
+        f = fig_paired()
+        f["panels"][0]["stat"] = "n"
+        f["expect"].pop("decode_tok_s")
+        self.refused(f, "nstat", "stat 'n' counts rows")
+        g = fig_strip()                                      # dot_strip always draws its dots
+        g["panels"][0].pop("reps")
+        g["panels"][0]["stat"] = "n"
+        g["expect"] = {}
+        self.refused(g, "nstat-strip", "stat 'n' counts rows")
+
+    # ---- 10: a series that matches no row
+    def test_10_series_without_rows_refused(self):
+        f = fig_paired()
+        f["series"][1]["label_prefix"] = "zz-"
+        f["expect"] = {}
+        f["annotations"] = []
+        self.refused(f, "noseries", "series 'flag' matches no row")
+
+    # ---- 11: wrong JSON types are spec errors, not tracebacks
+    def test_11_bad_types_exit_2(self):
+        cases = {
+            "where": lambda f: f.update(where="kind=request"),
+            "x": lambda f: f.update(x="label"),
+            "series[0]": lambda f: f["series"].__setitem__(0, "base"),
+            "panels[0]": lambda f: f["panels"].__setitem__(0, "decode_tok_s"),
+            "feed": lambda f: f.update(feed="feed-1x1"),
+            "annotations": lambda f: f.update(annotations={"x": 1000}),
+            "refs[0]": lambda f: f.update(refs=[5]),
+            "prefix": lambda f: f.update(prefix=["c-"]),
+            "expect": lambda f: f.update(expect=["10.0"]),
+            "short_labels": lambda f: f.update(short_labels=["a"]),
+        }
+        for needle, fn in cases.items():
+            f = fig_paired()
+            fn(f)
+            rc, err = self.rc_of(f, "badtype")
+            self.assertEqual(rc, 2, (needle, err))
+            self.assertIn(needle, err, needle)
+        rc, _, err = run_cli("check", "--spec", put_spec({"sources": {"c": SRC_C}, "figures": ["P1"]}, "rv-bt.json"))
+        self.assertEqual(rc, 2, err)
+
+    # ---- 12: two x values printing the same text
+    def test_12_x_text_collision_refused(self):
+        f = fig_paired()
+        f["x"]["scale"] = 0.0001                             # 1000 -> "0k", 2000 -> "0k"
+        self.refused(f, "xcollide", "print the same x text")
+        g = fig_paired(short_labels={"1k": "k", "2k": "k"})
+        self.refused(g, "xcollide-short", "print the same x text")
+
+
+class PngTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def stage_leftovers(self):
+        d = os.path.join(HERE, "tmp")
+        return [n for n in os.listdir(d) if n.startswith("figures-stage-")] if os.path.isdir(d) else []
+
+    def test_png_prereq_missing_exit_3_writes_nothing(self):
+        sp = put_spec(spec_of(fig_paired()), "png-prereq.json")
+        out = os.path.join(SCRATCH, "out-png-prereq")
+        saved = os.environ.get("CHROME")
+        os.environ["CHROME"] = os.path.join(SCRATCH, "no-such-chrome")
+        try:
+            rc, _, err = run_cli("render", "--spec", sp, "--out", out, "--png")
+        finally:
+            if saved is None:
+                os.environ.pop("CHROME")
+            else:
+                os.environ["CHROME"] = saved
+        self.assertEqual(rc, 3, err)
+        self.assertIn("svg2png: CHROME=", err)
+        self.assertFalse(os.path.exists(out))
+
+    def test_png_render_failure_no_partial_output(self):
+        sp = put_spec(spec_of(fig_paired()), "png-fail.json")
+        out = os.path.join(SCRATCH, "out-png-fail")
+        S = FG.svg2png
+        orig = (S.check_prereqs, S.render)
+
+        def boom(*a, **k):
+            raise S.RenderError("svg2png: margin check failed (40 px edge band, surface #fcfcfb): right band")
+        S.check_prereqs, S.render = (lambda env=None: {"chrome": "x"}), boom
+        try:
+            rc, _, err = run_cli("render", "--spec", sp, "--out", out, "--png")
+        finally:
+            S.check_prereqs, S.render = orig
+        self.assertEqual(rc, 4, err)
+        self.assertIn("margin check failed", err)
+        self.assertFalse(os.path.exists(out))
+        self.assertEqual(self.stage_leftovers(), [])
+
+    @unittest.skipIf(NO_BROWSER, "browser tests disabled by FIGURES_NO_BROWSER=1")
+    def test_png_end_to_end(self):
+        f = fig_paired(article_png=True)
+        sp = put_spec(spec_of(f), "png-e2e.json")
+        out = os.path.join(SCRATCH, "out-png-e2e")
+        rc, so, err = run_cli("render", "--spec", sp, "--out", out, "--png")
+        self.assertEqual(rc, 0, err)
+        import svg2png as S
+        feed = os.path.join(out, "P1-feed-1080x1080.png")
+        art = os.path.join(out, "P1-2x.png")
+        self.assertEqual(S.parse_ihdr(rb(feed)[:33])[:2] + (S.parse_ihdr(rb(feed)[:33])[3],), (1080, 1080, 2))
+        root, _ = svg_texts(os.path.join(out, "P1.svg"))
+        self.assertEqual(S.parse_ihdr(rb(art)[:33])[:2], (1280, 2 * int(root.get("height"))))
+        src = json.loads(rt(os.path.join(out, "sources.json")))
+        self.assertEqual(sorted(p["png"] for p in src["png"]), ["P1-2x.png", "P1-feed-1080x1080.png"])
+        for p in src["png"]:
+            self.assertEqual(p["png_sha256"], hashlib.sha256(rb(os.path.join(out, p["png"]))).hexdigest())
+            self.assertEqual(p["svg_sha256"], hashlib.sha256(rb(os.path.join(out, p["svg"]))).hexdigest())
+            self.assertTrue(p["chrome_version"])
+            self.assertEqual(p["theme"], "light")
+        self.assertEqual([p for p in src["png"] if p["png"] == "P1-feed-1080x1080.png"][0]["target"], "1080x1080")
+        self.assertEqual(self.stage_leftovers(), [])
+        self.assertIn("PNG", so)
+
+
+def setUpModule():
+    if NO_BROWSER:
+        print("SKIPPED: browser tests disabled by FIGURES_NO_BROWSER=1", file=sys.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
