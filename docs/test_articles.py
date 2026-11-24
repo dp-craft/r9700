@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Unit tests for docs/articles.py (the article pipeline's free checks, index, figure list and stat).
+
+Builds a synthetic article folder in a temp dir that passes every check, then breaks it one way per test, so a
+regression in a rule (or a rule that starts firing on clean text) fails the suite.
+
+Run:  python3 docs/test_articles.py -v
+"""
+import io
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import articles  # noqa: E402
+
+ARTICLE = """<!-- article
+id: S9.9
+version: 1
+updated: 2026-11-24
+published: none
+skeleton: docs/analysis/x.md
+plan: docs/analysis/y.md
+-->
+
+# One flag took decode from 16.6 to 110.2 tok/s
+
+We measured 16.6 tok/s at 10k and 110.2 tok/s with the flag, 6.6× faster (`MEASURED`, n=3).
+The run was on 2026-11-04 at 17:02. A single digit like 3 needs no row; nor does R9700, 35B or b11448.
+
+> **FIGURE F1 (spec, not drawn yet):** decode per depth.
+
+Command: `vllm serve --max-num-seqs 64` and
+
+```
+--gpu-memory-utilization 0.93
+```
+
+## Appendix A — every request
+
+<!-- ledger: 7 -->
+| label | decode |
+|---|---:|
+| a | 15.58 |
+| b | 17.07 |
+"""
+
+POST = """<!-- post · S9.9 -->
+
+One flag took decode from 16.6 to 110.2 tok/s on one AMD card.
+
+#vLLM #ROCm
+
+---
+
+**Image:** Figure F1 phone variant; see figures.md. 1080×1080.
+
+**Alt text:** Two bars: 16.6 and 110.2 tok/s.
+"""
+
+SOURCES = """# Number ledger
+
+| # | number as printed | meaning | provenance | source |
+|---|---|---|---|---|
+| 1 | 16.6 | decode | MEASURED | `docs/articles.py` |
+| 2 | 110.2 | decode | MEASURED | rows |
+| 3 | 6.6× | ratio | INFERRED | 110.2 / 16.6 |
+| 4 | 2026-11-04 17:02 | report stamp | — | 1702 |
+| 7 | Appendix A table | per-request rows | MEASURED | rows |
+"""
+
+FIGURES = """# Figures
+
+## F1 — decode per depth
+
+- **Status:** `gap` — G4 (paired bars per depth).
+"""
+
+NOTES = "# Notes\n\n## OWNER items\n\n- OWNER: data access.\n"
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.dir = os.path.join(self.tmp, "s9-9-test")
+        os.makedirs(self.dir)
+        self.files = {"article.md": ARTICLE, "post.md": POST, "sources.md": SOURCES, "figures.md": FIGURES,
+                      "notes.md": NOTES}
+        self.write()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def write(self):
+        for name, text in self.files.items():
+            with open(os.path.join(self.dir, name), "w", encoding="utf-8") as f:
+                f.write(text)
+
+    def change(self, name, old, new):
+        self.assertIn(old, self.files[name])
+        self.files[name] = self.files[name].replace(old, new)
+        self.write()
+
+    def errors(self, publish=False):
+        return articles.check(self.dir, publish=publish)["errors"]
+
+    def assertError(self, fragment, publish=False):
+        errs = self.errors(publish)
+        self.assertTrue(any(fragment in e for e in errs), f"no error containing {fragment!r} in {errs}")
+
+
+class CleanFolder(Base):
+    def test_clean_folder_passes(self):
+        r = articles.check(self.dir)
+        self.assertEqual(r["errors"], [])
+        self.assertEqual(r["warnings"], [])
+        self.assertEqual(r["info"]["meta"]["id"], "S9.9")
+        self.assertEqual(r["info"]["figures"], {"ready": 0, "tool-run": 0, "gap": 1})
+
+    def test_image_note_is_not_reader_text(self):
+        # "see figures.md" and 1080 sit in the **Image:** note, which is not published.
+        self.assertNotIn("figures.md", " ".join(self.errors()))
+
+    def test_covered_table_skips_cells_but_line_numbers_stay_true(self):
+        self.change("sources.md", "| 7 | Appendix A", "| 8 | Appendix A")
+        errs = self.errors()
+        self.assertTrue(any("names no ledger row" in e for e in errs))
+        line = ARTICLE.splitlines().index("| a | 15.58 |") + 1
+        self.assertIn(f"article.md:{line}: number `15.58`", " ".join(errs))
+
+
+class Rules(Base):
+    def test_missing_file(self):
+        os.remove(os.path.join(self.dir, "notes.md"))
+        self.assertError("missing file: notes.md")
+
+    def test_meta_block_required(self):
+        self.change("article.md", "<!-- article\n", "<!-- draft\n")
+        self.assertError("line 1 must be the `<!-- article")
+
+    def test_meta_key_and_published_format(self):
+        self.change("article.md", "version: 1\n", "")
+        self.assertError("missing `version:`")
+        self.change("article.md", "published: none", "published: soon")
+        self.assertError("published must be")
+
+    def test_number_without_ledger_row(self):
+        self.change("article.md", "n=3).", "n=3). Peak 31,918 MiB.")
+        self.assertError("number `31,918` has no ledger row")
+
+    def test_numbers_in_code_are_not_checked(self):
+        self.assertFalse(any("0.93" in e or "64" in e for e in self.errors()))
+
+    def test_planning_id_and_internal_file(self):
+        self.change("article.md", "We measured", "As S5.4 and figures.md say, we measured")
+        errs = " ".join(self.errors())
+        self.assertIn("`S5.4`", errs)
+
+    def test_hype_and_ai_tell(self):
+        self.change("article.md", "We measured", "A blazing result. We delve and measured")
+        self.assertError("hype marker: `blazing`")
+        self.assertError("AI-prose tell: `delve`")
+
+    def test_first_person_singular_is_a_warning(self):
+        self.change("article.md", "We measured", "I measured")
+        r = articles.check(self.dir)
+        self.assertEqual(r["errors"], [])
+        self.assertTrue(r["warnings"])
+
+    def test_figure_reference_without_block(self):
+        self.change("article.md", "FIGURE F1", "FIGURE F2")
+        self.assertError("FIGURE F2 has no `## F2` block")
+
+    def test_gap_names_its_capability(self):
+        self.change("figures.md", "G4 (paired bars per depth).", "nothing draws it.")
+        self.assertError("names a G-number or `NEW:")
+        self.change("figures.md", "nothing draws it.", "NEW: a derived-line chart.")
+        self.assertEqual(self.errors(), [])
+
+    def test_unknown_status(self):
+        self.change("figures.md", "`gap`", "`drawn`")
+        self.assertError("status must be one of")
+
+    def test_hashtags(self):
+        self.change("post.md", "#vLLM #ROCm", "#vLLM #ROCm #AMD #LLM")
+        self.assertError("4 hashtags")
+
+    def test_post_alt_text_numbers_are_checked(self):
+        self.change("post.md", "16.6 and 110.2", "16.6 and 111.0")
+        self.assertError("post.md:11: number `111.0`")
+
+    def test_raw_data_paths(self):
+        self.change("sources.md", "`docs/articles.py`", "`campaigns/x/tmp/a.log`")
+        self.assertError("cites raw data")
+        self.change("article.md", "## Appendix A", "[raw](../../../campaigns/x/tmp/a.log)\n\n## Appendix A")
+        self.assertError("link into raw data")
+
+    def test_missing_cited_path_and_link(self):
+        self.change("sources.md", "`docs/articles.py`", "`docs/no-such-file.md`")
+        self.assertError("cited path missing: docs/no-such-file.md")
+        self.change("article.md", "## Appendix A", "![chart](../../../no/such.svg)\n\n## Appendix A")
+        self.assertError("link target missing: ../../../no/such.svg")
+
+    def test_publish_gates(self):
+        self.assertError("figure F1 is `gap`", publish=True)
+        self.change("article.md", "n=3).", "n=3). OWNER: confirm.")
+        self.assertError("`OWNER:` marker(s) left", publish=True)
+        self.change("notes.md", "# Notes", "# Notes\n\nDISPUTED: issue 3.")
+        self.assertError("`DISPUTED:` item(s) left", publish=True)
+
+
+class IndexAndFigures(Base):
+    def setUp(self):
+        super().setUp()
+        self.saved = (articles.ARTICLES, articles.INDEX)
+        articles.ARTICLES, articles.INDEX = self.tmp, os.path.join(self.tmp, "INDEX.md")
+        with open(os.path.join(self.tmp, "2026-07-16-old-piece.md"), "w") as f:
+            f.write("# An old piece\n")
+
+    def tearDown(self):
+        articles.ARTICLES, articles.INDEX = self.saved
+        super().tearDown()
+
+    def run_cmd(self, argv):
+        out = io.StringIO()
+        with redirect_stdout(out):
+            code = articles.main(argv)
+        return code, out.getvalue()
+
+    def test_index_lists_folder_and_legacy_and_check_detects_drift(self):
+        code, _ = self.run_cmd(["index"])
+        self.assertEqual(code, 0)
+        with open(articles.INDEX) as f:
+            text = f.read()
+        self.assertIn("| S9.9 | [One flag took decode from 16.6 to 110.2 tok/s](s9-9-test/article.md) | 1 ", text)
+        self.assertIn("| 2026-07-16 | [An old piece](2026-07-16-old-piece.md) | — |", text)
+        self.assertEqual(self.run_cmd(["index", "--check"])[0], 0)
+        self.change("article.md", "version: 1", "version: 2")
+        self.assertEqual(self.run_cmd(["index", "--check"])[0], 1)
+
+    def test_figure_work_list_groups_by_gap(self):
+        code, out = self.run_cmd(["figures"])
+        self.assertEqual(code, 0)
+        self.assertIn("## G4\n- S9.9 F1 — decode per depth", out)
+
+
+class Stat(unittest.TestCase):
+    def test_mean_is_not_the_stored_p50(self):
+        tmp = tempfile.mkdtemp()
+        try:
+            p = os.path.join(tmp, "results.jsonl")
+            rows = [{"kind": "request", "label": "k7-100000", "decode_tok_s": v} for v in (19.22, 14.22, 14.08)]
+            rows.append({"kind": "aggregate", "label": "k7-100000", "decode_tok_s": 14.22})
+            with open(p, "w") as f:
+                f.write("\n".join(json.dumps(r) for r in rows) + "\n")
+            out = io.StringIO()
+            with redirect_stdout(out):
+                code = articles.main(["stat", p, "--field", "decode_tok_s", "--where", "kind=request",
+                                      "--group", "label"])
+            self.assertEqual(code, 0)
+            self.assertIn("n=3\tmean=15.84\tmedian=14.22", out.getvalue())
+        finally:
+            shutil.rmtree(tmp)
+
+
+if __name__ == "__main__":
+    unittest.main()

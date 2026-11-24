@@ -62,6 +62,28 @@ Archive banner: "Superseded 2026-11-xx: same sweep and correction story as *assu
 | L74–77, L87–90 | 2048 depth-safe; depth "untested … the next phase" | depth pointer; link S3.1 | `MEASURED` · detailed; hardest-tasks |
 | teaser L9, L11 | "Every uncapped run … 7.1%"; rb0 "the most thinking of any config we tested (1736 tokens)" | shared wording; uncapped MTP-on configs reached 2,957 and 3,690 (CAND §4); the source table adds 3,746 | `MEASURED` · same |
 
+
+**Candidates for the free-lunch note, from the article-pipeline fact-check stress test (2026-11-24; added on the owner's
+word).** Not yet verified by a second reader: the S3.0 session checks each against the cited source before it enters a
+note. None needs a re-run; all trace to committed files. `A:`/`P:` = article/teaser line; QT =
+`docs/findings/quality/2026-07-13-1138-27b-quality-tuning.md`, RV =
+`docs/research/models-sampling/2026-07-15-1000-qwen36-sampling-thinking-budget-variance.md`, campaign =
+`campaigns/quality/2026-07-13-1138-27b-quality-tuning/`.
+
+| where | printed | candidate correction | source |
+|---|---|---|---|
+| A:19–20, A:40, P:3 | "two GGUF builds — one with MTP on, one off"; `jr-*` = "jackrong build" | `jr-*` is Jackrong's `Qwopus3.6-27B-v1-preview` fine-tune, a different checkpoint: every `jr-*` number (the rb0 1,736 vs 1,262 think tokens, the 0% uncapped MTP-off cell, decode 30.9) is Qwopus, and the MTP on/off contrast is confounded with the weights (the 27b-card article has the same row above) | campaign `configs.jsonl`; QT:14 |
+| A:22–23, A:69, A:100 | sampling "min_p 0" | min_p was never sent (only temp, top_p, top_k), so the server default applied (0.05 per a `bench/quality/capture.py:140` comment, `CLAIMED`, not checked against llama.cpp) | campaign `run_capture.sh:93–95`; QT:24, QT:88 |
+| A:52–58, P:11 | "on this build, `0` … means *uncapped*" | open, not settled: the b9950 `--help` documents 0 as "immediate end"; one cell, n=1, on Qwopus; QT marks it OPEN | QT:65; RV:90–92 |
+| A:4, P:1 | "cut tokens and latency 40–55%" | `INFERRED` recompute: Qwopus 1024 vs uncapped −42% total tokens, −56% time to answer; the unsloth comparisons (−54…−62%, −59…−73%) are confounded by draft parameters; no comparison gives 40–55% | QT:36–45 |
+| A:43–45, P:8 | judge score "dips from 1024 through 2048 and uncapped" | rises 512 → 1024, then stays within ~0.3 points (reps=1, 3 judged tasks); Qwopus uncapped 4.61 is above its 1024 (4.56) and 2048 (4.28) caps | QT:36–45 |
+| A:31–41 (table) | omits `un-pmin05` | add it (uncapped, det 100, judge 3.17, runaway 7.1%, think 3,746); give each uncapped MTP-on label its draft setting; add n=1 | QT:28, QT:45 |
+| A:20, P:3 | "14 hard agentic-coding tasks" | "14 hard reasoning and coding tasks (11 auto-graded, 3 judge-scored)" | campaign `inputs/tasks/tasks.jsonl`; QT:92 |
+| A:99–101 (footer) | "all performance/quality numbers are MEASURED" | tag the 40–55%, the "any model shows the same shape" claim and the 2048 depth default `INFERRED` inline | rows above |
+| P:19 | `#ROCm` | the runs used llama.cpp Vulkan/RADV b9950: drop the tag or use `#Vulkan` | QT:13 |
+| A:60–61 (hero chart caption) | no n, build or checkpoint | add "reps=1, b9950, Qwopus and unsloth"; footnote that ∞ = `--reasoning-budget 0` on Qwopus (the open reading above) | campaign `results/charts/reasoning_budget_sweep.svg` |
+| A:66 | local model path `/home/dev/models/gguf/Qwen3.6-27B-MTP-Q4_K_M.gguf` | name the HF repo and file; the local file is gone | — |
+
 **Done when:** four long forms and four teasers carry a dated note or archive banner; the source legend of 2026-07-13 27b-quality-tuning is fixed (done in the errata pass 2026-11-23, see Shared facts); `docs/reindex.py` still passes. If a teaser is already live on LinkedIn, the correction goes there as an edit or comment, too (`INFERRED`; owner's call).
 
 ---
