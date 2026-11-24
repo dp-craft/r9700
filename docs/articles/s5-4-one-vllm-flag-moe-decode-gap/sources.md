@@ -1,4 +1,4 @@
-# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2)
+# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24)
 
 **Abbreviations.**
 `1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` ·
@@ -26,12 +26,12 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 2 | 110.2 / 92.9 / 67.3 tok/s | `triton_unfused` decode, mean of 3 | MEASURED | 1746 §Results row "`triton_unfused`"; UNF labels `dflash-unfused-*` | quotable | rows recomputed: 110.167 / 92.890 / 67.273 |
 | 3 | 6.6× | decode ratio at 10k | INFERRED | 110.2 / 16.6 = 6.64 (rows `dflash-unfused-10000`, `dflash-k7-10000`); 1702 meta; 1746 §What moved the needle | quotable as INFERRED | recomputed; unrounded means 110.167 / 16.643 = 6.62, both round to 6.6 |
 | 4 | 6.0× | decode ratio at 50k | INFERRED | 92.9 / 15.4 = 6.03; 1746 §What moved the needle | — | recomputed (unrounded 6.04) |
-| 5 | 4.3× | decode ratio at 100k | INFERRED | 67.3 / 15.8 = 4.26; 1746 §What moved the needle | — | recomputed (unrounded 4.25) |
+| 5 | 4.2× (was 4.3×, changed in the figure-review pass 2026-11-24) | decode ratio at 100k, ratio of the unrounded means | INFERRED | unrounded means 67.2733 / 15.8400 = 4.247 (rows `dflash-unfused-100000`, `dflash-k7-100000`); the printed means give 67.3 / 15.8 = 4.26, which the earlier passes and 1746 §What moved the needle ("4.3x") printed as 4.3× (double rounding) | — | `figures.py check` on the new 100k annotation computed 4.2× (raw 4.24705) and stopped with exit 5 against the old 4.3×; recomputed by hand 67.2733 / 15.84 = 4.2470; the earlier "unrounded 4.25" was the 2-decimal value of 4.247, not a 1-decimal rounding |
 | 6 | 3 (requests per depth; "mean of 3"; "3 depths") | repetitions per cell; depths measured | MEASURED | 1746 §Methodology (`--reps 3`); K7/UNF 3 request rows per label | quotable (statistic) | rows counted: 3 per label, 6 labels |
 | 7 | 256 (experts) | experts per MoE layer | CLAIMED (model config) / code read | 1630 §2 cost model ("256 experts, 40 layers"); PROF header "256 experts x top-8" | — | read |
 | 8 | ~96 GB | memory traffic per forward step under `EMULATION` | INFERRED | 1630 §2 "Cost model" table, "Total per forward ~96 GB" | quotable (skeleton outline 2, INFERRED) | read; 64.4 + 17.1 + 14.5 = 96.0 |
 | 9 | 13.7–21.5% | prefill slowdown range with the flag | INFERRED | per-depth: (4,946 − 5,739)/5,739 = −13.8%; (3,721 − 4,740)/4,740 = −21.5%; (3,175 − 3,679)/3,679 = −13.7% (1746 §Results prefill means) | cost row quotable; range rewritten per plan §4 (not settings.md "14–21%") | recomputed from printed means and from rows (−13.82 / −21.50 / −13.67) |
-| 10 | ~200 tok/s | the decode target we had set, and the verdict "nothing reaches ~200" | MEASURED context (owner target); verdict text quoted | 1746 §Summary ("target of about 200 t/s"); 1702 §Summary and correction box; 1630 meta | quotable (skeleton outline 5) | read |
+| 10 | ~200 tok/s | the owner's decode target, where optimisation was meant to stop; a goal, not a measured limit (owner decision 2026-11-24, notes.md item 11); and the earlier verdicts quoted about it ("not demonstrated", "no candidate found") | CLAIMED (owner target; the F5 reference line carries the same key); verdict text quoted | 1746 §Summary ("reached the target of about 200 t/s decode"); 1630 meta ("200 t/s is not demonstrated for any 35B on this card") and §9 ("Probably not"); 1702 §Summary table and correction box | quotable (skeleton outline 5) | read 2026-11-24; relabelled from "MEASURED context" and the paraphrase "nothing reaches ~200" removed |
 | 11 | 10k / 50k / 100k | nominal context depths (fixtures `codereview-{10000,50000,100000}`) | MEASURED (fixture names) | 1746 §Methodology; SCR | quotable | read |
 | 12 | 10,157–10,159 / 49,324–49,327 / 97,950–97,953 | real prompt tokens per depth, both arms | MEASURED | K7/UNF `prompt_tokens` | — | rows: k7 10158/10159/10159, unf 10159/10158/10157; k7 49324/49324/49327, unf 49325/49325/49326; k7 97952/97953/97953, unf 97953/97952/97950 |
 | 13 | 5,739 → 4,946 | prefill at 10k, `EMULATION` → `triton_unfused`, mean of 3 | MEASURED | 1746 §Results; K7/UNF `prefill_tok_s` | — (plan §4 lists these values) | rows: 5739.2 / 4946.1 |
@@ -58,7 +58,7 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
-| 32 | about 15 seconds / about 2.3 seconds | time to generate a 256-token reply at 10k, `EMULATION` / `triton_unfused` (revised: was "under 3", now tagged MEASURED) | MEASURED | rows at 10k, mean of (total − TTFT): 17.124 − 1.770 = 15.35 s; 4.370 − 2.054 = 2.32 s | — | rows recomputed 2026-11-24 (15.35 / 2.32) |
+| 32 | about 15 seconds / about 2.3 seconds | time to generate a 256-token reply at 10k, `EMULATION` / `triton_unfused` (revised: was "under 3"; tag changed MEASURED → INFERRED in the figure-review pass, matching Figure F2's `gen_time`) | INFERRED (difference of MEASURED fields per row, then the mean) | rows at 10k, mean of (total − TTFT): 17.124 − 1.770 = 15.35 s; 4.370 − 2.054 = 2.32 s | — | rows recomputed 2026-11-24 (15.35 / 2.32) |
 | 33 | 35B, about 3B active, 8 of 256 | total parameters, active per token, experts routed per token | CLAIMED (model naming / config) | model name `Qwen3.5-35B-A3B`; PROF header "256 experts x top-8"; CLAUDE.md ("~3B active" for the A3B family) | — | read |
 | 34 | 32 (values per block) | MXFP4 block size | CLAIMED (format spec) | PROF header "E8M0 block scales group 32" | — | read |
 | 35 | about 16 tok/s | `EMULATION` decode, rounded | MEASURED | #1; KI §EMULATION "about 16 tok/s" | quotable | read |
@@ -100,8 +100,8 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 61 | about 1 GiB short of full (heading) | VRAM headroom left in both runs | INFERRED | 32,624 − 31,597 = 1,027 MiB; 32,624 − 31,327 = 1,297 MiB (#58) | — | recomputed |
 | 62 | "110–170 tok/s" | 1630's realistic target | quoted (INFERRED in source) | 1630 §Summary row "Is 200 t/s realistic?" | — | read |
 | 63 | ~27 ms, ~5.4 tokens per step, 2.95 | 1702's arithmetic for 200 tok/s | INFERRED | 1702 §Why 2x remains unlikely on Sly; 200 × 0.027 = 5.4 | — | recomputed |
-| 64 | 219.8 / 205.0 / 174.5 tok/s | Ornith 1.5 w4a8 on native Radiance 1.16.0, MTP 3, decode, mean of 3 | MEASURED | 1746 §Results row "Ornith 1.5 w4a8, Radiance"; ORN labels `ornith15-w4a8-{10000,50000,100000}` | quotable; model and engine change together (stated) | rows recomputed with the client-clock definition (gen−1)/(total−ttft): 219.76 / 204.96 / 174.54; the rows' `decode_tok_s` field (Radiance server timing) gives 219.93 / 205.40 / 175.17 — see notes.md |
-| 65 | 13,059 / 8,029 / 5,301 tok/s | Ornith prefill, mean of per-request client-clock prefill (prompt ÷ TTFT) | MEASURED | 1746 §Results; ORN `ornith15-w4a8-{10000,50000,100000}` | — | rows: mean of per-request prompt ÷ TTFT = 13,059.4 / 8,029.3 / 5,300.7, matches 1746 (revised: the draft computed mean prompt ÷ mean TTFT, 8,027.1, and wrongly flagged a gap) |
+| 64 | 219.8 / 205.0 / 174.5 tok/s | Ornith 1.5 w4a8 on native Radiance 1.16.0, MTP 3, decode, mean of 3 client-clock rates computed per request from the MEASURED rows, (gen_tokens − 1) ÷ (total_s − ttft_s); not a field the probe stored | INFERRED (computed from MEASURED rows; same tag as figure F5, owner decision 2026-11-24, notes.md item 10) | 1746 §Results row "Ornith 1.5 w4a8, Radiance"; ORN labels `ornith15-w4a8-{10000,50000,100000}` | quotable; model and engine change together (stated) | rows recomputed with the client-clock definition (gen−1)/(total−ttft): 219.76 / 204.96 / 174.54; the rows' `decode_tok_s` field (Radiance server timing) gives 219.93 / 205.40 / 175.17 — see notes.md |
+| 65 | 13,059 / 8,029 / 5,301 tok/s | Ornith prefill, mean of per-request client-clock prefill (prompt ÷ TTFT) computed from the MEASURED rows; not a field the probe stored | INFERRED (computed from MEASURED rows; tagged like #64 so one sentence carries one tag, owner decision 2026-11-24 item 10 applied by the writer) | 1746 §Results; ORN `ornith15-w4a8-{10000,50000,100000}` | — | rows: mean of per-request prompt ÷ TTFT = 13,059.4 / 8,029.3 / 5,300.7, matches 1746 (revised: the draft computed mean prompt ÷ mean TTFT, 8,027.1, and wrongly flagged a gap) |
 | 66 | 3 (tokens per step proposed, MTP) | MTP K | MEASURED (config) | 1746 §Recommended config `--num-speculative-tokens 3` | — | read |
 
 ## Why it happens
@@ -118,7 +118,7 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 74 | 15.4–16.6 tok/s; 5,739 tok/s | the two corollaries (flat decode, fast prefill) | MEASURED | #1, #13 | — | — |
 | 75 | 40–60 ms; 40–80 tok/s | 1630's prediction for the flag | INFERRED (prediction) | 1630 §8 row 1 | quotable (skeleton outline 2: "predicted 40–80") | read |
 | 76 | ~27 ms; ~44 ms | step time at 10k and 100k with the flag | INFERRED | #17, #19 | — | — |
-| 77 | 4.3× vs 6.6× | narrowing ratio | INFERRED | #3, #5 | — | — |
+| 77 | 4.2× vs 6.6× | narrowing ratio | INFERRED | #3, #5 | — | — |
 
 ## Where the flag loses, other defaults, limits, recommendation
 
@@ -145,7 +145,7 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 96 | 110.2 → 67.3 (10k → 100k) | `triton_unfused` decode fall | MEASURED | #2 | — | — |
 | 97 | 200k-token session | example of a deeper session | illustrative, no number claimed | — | — | not a measurement; no value attached |
 | 98 | 1.2–3.9× | measured total-time gains | INFERRED | #55 | — | — |
-| 99 | 6.6× and 4.3× | as #3, #5 | INFERRED | — | — | — |
+| 99 | 6.6× and 4.2× | as #3, #5 | INFERRED | — | — | — |
 | 100 | at least 1,027 MiB; 279 MiB; no fault lines | shared-desktop checks | MEASURED | #58, #59; `RUN/*/spec.txt` `non_bundler_fault_lines=0` | — | read |
 | 101 | 110.2 instead of 16.6; 67.3 instead of 15.8 | recommendation's expectation | MEASURED | #1, #2 | quotable | — |
 | 102 | 13.7–21.5% | as #9 | INFERRED | — | — | — |
@@ -209,3 +209,37 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | P3 | 13.8% (alt text) | prefill change at 10k | INFERRED | #16 | — | — |
 | P4 | 1080×1080 | post image size (format spec, not a measurement) | plan | plan §3 rule C13 ("1080×1350 (4:5) or 1080×1080"; was cited as C12, which is phone legibility) | — | read |
 | P5 | about 6.5-fold at 10k context; 3 depths; mean of 3; 210 W; Sly 1.9.1, vLLM 0.32.0 | revised post lines | INFERRED / MEASURED (config) | R20; #6; #26; #36 | — | — |
+
+## figures.json (2026-11-24) — written figure texts
+
+The values the figures print are computed by `bench/core/figures.py` from the rows and checked against `expect`
+(`check` exit 0; after a render, `img/values.md` lists each with its rows). This row covers the numbers in the
+spec's written texts (titles, subtitles, footers, reference labels, step constants), which the tool does not compute.
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| FJ1 | F1: 16.6 → 110.2, 3, 256, 7, 262,000, 210 W (feed: 13.8%, 5,739 → 4,946, 7, 210 W, 3); F2: 3.9×, 17.1 → 4.4 s, 1.2×, 43.1 → 34.7 s, 3, 256, footer 0.28 / 2.85 / 4.22 s (R4); F3: 7, 53, 88, 3, 256; F4: ~173–187 ms, ~27 → ~44 ms, 2.88, 2.95, 2.881, 2.953, ~150 ms, 640 GB/s, 3; F5: 219.8 / 205.0 / 174.5, 210 W, 3 (draft tokens, #66; mean of 3, #6), ~200 tok/s, axis domain 140–240 (R26). The computed annotations (F1 6.6× / 6.0× / 4.2× and −13.8% / −21.5% / −13.7%; F3 7 / 53 / 88) carry `expect` and are listed in `img/values.md` after a render | figure titles, subtitles, footers, reference values and step_ms constants in `figures.json` | as their rows | #1, #2, #3, #6, #13, #16, #23–#26, #39, #42–#43, #52, #54, #64, #10, #71–#72, R3, R19 | as their rows | each value matched to its ledger row; computed values of the same numbers pass `expect` |
+
+## Embed pass (2026-11-24) — rendered alt texts and captions
+
+No number changed or added to the article's prose. The alt texts in article.md and post.md are now the rendered ones
+(`img/values.md`); the numbers they newly print were already in the ledger. Caption edits added no number.
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| E1 | 6.6× (F1 alt in article.md; feed alt in post.md, "marked 6.6×") | the 10k decode ratio annotation the figure prints | INFERRED | as #3; `img/values.md` F1 annotation (110.2 / 16.6) | quotable as INFERRED | matched to #3 and to the rendered annotation text |
+| E2 | 17.1 and 4.4, 27.1 and 16.1, 43.1 and 34.7 seconds (F3 alt) | measured mean 256-token request totals per backend and depth | MEASURED | as the F2 totals (FJ1; key-table rows); `img/F3-table.md` "measured total" | as their rows | matched to `img/F3-table.md` measured-total table and the F2 caption |
+
+## Figure-review pass (2026-11-24) — numbers added or changed
+
+Reviews: fact-check of the rendered figures (VERDICT major) and reader review of the figures (VERDICT minor).
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| R24 | Appendix A, Ornith table, all 9 rows (prompt tokens, TTFT, total; prefill and decode computed) | per-request values of the Ornith run behind Figure F5 and #64/#65 | prompt tokens, TTFT, total MEASURED; prefill (prompt ÷ TTFT) and decode ((gen_tokens − 1) ÷ (total_s − ttft_s)) INFERRED | ORN `kind=request` rows, labels `ornith15-w4a8-{10000,50000,100000}`, fields `rep`, `prompt_tokens`, `ttft_s`, `total_s`, `gen_tokens` (256 in all 9) | — | printed with `python3` from the committed file on 2026-11-24 (TTFT and total as stored, prefill to 0.1, decode to 0.01); means 219.76 / 204.96 / 174.54 and 13,059.4 / 8,029.3 / 5,300.7 reproduce #64/#65 |
+| R25 | 67.3 ÷ 15.8 gives 4.26; 67.273 and 15.840; 4.247; 4.2× | the rounding note under the key table | INFERRED (arithmetic on MEASURED means) | #2, #1 unrounded: 67.2733, 15.8400; 67.2733 / 15.84 = 4.2470; 67.3 / 15.8 = 4.2595 | — | recomputed |
+| R26 | 140 to 240 tok/s | Figure F5 axis range (caption and alt) | spec (`domain` [140, 240]) | `figures.json` F5 panel 0 `domain`; per-request values 157.81–226.22 (R24) lie inside | — | `figures.py check` exit 0 (a value outside the domain is a layout error) |
+| R27 | 219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k; "at 10k and 50k" (heading, post, Recommendation 5, correction section) | scope of "reached the target" | INFERRED values (#64); target CLAIMED (#10) | 1746 §Summary ("reached the target of about 200 t/s decode … at 10k depth: 219.8 t/s … Decode stays near 200 at 50k and falls to 174.5 at 100k"); #64 | quotable | read; fact-check issue 3 |
+| R28 | 0.28, 2.85 and 4.22 s (F2 caption, F2 footer) | extra prompt time with the flag | INFERRED | as R4 | — | — |
+| R29 | 6.0× at 50k, 4.2× at 100k, 13.8% / 21.5% / 13.7% (F1 caption); 6.0×, 4.2×, −13.8%, −21.5%, −13.7% (F1 alt) | F1 annotations, newly drawn at every depth | INFERRED | #4, #5, #16; computed by `figures.py` (`ratio`, `pct_change` of the unrounded means) with `expect` | — | `figures.py check` exit 0, 18 F1 expect matches |
+

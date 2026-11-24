@@ -1,0 +1,544 @@
+{
+  "article": "S5.4 — One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700",
+  "sources": {
+    "k7": "campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-k7/results.jsonl",
+    "unf": "campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-unfused/results.jsonl",
+    "orn": "campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl"
+  },
+  "rounding": "half_up",
+  "figures": [
+    {
+      "id": "F1",
+      "form": "paired_bars",
+      "preset": "article",
+      "article_png": true,
+      "title": "One vLLM flag: 35B-A3B MXFP4 decode 16.6 → 110.2 tok/s at 10k (Sly 1.9.1, R9700)",
+      "subtitle": "Qwen3.5-35B-A3B MXFP4 · mean of 3 requests per bar (decode dots: each request) · cold prompts, 256 generated tokens · prefill cost on the right",
+      "footer": "DFlash drafter (speculative decoding), 7 draft tokens · one request at a time · window 262,000 · fp8 KV · 210 W · INFERRED = computed from measured means (ratios, % changes) · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-* · 3 depths, no fit",
+      "alt": "Paired horizontal bar chart, three rows for 10k, 50k and 100k tokens of context. Default backend (EMULATION) decode bars at 16.6, 15.4 and 15.8 tokens per second; triton_unfused bars at 110.2, 92.9 and 67.3, marked 6.6×, 6.0× and 4.2× faster. A second panel shows prefill falling from 5,739 to 4,946, 4,740 to 3,721 and 3,679 to 3,175 tokens per second, marked −13.8%, −21.5% and −13.7%.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "EMULATION (default)",
+          "source": "k7",
+          "label_prefix": "dflash-k7-",
+          "color": "grey"
+        },
+        {
+          "name": "triton_unfused",
+          "source": "unf",
+          "label_prefix": "dflash-unfused-",
+          "color": "accent1"
+        }
+      ],
+      "short_labels": {
+        "EMULATION (default)": "EMULATION"
+      },
+      "panels": [
+        {
+          "metric": "decode_tok_s",
+          "stat": "mean",
+          "reps": "dots",
+          "unit": "tok/s",
+          "fmt": "{:.1f}",
+          "label": "decode"
+        },
+        {
+          "metric": "prefill_tok_s",
+          "stat": "mean",
+          "unit": "tok/s",
+          "fmt": "{:,.0f}",
+          "label": "prefill"
+        }
+      ],
+      "expect": {
+        "decode_tok_s": {
+          "EMULATION (default)": {
+            "10000": "16.6",
+            "50000": "15.4",
+            "100000": "15.8"
+          },
+          "triton_unfused": {
+            "10000": "110.2",
+            "50000": "92.9",
+            "100000": "67.3"
+          }
+        },
+        "prefill_tok_s": {
+          "EMULATION (default)": {
+            "10000": "5,739",
+            "50000": "4,740",
+            "100000": "3,679"
+          },
+          "triton_unfused": {
+            "10000": "4,946",
+            "50000": "3,721",
+            "100000": "3,175"
+          }
+        }
+      },
+      "annotations": [
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 10000,
+          "derive": {
+            "fn": "ratio",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}×",
+          "text": "{value} faster (INFERRED, ratio of means)",
+          "expect": "6.6×"
+        },
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 50000,
+          "derive": {
+            "fn": "ratio",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}×",
+          "text": "{value} faster (INFERRED, ratio of means)",
+          "expect": "6.0×"
+        },
+        {
+          "panel": 0,
+          "series": "triton_unfused",
+          "x": 100000,
+          "derive": {
+            "fn": "ratio",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}×",
+          "text": "{value} faster (INFERRED, ratio of means)",
+          "expect": "4.2×"
+        },
+        {
+          "panel": 1,
+          "series": "triton_unfused",
+          "x": 10000,
+          "derive": {
+            "fn": "pct_change",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}%",
+          "text": "{value} (INFERRED)",
+          "expect": "-13.8%"
+        },
+        {
+          "panel": 1,
+          "series": "triton_unfused",
+          "x": 50000,
+          "derive": {
+            "fn": "pct_change",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}%",
+          "text": "{value} (INFERRED)",
+          "expect": "-21.5%"
+        },
+        {
+          "panel": 1,
+          "series": "triton_unfused",
+          "x": 100000,
+          "derive": {
+            "fn": "pct_change",
+            "of": [
+              "triton_unfused",
+              "EMULATION (default)"
+            ]
+          },
+          "fmt": "{:.1f}%",
+          "text": "{value} (INFERRED)",
+          "expect": "-13.7%"
+        }
+      ],
+      "feed": {
+        "preset": "feed-1x1",
+        "x": [
+          10000
+        ],
+        "panels": [
+          0
+        ],
+        "title": "One vLLM flag: decode 16.6 → 110.2 tok/s at 10k context",
+        "subtitle": "Qwen3.5-35B-A3B MXFP4, one R9700 · prefill 13.8% slower with the flag (INFERRED; 5,739 → 4,946 tok/s)",
+        "footer": "Sly 1.9.1 (vLLM 0.32.0) · DFlash drafter, 7 draft tokens · one request at a time · 210 W · mean of 3 requests, dots: each request · INFERRED = computed from measured means",
+        "alt": "Two horizontal bars for one AMD R9700 at 10k tokens of context, with a speculative-decoding drafter and one request at a time: the default MoE backend decodes at 16.6 tokens per second, the triton_unfused backend at 110.2, marked 6.6× faster. Subtitle: prefill is 13.8% slower with the flag."
+      }
+    },
+    {
+      "id": "F2",
+      "form": "stacked_split",
+      "preset": "article",
+      "title": "Cold request time: 3.9× faster with the flag at 10k (17.1 → 4.4 s), only 1.2× at 100k (43.1 → 34.7 s)",
+      "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · each bar: mean of 3 requests, split into prompt time and generation time",
+      "footer": "INFERRED: the lighter segment (total − TTFT), the ratios (of means) and the flag's extra prompt time, 0.28 / 2.85 / 4.22 s at 10k / 50k / 100k · cold prompts, 256 generated tokens; longer replies not measured · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
+      "alt": "Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "EMULATION (default)",
+          "source": "k7",
+          "label_prefix": "dflash-k7-",
+          "color": "grey"
+        },
+        {
+          "name": "triton_unfused",
+          "source": "unf",
+          "label_prefix": "dflash-unfused-",
+          "color": "accent1"
+        }
+      ],
+      "short_labels": {
+        "EMULATION (default)": "EMULATION"
+      },
+      "panels": [
+        {
+          "metric": "ttft_s",
+          "stat": "mean",
+          "fmt": "{:.1f}",
+          "unit": "s",
+          "color": "accent3",
+          "label": "reading the prompt (TTFT)"
+        },
+        {
+          "derived": "gen_time",
+          "stat": "mean",
+          "fmt": "{:.1f}",
+          "unit": "s",
+          "color": "accent2",
+          "label": "generating the rest of the 256 tokens"
+        }
+      ],
+      "total": {
+        "metric": "total_s",
+        "stat": "mean",
+        "fmt": "{:.1f}",
+        "unit": "s",
+        "expect": {
+          "EMULATION (default)": {
+            "10000": "17.1",
+            "50000": "27.1",
+            "100000": "43.1"
+          },
+          "triton_unfused": {
+            "10000": "4.4",
+            "50000": "16.1",
+            "100000": "34.7"
+          }
+        }
+      }
+    },
+    {
+      "id": "F3",
+      "form": "crossing",
+      "preset": "article",
+      "title": "The flag pays once a reply passes about 7 tokens at 10k, 53 at 50k, 88 at 100k (cold prompts)",
+      "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · lines from the means of 3 requests; dots: measured 256-token totals",
+      "footer": "Lines (\"model\") are an estimate, INFERRED: T(n) from the mean TTFT and mean decode rate, assuming a constant rate and a cold prompt; dots are MEASURED means of 3 requests · campaign 2026-11-04-1527, rows dflash-k7-*, dflash-unfused-*",
+      "alt": "Three line charts of request time against reply length from 1 to 256 tokens. In each, the default backend starts lower and rises steeply; triton_unfused starts higher and rises slowly. The lines cross at about 7 tokens at 10k, 53 at 50k and 88 at 100k. Measured 256-token totals: 17.1 and 4.4 seconds at 10k, 27.1 and 16.1 at 50k, 43.1 and 34.7 at 100k.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "EMULATION (default)",
+          "source": "k7",
+          "label_prefix": "dflash-k7-",
+          "color": "grey"
+        },
+        {
+          "name": "triton_unfused",
+          "source": "unf",
+          "label_prefix": "dflash-unfused-",
+          "color": "accent1"
+        }
+      ],
+      "short_labels": {
+        "EMULATION (default)": "EMULATION"
+      },
+      "panels": [
+        {
+          "id": "model",
+          "derived": "rate_model",
+          "stat": "mean",
+          "n": [
+            1,
+            256
+          ],
+          "fmt": "{:.1f}",
+          "unit": "s",
+          "label": "request time"
+        },
+        {
+          "metric": "total_s",
+          "stat": "mean",
+          "fmt": "{:.1f}",
+          "unit": "s",
+          "label": "measured total",
+          "at": 256
+        }
+      ],
+      "expect": {
+        "total_s": {
+          "EMULATION (default)": {
+            "10000": "17.1",
+            "50000": "27.1",
+            "100000": "43.1"
+          },
+          "triton_unfused": {
+            "10000": "4.4",
+            "50000": "16.1",
+            "100000": "34.7"
+          }
+        }
+      },
+      "annotations": [
+        {
+          "x": 10000,
+          "derive": {
+            "fn": "crossing",
+            "panel": "model",
+            "of": [
+              "EMULATION (default)",
+              "triton_unfused"
+            ]
+          },
+          "fmt": "{:.0f}",
+          "text": "pays after ~{value} tokens (INFERRED)",
+          "expect": "7"
+        },
+        {
+          "x": 50000,
+          "derive": {
+            "fn": "crossing",
+            "panel": "model",
+            "of": [
+              "EMULATION (default)",
+              "triton_unfused"
+            ]
+          },
+          "fmt": "{:.0f}",
+          "text": "pays after ~{value} tokens (INFERRED)",
+          "expect": "53"
+        },
+        {
+          "x": 100000,
+          "derive": {
+            "fn": "crossing",
+            "panel": "model",
+            "of": [
+              "EMULATION (default)",
+              "triton_unfused"
+            ]
+          },
+          "fmt": "{:.0f}",
+          "text": "pays after ~{value} tokens (INFERRED)",
+          "expect": "88"
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "form": "paired_bars",
+      "preset": "article",
+      "title": "Time per decode step: EMULATION flat at ~173–187 ms, triton_unfused ~27 → ~44 ms with depth",
+      "subtitle": "Qwen3.5-35B-A3B MXFP4, Sly 1.9.1, R9700 · tokens per step (server draft counters) ÷ mean decode of 3 requests",
+      "footer": "INFERRED (all bars, lighter; the dashed line): one run-wide tokens-per-step value per backend (2.88, 2.95) applied to every depth; not a profile · line: ~150 ms expansion floor at 640 GB/s (CLAIMED bandwidth), an estimate that applies at every depth",
+      "alt": "Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a dashed line at 150 across all rows; triton_unfused steps of about 27, 32 and 44 milliseconds.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "EMULATION (default)",
+          "source": "k7",
+          "label_prefix": "dflash-k7-",
+          "color": "grey"
+        },
+        {
+          "name": "triton_unfused",
+          "source": "unf",
+          "label_prefix": "dflash-unfused-",
+          "color": "accent1"
+        }
+      ],
+      "short_labels": {
+        "EMULATION (default)": "EMULATION"
+      },
+      "panels": [
+        {
+          "id": "step_ms",
+          "derived": "step_ms",
+          "stat": "mean",
+          "of": "decode_tok_s",
+          "fmt": "~{:.0f}",
+          "unit": "ms",
+          "label": "time per decode step",
+          "constant": {
+            "EMULATION (default)": {
+              "value": 2.881,
+              "provenance": "INFERRED",
+              "source": "tokens per step 1 + 1,518 accepted / 807 drafts (MEASURED counters, RUN/dflash-k7/spec.txt)"
+            },
+            "triton_unfused": {
+              "value": 2.953,
+              "provenance": "INFERRED",
+              "source": "tokens per step 1 + 1,734 accepted / 888 drafts (MEASURED counters, RUN/dflash-unfused/spec.txt)"
+            }
+          }
+        }
+      ],
+      "expect": {
+        "step_ms": {
+          "EMULATION (default)": {
+            "10000": "~173",
+            "50000": "~187",
+            "100000": "~182"
+          },
+          "triton_unfused": {
+            "10000": "~27",
+            "50000": "~32",
+            "100000": "~44"
+          }
+        }
+      },
+      "refs": [
+        {
+          "panel": 0,
+          "value": 150,
+          "label": "~150 ms expansion floor (estimate, INFERRED)",
+          "provenance": "INFERRED"
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "form": "dot_strip",
+      "preset": "article",
+      "title": "Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0 decodes 219.8 / 205.0 / 174.5 tok/s at 10k / 50k / 100k",
+      "subtitle": "R9700, 210 W · MTP head, 3 draft tokens · dots: each request; tick: mean of 3 · client-clock decode, (generated − 1) ÷ (total − TTFT)",
+      "footer": "INFERRED: hollow dots and mean ticks (from measured times) · dashed line: the owner's ~200 tok/s target (CLAIMED), not data · model, engine, weights, activations and drafter all differ from Figure F1: not a Radiance-vs-vLLM comparison · quality untested · 3 depths, no fit · rows ornith15-w4a8-*",
+      "alt": "Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a dashed line at the 200 tokens-per-second target.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "Ornith 1.5 w4a8, Radiance",
+          "source": "orn",
+          "label_prefix": "ornith15-w4a8-",
+          "color": "accent5"
+        }
+      ],
+      "panels": [
+        {
+          "id": "client_decode",
+          "derived": "client_decode",
+          "stat": "mean",
+          "reps": "dots",
+          "fmt": "{:.1f}",
+          "unit": "tok/s",
+          "label": "decode",
+          "domain": [
+            140,
+            240
+          ]
+        }
+      ],
+      "expect": {
+        "client_decode": {
+          "Ornith 1.5 w4a8, Radiance": {
+            "10000": "219.8",
+            "50000": "205.0",
+            "100000": "174.5"
+          }
+        }
+      },
+      "refs": [
+        {
+          "panel": 0,
+          "value": 200,
+          "label": "~200 tok/s target (CLAIMED)",
+          "provenance": "CLAIMED"
+        }
+      ]
+    }
+  ]
+}
