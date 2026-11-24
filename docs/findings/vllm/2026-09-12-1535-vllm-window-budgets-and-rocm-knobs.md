@@ -123,6 +123,8 @@ MEASURED boot lines, all at ctx 36 864 / np 4 / gpu-mem-util 0.90:
 | R4D + MTP-8 (T1 boot, same argv) | 17.8 GiB | 5.04 GiB | 65 381 tok | 1.77× | **ON** | align |
 | R4D, MTP off | 16.68 GiB | 6.94 GiB | 197 973 tok | 5.37× | **OFF** | (unset) |
 
+(⚠️ **SUPERSEDED, noted 2026-11-23:** see §2c, row `c3 rerun` — the clean MTP-off cell at ctx 36 864 / np 4 with prefix caching, which closes this confound, measured 7.22 GiB available KV, a 184 320-token pool and 5.00× (boot matrix, `MEASURED`); §Finding A3's 25 529 tok/GiB uses that row, not this one.)
+
 > **The third row is not comparable to the first two** — it differs in three variables (speculation,
 > prefix caching, mamba-cache-mode), so "MTP costs 75% of the pool" cannot be read off it. That was the
 > right caution, but source inspection has now settled the mechanism outright, and the answer is sharper

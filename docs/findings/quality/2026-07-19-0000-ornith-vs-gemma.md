@@ -2,7 +2,7 @@
 date: 2026-07-19 21:05
 slug: ornith-vs-gemma
 title: Ornith-1.0-35B vs Qwen3.6-35B-A3B vs Gemma-4-31B at 120k depth (Gemma needs ROCm)
-takeaway: Ornith-1.0-35B (qwen35moe hybrid, MTP off, Vulkan) on the hardest-tasks TS-TDD suite at ~120k depth, 3 reps: **62.2% TS** (MEASURED), 1/5 hard-pass, decode 70.9 t/s, fits clean at f16 (25.4 GiB). Vs Qwen3.6-35B-A3B at MATCHED settings (n=3): 35B is **73.3%** (Δ−11.0, paired t=−1.16 → NOT significant), but Ornith is **~half as noisy** (within-task sd 7.4 vs 12.9), wins the two stable tasks (expr-eval/async-memo), and its ~2× speed deficit is **MTP-only** (Ornith has 0 nextn). **Gemma-4-31B: Vulkan/RADV DEVICE-LOSTS at deep prefill and crashes the GUI (~65k @ctx163840 / ~24.5k @140000) — a driver bug, NOT memory — but on `BACKEND=rocm` it runs the full depth suite CLEAN** (q8_0, ctx150000, n=1): **56.6% TS, 0/5 hard-pass, decode 11.6 t/s** (ROCm ~6× slower decode; prefill ~650→200 t/s, so the old ~92× figure is wrong). Gemma hits the lint/types wall harder than Ornith (0.12/0.20) and emits `<think>` (capture.py splits fine). Ornith leads Gemma ~62 vs ~57 but Gemma n=1 (CI [33,80]) is not yet a real comparison.
+takeaway: Ornith-1.0-35B (qwen35moe hybrid, MTP off, Vulkan) on the hardest-tasks TS-TDD suite at ~120k depth, 3 reps: **62.2% TS** (MEASURED), 1/5 hard-pass, decode 70.9 t/s, fits clean at f16 (24.8 GiB = 25,400 MiB peak). Vs Qwen3.6-35B-A3B at MATCHED settings (n=3; the 35B row is reused from the 2026-07-14 hardest-tasks campaign, not a same-session run): 35B is **73.3%** (Δ−11.0, paired t=−1.16 → NOT significant), but Ornith is **~1.7× less noisy** (within-task sd 7.4 vs 12.9), wins the two stable tasks (expr-eval/async-memo), and its ~1.7× decode deficit (70.9 vs 120.1 t/s) is **MTP-only** (Ornith has 0 nextn). **Gemma-4-31B: Vulkan/RADV DEVICE-LOSTS at deep prefill and crashes the GUI (~65k @ctx163840 / ~24.5k @140000) — a driver bug, NOT memory — but on `BACKEND=rocm` it runs the full depth suite CLEAN** (q8_0, ctx150000, n=1): **56.6% TS, 0/5 hard-pass, decode 11.6 t/s** (ROCm ~6× slower decode; prefill ~650→200 t/s, so the old ~92× figure is wrong). Gemma hits the lint/types wall harder than Ornith (0.12/0.20) and emits `<think>` (capture.py splits fine). Ornith leads Gemma ~62 vs ~57 but Gemma n=1 (CI [33,80]) is not yet a real comparison.
 campaign: campaigns/quality/2026-07-19-0000-ornith-vs-gemma
 -->
 
@@ -10,11 +10,11 @@ campaign: campaigns/quality/2026-07-19-0000-ornith-vs-gemma
 
 - **Date:** 2026-07-19 · **Harness:** TS-TDD hardest-tasks (real `tsc + eslint + vitest`, self-check gated), copied from `campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b`.
 - **Substrate (MEASURED):** llama.cpp Vulkan **b9950**, `-ub 2048 -b 4096 -fa on`, ctx 163840, `--reasoning-budget 4096`, Qwen coding sampler temp 0.6 / top_p 0.95 / top_k 20 / min_p 0. Ornith **KV f16, MTP off** (qwen35moe has 0 nextn tensors → MTP impossible). 3 reps × 5 tasks = 15 replies, 0 capture/grade errors.
-- **Comparison cell:** `a3b-d128-f16-rb4096` from the 2026-07-14 campaign — **identical** tasks/depth/sampler/KV/budget; differs only in model and **MTP-on** (35B has a nextn layer). So quality is a clean model comparison; speed carries an MTP asymmetry.
+- **Comparison cell:** `a3b-d128-f16-rb4096` from the 2026-07-14 campaign — **identical** tasks/depth/sampler/KV/budget; differs only in model and **MTP-on** (35B has a nextn layer). (⚠️ **CORRECTED 2026-11-23:** was "differs only in model and MTP-on" with no session caveat; the 35B row is copied from `campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b/results/` row `a3b-d128-f16-rb4096` (TS 73, 60.9 s, 27,081 / 1,551 MiB, judge 3.2 all identical) and this campaign's `results/scores_typescript.jsonl` has no `a3b` rows, so it is a cross-campaign comparison run 5 days earlier, not a same-session run; settings match per both `configs.jsonl` and the identical `inputs/tasks.jsonl`) So quality is a clean model comparison; speed carries an MTP asymmetry.
 
 ## TL;DR
 
-At matched settings the **35B-A3B scores ~11 pts higher on the mean but the gap is not statistically resolvable** (paired-by-task t=−1.16, n=5). The durable, defensible differences: **Ornith fluctuates about half as much** (within-task sd 7.4 vs 12.9), **wins the two stable-logic tasks outright**, is **lighter on VRAM**, and **thinks less** — but **cannot use MTP** (so it's ~2× slower in wall-clock) and is **weaker on strict typing and edge-cases**. Both models hit the same **lint wall** and both strictly hard-pass **only async-memo**.
+At matched settings (35B row reused from the 2026-07-14 campaign, see the header note) the **35B-A3B scores ~11 pts higher on the mean but the gap is not statistically resolvable** (paired-by-task t=−1.16, n=5). The durable, defensible differences: **Ornith fluctuates ~1.7× less** (within-task sd 7.4 vs 12.9) (⚠️ **CORRECTED 2026-11-23:** was "about half as much"; 12.9 / 7.4 = 1.74, `INFERRED` from the per-cell table), **wins the two stable-logic tasks outright**, is **lighter on VRAM**, and **thinks less** — but **cannot use MTP** (so it's ~1.8× slower in full-reply wall-clock) (⚠️ **CORRECTED 2026-11-23:** was "~2× slower"; per-cell table full s 111.5 vs 60.9 = 1.83×, decode 120.1 vs 70.9 = 1.69×, `INFERRED`) and is **weaker on strict typing and edge-cases**. Both models hit the same **lint wall** and both strictly hard-pass **only async-memo**.
 
 ## Results — per cell (memory MEASURED via `vram_sampler.py`)
 
@@ -37,7 +37,7 @@ Deep-prefill (MEASURED, Ornith): ~1,525–1,886 tok/s on the ~85–133k-token pr
 | pricing-deferred | (opus lbl) | 67.6 · 5.9 · [71,59,72] | 83.0 · 7.9 · [82,93,74] | −15.4 |
 | **mean** | | **62.2** | **73.3** | **−11.0** |
 
-**Fluctuation (the headline):** Ornith within-task sd **7.4** vs 35B **12.9** — Ornith is roughly twice as consistent. The 35B lurches (expr-eval 11→64, rate-limiter 48→87); Ornith's only volatile task is lru-cache (17.1). Note the single-rep pilot read 66.4% for Ornith because rep0's lru-cache landed at 76 (reps 1–2 = 40/39) — reps were necessary. **best-of-3 (rerun value):** Ornith 70.9 (+8.7), 35B 85.5 (+12.3) — the noisier 35B gains more from re-rolls.
+**Fluctuation (the headline):** Ornith within-task sd **7.4** vs 35B **12.9** — Ornith is roughly 1.7× as consistent (⚠️ **CORRECTED 2026-11-23:** was "roughly twice"; 12.9 / 7.4 = 1.74, `INFERRED`). The 35B lurches (expr-eval 11→64, rate-limiter 48→87); Ornith's only volatile task is lru-cache (17.1). Note the single-rep pilot read 66.4% for Ornith because rep0's lru-cache landed at 76 (reps 1–2 = 40/39) — reps were necessary. **best-of-3 (rerun value):** Ornith 70.9 (+8.7), 35B 85.5 (+12.3) — the noisier 35B gains more from re-rolls.
 
 **Statistics:** paired-by-task Δ = −11.0, **t = −1.16 → not significant** (n=5 tasks, needs |t|>2.776). INFERRED: underpowered; the mean gap is carried by two tasks and is inside the models' own rep noise. Recommend more tasks (not more reps) to resolve.
 
@@ -52,7 +52,7 @@ Same **lint wall** for both (~0.35). The 35B is genuinely ahead on **types (0.58
 
 ## Speed & memory — read the MTP asymmetry
 
-- The 35B's **120.1 vs 70.9 t/s decode** (and ~2× TTFA/full-reply) is **mostly MTP**: MTP is ~2× decode on this box (prior campaigns), and Ornith **structurally cannot use it** (qwen35moe ships 0 nextn tensors, no drafter). MTP-stripped, the two are ~70 t/s peers.
+- The 35B's **120.1 vs 70.9 t/s decode** (and ~1.6× TTFA / ~1.8× full-reply) (⚠️ **CORRECTED 2026-11-23:** was "~2× TTFA/full-reply"; per-cell table TTFA 75.3 vs 47.7 = 1.58×, full 111.5 vs 60.9 = 1.83×, `INFERRED`) is **mostly MTP**: MTP is ~2× decode on this box (prior campaigns), and Ornith **structurally cannot use it** (qwen35moe ships 0 nextn tensors, no drafter). MTP-stripped, the two are ~70 t/s peers.
 - **Ornith is the lighter fit:** 25,400 vs 27,081 MiB peak VRAM, roughly half the GTT (815 vs 1,551 MiB), and **thinks less** (3,543 vs 4,063 think tok). Ornith fits f16 native at full 262K; the 35B does too.
 
 ## References (NOT depth-matched — indicative only)

@@ -136,7 +136,7 @@ How it was tested:
 
 Fix options, best first:
 - **`CACTUS_DELTA=0` for RedHat.** Works today without a file change: `CACTUS_DELTA=0 ./vllm.sh start` in dp-forge (the env
-  passes through; MEASURED in `delta0-w208/server.cmdline`). Costs ~38 % decode.
+  passes through; MEASURED in `delta0-w208/server.cmdline`). Costs ~38 % decode. (⚠️ **NOTE, noted 2026-11-23:** ~38 % is the upper end of the Summary's "about −29 to −38 %" vs the δ 0.5 non-loop windows, 70.4 / 80.1 vs 113.2 tok/s, `INFERRED`: different content and depth.)
 - **Sly 1.9.0/1.9.1 image.** Adds a Cactus fade and cap. 1.9.1 also ships the template `v22.5-sly2`, which replays only
   the latest assistant turn's reasoning (CLAIMED, Sly releases). That targets both the loops and the compaction rate
   measured below, and it could keep most of the speed. Untested here.

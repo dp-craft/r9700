@@ -6,7 +6,7 @@ campaign: campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly
 
 # Benchmark: Ornith 1.5 on native Radiance vs Sly (Qwen3.8-27B, Qwen3.5-35B) — R9700 (gfx1201)
 
-- **Date:** 2026-11-04 17:46 · **Track:** engine-bench, one-off (no campaign dir)
+- **Date:** 2026-11-04 17:46 · **Track:** engine-bench, one-off (campaign dir `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`, hand-run scripts, no `spec.json`/`run.sh`) (⚠️ **CORRECTED 2026-11-23:** was "one-off (no campaign dir)"; the meta block's `campaign:` line and the **Data** line both name that dir)
 - **GPU/Host:** R9700, 32624 MiB, power cap 210 W (`MEASURED`, hwmon `power1_cap`), PCIe link limited to 8 GT/s x16 by the slot (Radiance boot log), kernel 7.0.0-38, CPU governor `powersave`, 31 GB RAM, 4.7 GiB swap
 - **Runtimes:** `stilldeadcode/radiance:1.16.0` @ `sha256:b1017ce0e615…`; `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` @ `sha256:9744caf31e96…` (vLLM 0.32.0)
 - **Models:** `keptn/ornith-1.5-35b-a3b-w4a8@cfed0f8f`; `RedHatAI/Qwen3.8-27B-MXFP4@16a86728` + `syvai/Qwen3.8-27B-DFlash2-W4A16@4d30ec73`; `amd/Qwen3.5-35B-A3B-MXFP4@2e19c657` + `z-lab/Qwen3.5-35B-A3B-DFlash@52cb554b`; `Capicua25x/Ornith-1.5-35B-A3B-MXFP4-Quark-RDNA4@9e488f46` + `ornith-ai/Ornith-1.5-35B-A3B-DFlash@942d20fe`
@@ -54,6 +54,8 @@ All `MEASURED`. Mean of 3 requests, 256 tokens, temperature 1.0. Rows in `result
 | Qwen3.5-35B MXFP4, Sly, `EMULATION` | 262000 | 10k | fp8 | DFlash K=7 | 5,739 | 16.6 | 1.77 | 17.1 | 31,597 | 1,027 | 279 |
 | | | 50k | | | 4,740 | 15.4 | 10.41 | 27.1 | | | |
 | | | 100k | | | 3,679 | 15.8 | 26.63 | 43.1 | | | |
+
+(⚠️ **OPEN CONFLICT, noted 2026-11-23:** the Qwen3.8-27B Sly DFlash2 K=7 decode at 10k, **86.9** here (Sly 1.9.1, ctx 262000, mean of 3 requests, temperature 1.0, `dp-sharp` template; δ not stated for the 27B arm (L156 states Cactus 0 for the Ornith Sly arm only), the committed `scripts/2026-11-04-1740-27b-sly-baseline/perf.sh` sets `CACTUS_DELTA=0`), disagrees with **100.2** (Sly 1.9.1, δ 0, ctx 262000, temperature 0.2, mean of 2 reps) in `docs/findings/vllm/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth.md` and **122.3** (Sly 1.8.1, δ 0.5, ctx 110000, slower of 2 reps) in `docs/findings/radiance/2026-10-30-0900-vllm-redhat-mxfp4-depth-transposed.md`; see the note in that doc's Summary. At matched δ 0 / ctx 262000 the per-request values overlap (91.02 / 109.32 vs 97.51 / 82.54 / 80.61), so 100.2 vs 86.9 is within request-to-request spread at this n, not a demonstrated conflict; the 122.3 vs δ 0 gap is the δ 0.5 acceptance gain (accept length ×1.29 at 10k, that doc's δ 0 section). A rerun must hold δ, ctx, template, temperature, sampling, rep count and statistic fixed.)
 
 ⚠ 339 MiB of GTT is above this box's idle baseline. The Radiance log says the whole expert plane is resident, so a weight spill looks unlikely (`INFERRED`), but this was not traced.
 

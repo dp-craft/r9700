@@ -1,13 +1,13 @@
 <!-- meta
 date: 2026-07-27
-takeaway: runner-simplify harness change is **outcome-neutral** (119 runs); **between-block variance** outweighs every model/arm difference. Local default: `Brian6145/27B-Q4_K_M` for statement-driven work, `unsloth/35B-A3B-UD-Q4_K_M` for contract-/test-bearing work — complementary, not ranked. `ThinkingCap-27B-Q6_K_L` posted the best attempts/wall yet silently overwrote translations: **gate-green is not a quality proxy**.
+takeaway: runner-simplify harness change is **outcome-neutral** (119 runs, excluding the ThinkingCap arm); **between-block variance** outweighs every model/arm difference. Local default: `Brian6145/27B-Q4_K_M` for statement-driven work, `unsloth/35B-A3B-UD-Q4_K_M` for contract-/test-bearing work — complementary, not ranked. `ThinkingCap-27B-Q6_K_L` posted strong attempts/wall numbers (not the lowest wall) yet silently overwrote translations: **gate-green is not a quality proxy**.
 -->
 
 # runner-simplify validation + multi-model benchmark
 
-Frozen 2026-07-27. One campaign, three questions: (a) did the three transferred `runner-simplify` commits change anything, (b) how do five local models compare on the same two workloads, and (c) how does any of it compare to the production Claude path.
+Frozen 2026-07-27. One campaign, three questions: (a) did the three transferred `runner-simplify` commits change anything, (b) how do six local models (⚠️ **CORRECTED 2026-11-23:** was "five local models"; §2.1 lists six local arms, ThinkingCap included) compare on the same two workloads, and (c) how does any of it compare to the production Claude path.
 
-**119 runner runs**: 10 × phase-1 (9 tasks each = 90) + 9 × T010 (n=3 = 27) + 2 salvaged T010 iterations. Plus **two Claude arms** on the same phase-1 task set (9 tasks each = 18 task-runs).
+**119 runner runs**: 10 × phase-1 (9 tasks each = 90) + 9 × T010 (n=3 = 27) + 2 salvaged T010 iterations, excluding the ThinkingCap arm (⚠️ **CORRECTED 2026-11-23:** was unqualified; §3.1 lists 15 local phase-1 samples, not 10 — the 5 ThinkingCap samples, 3 at q8_0 and 2 at f16, are not in these counts). Plus **two Claude arms** on the same phase-1 task set (9 tasks each = 18 task-runs).
 
 ---
 
@@ -15,7 +15,7 @@ Frozen 2026-07-27. One campaign, three questions: (a) did the three transferred 
 
 | Term | Meaning here |
 |---|---|
-| **σ** (sigma) | Sample standard deviation of the per-iteration wall-clock inside one block. Small σ = the runs took similar time; large σ = the same configuration sometimes takes twice as long. Computed over n=3, so σ is itself a rough estimate |
+| **σ** (sigma) | Population standard deviation (divisor n) of the per-iteration wall-clock inside one block (⚠️ **CORRECTED 2026-11-23:** was "Sample standard deviation"; the §3.2 σ values are population SD — Brian6145 arm A block 363.0 / 505.0 / 758.2 s gives 163.5 with divisor n, 200.2 with n−1; errata notes 2026-11-16). Small σ = the runs took similar time; large σ = the same configuration sometimes takes twice as long. Computed over n=3, so σ is itself a rough estimate. Exception: the pooled σ in §3.5 (197.9, 207.2) uses divisor n−1. |
 | **CV** | Coefficient of variation = σ ÷ mean, as a percent. Makes spread comparable between a 200 s model and a 550 s model. CV 5 % = tight and predictable; CV 35 % = a single run tells you little |
 | **Within-block variance** | Spread of the 3 iterations inside one n=3 block — same loaded server, same session. This is what σ/CV measure |
 | **Between-block variance** | Difference between two separate n=3 blocks of the *same* model — separate model load, separate session. Measured here for the first time, and it is the larger term |
@@ -46,7 +46,7 @@ Frozen 2026-07-27. One campaign, three questions: (a) did the three transferred 
 
 Short names are `<parent directory>/<abbreviated filename>`. Every local model ran the **same sampling** (temp 0.6 · topP 0.95 · topK 20 · minP 0 · maxTokens 32768 · reasoning on · ctx 153600) and the **same llama-server arguments** (flash-attn, ngl 99, `--spec-type draft-mtp`, `-ub 2048 -b 4096`). Only the weights differ.
 
-**One arm deviates from the shared server arguments, deliberately.** `ThinkingCap-27B-Q6_K_L` is a 23 GB Q6 build; at `f16` KV-cache it does not fit the 32 GB card — 32 049 MiB VRAM plus **5 324 MiB spilled to GTT**. It was therefore run with `cacheTypeK`/`cacheTypeV` = `q8_0` (30 778 MiB VRAM, 1 431 MiB GTT, no spill), and additionally re-run at `f16` as a **paired** arm so the spill's cost is measured rather than assumed. Every other server argument and all sampling parameters are unchanged. Rows carry their cache type; q8 and f16 rows of this model are never pooled.
+**One arm deviates from the shared server arguments, deliberately.** `ThinkingCap-27B-Q6_K_L` is a 23 GB Q6 build; at `f16` KV-cache it does not fit the 32 GB card — 32 049 MiB VRAM plus **5 324 MiB spilled to GTT**. It was therefore run with `cacheTypeK`/`cacheTypeV` = `q8_0` (30 778 MiB VRAM, 1 431 MiB GTT — VRAM does not fill, but GTT is not zero; whether those 1 431 MiB are spill or host staging is not separated here (⚠️ **CORRECTED 2026-11-23:** was "no spill"; the same sentence reports 1 431 MiB in GTT)), and additionally re-run at `f16` as a **paired** arm so the spill's cost is measured rather than assumed. Every other server argument and all sampling parameters are unchanged. Rows carry their cache type; q8 and f16 rows of this model are never pooled.
 
 **One candidate model was excluded before measurement.** `rico03/Qwen3.6-27B-Claude-Opus-Reasoning-Distilled-Q4_K_S` fails to load under the shared arguments — `model doesn't contain MTP layers` → `exiting due to model loading error`. Dropping `--spec-type draft-mtp` for that one model would have broken the "same server arguments" invariant, so it was excluded rather than measured on different terms. **An MTP head is a model-selection precondition here, and the filename does not reveal it** — the same-day `ThinkingCap-Q6_K_L` loaded with MTP without incident.
 
@@ -128,7 +128,7 @@ Tool-call totals are missing where the worktree was cleaned up before the per-ta
 
 ### 3.3 Serving-level throughput — MTP, prefill, decode
 
-Extracted from the per-run `llama-server` logs. **All five local models ran with MTP speculative decoding active** (`--spec-type draft-mtp`), and all show healthy draft acceptance — none silently fell back to plain decoding.
+Extracted from the per-run `llama-server` logs. **All six local models ran with MTP speculative decoding configured** (`--spec-type draft-mtp`), and the four whose logs were captured show healthy draft acceptance — none of those four silently fell back to plain decoding (⚠️ **CORRECTED 2026-11-23:** was "All five local models … all show healthy draft acceptance"; the table below has `unsloth/27B-Q4_K_M` "not captured" and no ThinkingCap row).
 
 | Model | Prefill (median) | Decode (median) | Draft acceptance (mean) | Mean draft length |
 |---|---|---|---|---|
@@ -188,7 +188,7 @@ In arm A the deleted sampling ladder raised temperature 0.6 → 0.8 from attempt
 
 ### 3.6 Where the work actually goes — failure and cost concentration
 
-Across **90 phase-1 task-runs** (local arms), there were 5 failures, and they are not spread across the 9 tasks:
+Across **90 phase-1 task-runs** (local arms, excluding ThinkingCap (⚠️ **CORRECTED 2026-11-23:** was unqualified; ThinkingCap's 5 samples in §3.1 add no failure — all green, its q8_0 sample 3 T022 crashed and carries no metric)), there were 5 failures, and they are not spread across the 9 tasks:
 
 | Task | Failures | Shape |
 |---|---|---|
@@ -214,7 +214,7 @@ One task out of nine consumed over half the wall-clock and four fifths of the ge
 
 ### 4.1 Method, and the one caveat that matters
 
-Two judge passes, each using two Opus judges — one on the config/i18n/domain tasks (T001, T002, T004, T030, T031), one on the React UI tasks (T003, T014, T021, T022). Every judge saw **all of its pass's arms side by side on the same task**.
+Four judge passes (⚠️ **CORRECTED 2026-11-23:** was "Two judge passes"; the table below lists passes 1, 2 and 4, and pass 3 is in §4.2 footnote ³), each using two Opus judges — one on the config/i18n/domain tasks (T001, T002, T004, T030, T031), one on the React UI tasks (T003, T014, T021, T022). Every judge saw **all of its pass's arms side by side on the same task**.
 
 | Pass | Arms judged | Inputs |
 |---|---|---|
@@ -226,7 +226,7 @@ Two judge passes, each using two Opus judges — one on the config/i18n/domain t
 
 Judging axes, weighted in order: requirement coverage → the rules that arm was actually given (`agentic-runner-rules/atoms/*` for local + SIM; repo rules for BASE) → repo-baked rules (`UI.md`, `TYPESCRIPT.md`, `COMMON.md`, Import Rules) → engineering quality (SRP, SoC, naming, edge cases, logical gaps, consistency).
 
-> **Cross-pass caveat.** No model appears in both passes, so no verdict conflicts. But verdicts are **relative within a pass**: a `pass` in pass 1 was scored against two local models, a `pass` in pass 2 against Claude Opus. Comparing a cell from pass 1 to a cell from pass 2 is indicative, not calibrated. Within a pass, the columns are directly comparable.
+> **Cross-pass caveat.** Pass 1 and pass 2 share no model, so they hold no conflicting verdict (⚠️ **CORRECTED 2026-11-23:** was "No model appears in both passes, so no verdict conflicts"; with four passes, BASE is in passes 2 and 4, and `UD-Q4` sample 2 is in passes 1 and 3, where two cells flipped, §4.6). But verdicts are **relative within a pass**: a `pass` in pass 1 was scored against two local models, a `pass` in pass 2 against Claude Opus. Comparing a cell from pass 1 to a cell from pass 2 is indicative, not calibrated. Within a pass, the columns are directly comparable.
 
 ### 4.2 Verdict matrix — 9 tasks × 6 arms
 
@@ -251,7 +251,7 @@ Totals read *pass · partial · fail*. ¹ = judge pass 1, ² = judge pass 2, ³ 
 
 **The regression is reproducible and cache-independent.** Across the five completed ThinkingCap samples the `hu.ts` overwrite appears in **four** (q8 samples 1 and 3, f16 samples 1 and 2); q8 sample 2 is the only clean one. It occurs at both KV-cache settings, so it is model behaviour, not a quantisation artifact.
 
-**Three tasks discriminate nothing.** T002, T004 and T021 came out effectively identical from the local models in pass 1 (T004 byte-identical across all three), and T004 was byte-identical across all three arms of pass 2 as well. Every real difference lives in T001, T003, T014, T022, T030, T031.
+**In pass 1, three tasks discriminate nothing.** T002, T004 and T021 came out effectively identical from the local models in pass 1 (T004 byte-identical across all three), and T004 was byte-identical across all three arms of pass 2 as well. Across all four passes, only T004 is uniform: T002 also differs (`UD-Q5` and `unsloth/27B-Q4` partial) and so does T021 (SIM, `unsloth/27B-Q4` and ThinkingCap partial) (⚠️ **CORRECTED 2026-11-23:** was "Every real difference lives in T001, T003, T014, T022, T030, T031"; §4.2 matrix rows T002 and T021).
 
 ### 4.3 Per-axis winners (judge pass 1)
 
@@ -266,7 +266,7 @@ Totals read *pass · partial · fail*. ¹ = judge pass 1, ² = judge pass 2, ³ 
 
 ### 4.4 Defects the arms share — these indict the tasks, not the models
 
-Where independent arms converge on the same failure, the input is at fault. Items 1, 3 and 4 were reproduced in **both** judge passes, on disjoint model sets — they are two-experiment findings.
+Where independent arms converge on the same failure, the input is at fault. Items 1, 3 and 4 were reproduced in **both** pass 1 and pass 2, on disjoint model sets — they are two-experiment findings.
 
 | # | Defect | Evidence |
 |---|---|---|
@@ -284,7 +284,7 @@ BASE is the only arm that ran the real gates. Both blockers it hit are **workflo
 1. **The commit gate blocks on pre-existing violations.** `export default en;` / `export default hu;` (locale file tails) and `let configCache` (`src/config.ts:37`) all exist at HEAD. The gate lints *changed files*, so every i18n task inherits three errors it did not cause.
 2. **depcruise rejects the phase boundary.** `alert.tsx` and `PromptHistoryFilterBar.tsx` are created in phase 1 and consumed in phase 2 (T017, T023) — reported as NOVEL violations. The phase decomposition and the gate contradict each other.
 
-3. **All seven runner gates pass a destructive regression.** ThinkingCap's T031 deleted four working Hungarian translations and wrote English in their place, and `tsc`, `test`, `lint`, `decomposition`, `functional-style` and `format` were all green on it. The mechanism is structural: `const en: TranslationStructure` is typed while `const hu = {` is not, so no compiler check binds the two locales, and no test asserts translation content. This is exactly the hole **LEARNED-RULES R-023** describes — the rule exists, the gate implementing it does not. Any arm can land this defect; ThinkingCap is merely the one that did, in 4 of 5 samples.
+3. **All six named runner gates pass a destructive regression.** (⚠️ **CORRECTED 2026-11-23:** was "All seven runner gates"; this paragraph names six: `tsc`, `test`, `lint`, `decomposition`, `functional-style`, `format`.) ThinkingCap's T031 deleted four working Hungarian translations and wrote English in their place, and `tsc`, `test`, `lint`, `decomposition`, `functional-style` and `format` were all green on it. The mechanism is structural: `const en: TranslationStructure` is typed while `const hu = {` is not, so no compiler check binds the two locales, and no test asserts translation content. This is exactly the hole **LEARNED-RULES R-023** describes — the rule exists, the gate implementing it does not. Any arm can land this defect; ThinkingCap is merely the one that did, in 4 of 5 samples.
 
 Neither was fixed or baselined. The runner arms never met either gate: they pin patches with `git write-tree`, which runs no hooks. BASE also ran `[regress]` green (4382 tests) and the visual project, where 9 snapshots failed on T021's *intended* geometry change; baselines were not overwritten.
 
@@ -310,16 +310,16 @@ A separate plan-surface nit, independent of delivery: the locked signature is wr
 |---|---|---|
 | 1 | **The harness change is outcome-neutral** | Within the model measured on both arms: phase-1 9/9 on arm A, 9/9 twice on arm B; T010 5/5 vs 5/6 true-green, wall means 102 s apart at t = 0.80. No regression, no improvement |
 | 2 | **The seed is the only proven new capability** | Two runs with `RUNNER_SEED=12345` on a clean tree produced **byte-identical output** and identical generated-token counts (4006). Unpinned it is inert |
-| 3 | **`8d2c3a00` (lint ranking) remains unvalidated** | It needs lint and tsc/test to fail in the same attempt; across 119 runs, lint failed once |
+| 3 | **`8d2c3a00` (lint ranking) remains unvalidated** | It needs lint and tsc/test to fail in the same attempt; across 119 runs (ThinkingCap arm not counted (⚠️ **CORRECTED 2026-11-23:** was unqualified; see the count note under the title)), lint failed once |
 | 4 | **Between-block variance is the dominant noise term** | Larger than within-block σ and larger than any measured difference between models or arms. Single-block rankings are unsafe |
 | 5 | **MoE builds are 2.2× faster per token and spend it all on emitting more tokens** | Decode 149–156 t/s vs the dense build's 68.7 t/s; prefill up to 3.5× faster. Yet generated totals on the same 9 tasks run 16 245 → 181 545. Throughput is not the bottleneck; verbosity is |
-| 6 | **Reliability does not separate the local models** | All five reached 3/3 on T010 and 9/9 on phase-1 at least once. Zero false greens in 29 verified T010 iterations |
+| 6 | **Reliability does not separate the local models** | All five models with a T010 block reached 3/3 on T010 and 9/9 on phase-1 at least once (⚠️ **CORRECTED 2026-11-23:** was "All five"; there are six local models, and ThinkingCap has no T010 block in §3.2). Zero false greens in 29 verified T010 iterations |
 | 7 | **Two tasks own every failure and most of the waste** | T031 (3 failures, always 0-byte) and T022 (2 exhaustions, up to 7 attempts and 147 k tokens). Both task-side, corroborated by the same model both failing and passing them |
 | 8 | **Gate-green is not spec-complete** | Passing runs omitted T014's helper text, mis-keyed i18n against each other, and shipped a T022 patch that does not type-check. This is the failure mode `6bb7869f` targets — upstream of the runner |
 | 9 | **The false-green defences work** | Zero false greens in 29 verified iterations; every 0-byte run was reported `failed`, not success — the `443d47cb` / `1d4370c7` D12 fix confirmed on live output |
 | 10 | **The gap between local models and the frontier is coverage, not quality** | SIM's code is frequently the cleanest of its pass, yet it lost three named deliverables it never attempted; the local models' failures cluster on judgement-heavy naming and contract work, not on mechanical edits |
-| 11 | **Every harness-visible metric can point the wrong way at once** | `ThinkingCap-27B-Q6_K_L` posted the campaign's best attempts/task (1.0), lowest wall (1456 s), lowest input cost and joint-lowest generated tokens — and judged 3 · 4 · 2, bottom tier, while silently overwriting four working `hu.ts` translations in 4 of 5 samples. Gate-pass rate, attempt count and wall are **not** proxies for output quality; only reading the diff separated them |
-| 12 | **A gate named in LEARNED-RULES is not a gate that exists** | R-023 demands that a missing/renamed i18n key fail the commit gate. `const en: TranslationStructure` is typed, `const hu = {` is not — so a locale can be silently de-translated with all seven gates green. The rule has been written down for longer than this campaign has run |
+| 11 | **Every harness-visible metric can point the wrong way at once** | `ThinkingCap-27B-Q6_K_L` posted the campaign's best attempts/task (1.0), a 1456 s wall (⚠️ **CORRECTED 2026-11-23:** was "lowest wall (1456 s)"; §3.1 has lower 9/9 local walls: `unsloth/35B-A3B-UD-Q4_K_M` sample 2 1361 s, `mradermacher/27B-A3B-Coder-Q5_K_M` sample 2 1371 s, `unsloth/35B-A3B-UD-Q5_K_M` sample 2 1405 s), lowest input cost and joint-lowest generated tokens — and judged 3 · 4 · 2, bottom tier, while silently overwriting four working `hu.ts` translations in 4 of 5 samples. Gate-pass rate, attempt count and wall are **not** proxies for output quality; only reading the diff separated them |
+| 12 | **A gate named in LEARNED-RULES is not a gate that exists** | R-023 demands that a missing/renamed i18n key fail the commit gate. `const en: TranslationStructure` is typed, `const hu = {` is not — so a locale can be silently de-translated with all six named gates green (⚠️ **CORRECTED 2026-11-23:** was "all seven gates"; §4.5 item 3 names six). The rule has been written down for longer than this campaign has run |
 
 ---
 
@@ -329,11 +329,11 @@ A separate plan-surface nit, independent of delivery: the locked signature is wr
 |---|---|---|---|---|
 | **BASE** — Opus via `/speckit.implement` | 8 · 1 · 0 | Only arm reading statements to the end; only arm shipping tests (24 cases); only arm creating the locators later tasks verify against | Follows a bad contract literally into an a11y defect — and freezes it in a test; slowest to a mergeable state because of the gates | The bar to beat. Its advantage is workflow-driven, not capability-driven |
 | **SIM** — Sonnet on the runner payload | 5 · 4 · 0 | Cleanest rule execution of its pass, zero scope creep, no fails, wall comparable to BASE (1382 vs 1451 s) | Truncates statements at the first clause — 3 of 4 UI tasks lost a named deliverable; one i18n key it added is dead in its own arm | Proves the payload is not the limiting factor. Its gap is the cheapest one to close: an explicit clause checklist |
-| **Brian6145/27B-…-Q4_K_M** | 7 · 2 · 0 | Best requirement coverage and rule compliance of the local models; cheapest generated-token cost in the campaign (16 245); three clean 9/9 samples, no phase-1 failure ever | Slowest decode (68.7 t/s); ignores locked contracts (14 props against 6); breached renderer purity; zero tests; produced the only 2/3 T010 block | The safe local default for statement-driven work |
+| **Brian6145/27B-…-Q4_K_M** | 7 · 2 · 0 | Best requirement coverage and rule compliance of the local models; cheapest generated-token cost outside the ThinkingCap arm (16 245) (⚠️ **CORRECTED 2026-11-23:** was "in the campaign"; §3.1 has lower ThinkingCap rows: q8_0 sample 2 16 027, f16 samples 12 715 and 13 550); three clean 9/9 samples, no phase-1 failure ever | Slowest decode (68.7 t/s); ignores locked contracts (14 props against 6); breached renderer purity; zero tests; produced the only 2/3 T010 block | The safe local default for statement-driven work |
 | **unsloth/35B-A3B-UD-Q4_K_M** | 6 · 3 · 0 | Sole contract-exact T022 implementation; sole model shipping the locked test cases; tightest T010 block ever measured (CV 2.3 %); fastest chars/s (14.35) | Campaign's worst phase-1 sample (181 545 tokens, one task eating 81 %); sloppy a11y edges (`htmlFor` on an id Radix never generates); an identity function dressed as a handler factory | Best at obeying what is locked down. Do not adopt on the T010 number alone |
 | **mradermacher/27B-A3B-Coder-Q5_K_M** | 3 · 4 · 2 | Only model whose two T010 blocks agree within 11 %, both 3/3; fastest T010 means; 155.7 t/s decode | Two outright failures; `role="alert"` missing; three `hu.ts` translation breaches; two probable TS errors; a Next.js directive in a Vite app; 107 k tokens in its bad sample | Most consistent on timing, least trustworthy on output. Card documents verbosity levers this campaign never applied |
 | **unsloth/27B-Q4_K_M** | 3 · 4 · 2 | On flat tasks (T004, T031, T001) indistinguishable from the frontier arms; 9/9 phase-1; 3/3 T010 at CV 20 % | One patch does not type-check (TS2686); abandons the locked contract for hardcoded enums; wrong shadcn generation; invents a near-duplicate key | Follows explicit instructions well, reasons about surrounding context poorly. Under-measured: 1 sample, 1 block, no serving metrics |
-| **bartowski/ThinkingCap-27B-Q6_K_L** (`q8_0` KV) | 3 · 4 · 2 | **Best operational profile in the campaign**: 9/9 on both clean samples at **1.0 and 1.22 attempts/task**, the only arm with a sample needing no retry at all; cheapest input cost measured (1.14 M in) and generated-token cost tied with the campaign leader (16 027–17 406 vs Brian6145's 16 245); fastest wall of any local arm (1456 s); earned T022 on accessible naming where BASE did not | **Destroys existing translations** — overwrote four working `hu.ts` values with English in 4 of 5 samples, invisible to all seven gates; drops whole named clauses (T030's tooltip copy) and every statement-named locator (`parallel-run-switch`, `settings-dialog-content`); i18n key names track neither the union member they label nor the component they belong to; zero tests | **The campaign's clearest warning that gate-green measures nothing about correctness.** Operationally the best local model measured; on output quality it ties the bottom tier (`unsloth/27B-Q4`, `A3B-Coder-Q5`) at 3 · 4 · 2. Do not adopt on the attempt/wall numbers |
+| **bartowski/ThinkingCap-27B-Q6_K_L** (`q8_0` KV) | 3 · 4 · 2 | **Best operational profile in the campaign**: 9/9 on both clean samples at **1.0 and 1.22 attempts/task**, the only arm with a sample needing no retry at all; cheapest input cost measured (1.14 M in) and generated-token cost the campaign's lowest (q8_0 16 027–17 406 vs Brian6145's 16 245; f16 12 715–13 550) (⚠️ **CORRECTED 2026-11-23:** was "tied with the campaign leader"; §3.1 ThinkingCap rows are the lowest generated counts); wall 1456 s (⚠️ **CORRECTED 2026-11-23:** was "fastest wall of any local arm"; §3.1: `unsloth/35B-A3B-UD-Q4_K_M` sample 2 1361 s, `mradermacher/27B-A3B-Coder-Q5_K_M` sample 2 1371 s, `unsloth/35B-A3B-UD-Q5_K_M` sample 2 1405 s are faster); earned T022 on accessible naming where BASE did not | **Destroys existing translations** — overwrote four working `hu.ts` values with English in 4 of 5 samples, invisible to all six named gates (⚠️ **CORRECTED 2026-11-23:** was "all seven gates"; §4.5 item 3 names six); drops whole named clauses (T030's tooltip copy) and every statement-named locator (`parallel-run-switch`, `settings-dialog-content`); i18n key names track neither the union member they label nor the component they belong to; zero tests | **The campaign's clearest warning that gate-green measures nothing about correctness.** Operationally the best local model measured; on output quality it ties the bottom tier (`unsloth/27B-Q4`, `A3B-Coder-Q5`) at 3 · 4 · 2. Do not adopt on the attempt/wall numbers |
 | **unsloth/35B-A3B-UD-Q5_K_M** | 3 · 6 · 0 (paired vs Q4) | 9/9 phase-1 (sample 2); 3/3 on both T010 blocks; second block the cleanest of its model (1.00 attempts); correct `aria-label` where Q4 broke the label association; stronger T022 typing (discriminated union vs bare `string`) | Loses 3 · 6 to Q4's 6 · 3 on the same nine tasks; omits both contract-named testids on T022; widens `AppConfig`/`fetchConfig` for a one-constant task; invents orphan keys (`typeNone`, `sourceNone`, `filter.banner`, `filter.retry`); legacy `forwardRef` + a ref/element type mismatch on T003 | **4 GB not justified on these task shapes.** Treat as "no evidence Q5 is better", not "evidence Q4 is better" — n=1 per arm, and Q5's losses are exactly the failure modes that vary run-to-run |
 
 ---
@@ -346,17 +346,17 @@ A separate plan-surface nit, independent of delivery: the locked signature is wr
 |---|---|---|
 | Work that must merge — locked contracts, named locators, multi-clause statements | **BASE** (production `/speckit.implement`) | Sole arm reading statements to the end (8/9), sole arm shipping tests, sole arm creating downstream locators |
 | Cost-controlled bulk on well-specified, single-clause tasks | **SIM**-shaped setup (Sonnet on the runner payload) | Cleanest rule execution, zero scope creep, no fails, wall comparable to BASE without the gate overhead |
-| Default **local** model for mixed phase work | `Brian6145/27B-…-Q4_K_M` | Best coverage and rule compliance (7 · 2 · 0), cheapest generated tokens, three clean 9/9 samples. Accept that it ignores locked contracts and ships no tests |
+| Default **local** model for mixed phase work | `Brian6145/27B-…-Q4_K_M` | Best coverage and rule compliance (7 · 2 · 0), cheapest generated tokens outside the ThinkingCap arm (⚠️ **CORRECTED 2026-11-23:** was "cheapest generated tokens"; §3.1 ThinkingCap q8_0 sample 2 16 027 < 16 245), three clean 9/9 samples. Accept that it ignores locked contracts and ships no tests |
 | A **local** task with a locked contract or plan-specified prop shape | `unsloth/35B-A3B-UD-Q4_K_M` | Only model matching the six-prop contract verbatim and respecting renderer purity |
 | Anything test-bearing (`mode: tdd`, first-test creation) | `unsloth/35B-A3B-UD-Q4_K_M` | Sole local model with real test discipline — semantic matchers, snapshot, locked cases |
 | Accessibility- or ARIA-sensitive UI | `Brian6145/27B-…-Q4_K_M` or `UD-Q4` — **not** `A3B-Coder-Q5` | A3B-Coder shipped an Alert with no `role="alert"` and a dead `data-testid` on a Radix Root |
-| Throughput-bound bulk on trivial tasks | any local model | T002, T004, T021 came out effectively identical; use the fastest (`UD-Q4`, 151 t/s decode) |
+| Throughput-bound bulk on trivial tasks | any local model | T004 came out identical in every pass (T002 and T021 only within pass 1, §4.2); use the fastest (`UD-Q4`, 151 t/s decode) |
 | Contract-, a11y- or generation-sensitive UI | **not** `unsloth/27B-Q4_K_M` | One patch does not type-check, one abandons the contract for hardcoded enums, one uses the wrong shadcn generation |
 | Not recommended as a general default | `mradermacher/27B-A3B-Coder-Q5_K_M` | Two outright failures and four rule breaches, despite the best T010 block-to-block consistency |
 | Anything touching an **existing translated file** | **not** `ThinkingCap-27B-Q6_K_L` | Overwrote four working `hu.ts` values with English in 4 of 5 samples; no gate catches it |
 | Throughput- or attempt-bound bulk where output is **separately reviewed** | `ThinkingCap-27B-Q6_K_L` at `q8_0` | 1.0–1.22 attempts/task, 1456 s wall, ~16–17 k generated tokens — the best cost/attempt profile measured. Only with a human or judge reading the diff |
 
-**ThinkingCap does not change the recommendation, and that is the finding.** It arrived with the best numbers any local arm has posted — fewest attempts, lowest wall, lowest input cost — and still lands at 3 · 4 · 2, tied with the bottom tier. Every metric the harness can measure without an LLM said "adopt this"; the only signal that said otherwise was a judge reading the diff. Selecting a local model on gate-pass rate, attempts or wall would have picked the one model in the campaign that silently deletes working translations.
+**ThinkingCap does not change the recommendation, and that is the finding.** It arrived with the best numbers any local arm has posted — fewest attempts, a fast wall (⚠️ **CORRECTED 2026-11-23:** was "lowest wall"; §3.1 `unsloth/35B-A3B-UD-Q4_K_M` sample 2 1361 s < 1456 s), lowest input cost — and still lands at 3 · 4 · 2, tied with the bottom tier. Every metric the harness can measure without an LLM said "adopt this"; the only signal that said otherwise was a judge reading the diff. Selecting a local model on gate-pass rate, attempts or wall would have picked the one model in the campaign that silently deletes working translations.
 
 **The practical reading.** `Brian6145/27B-Q4` and `UD-Q4` are **complementary, not ranked**: the first is better at *doing what the statement says*, the second at *obeying what the plan and the rules lock down*. Routing by task shape — statement-driven tasks to the first, contract-driven and test-bearing tasks to the second — would beat either used alone, and that is a `roleProfiles` change in `runner.config.json`, not a model change. Above them, BASE's edge is likewise structural: the workflow forces tests and locators, which is exactly what every other arm omits.
 
@@ -425,11 +425,11 @@ Comparing it to `unsloth/35B-A3B-UD-*` compares a prune to its own base family; 
 
 ### 8.3 Model fault or task fault — the separation
 
-**T031 is a task/nav fault.** It failed on three different models and passed on all five, including on the *same* model that had failed it. Its failure shape is identical every time: the run ends having written no file at all, after consuming 600 k–1 200 k input tokens. A model that cannot do a task fails by writing something wrong; a run that lands *no write* while burning a million prompt tokens is a task-framing, navigation or tooling problem, not a capability one. §8.6 verifies the "no write" reading against runner source and narrows the mechanism — the model did emit 3–12 k output tokens, so "it never established what edit to make" is too strong.
+**T031 is a task/nav fault.** It failed on three different models and passed on all six (⚠️ **CORRECTED 2026-11-23:** was "all five"; ThinkingCap's samples are all green in §3.1), including on the *same* model that had failed it. Its failure shape is identical every time: the run ends having written no file at all, after consuming 600 k–1 200 k input tokens. A model that cannot do a task fails by writing something wrong; a run that lands *no write* while burning a million prompt tokens is a task-framing, navigation or tooling problem, not a capability one. §8.6 verifies the "no write" reading against runner source and narrows the mechanism — the model did emit 3–12 k output tokens, so "it never established what edit to make" is too strong.
 
 **T022 is a task-sizing fault.** It never fails cheaply — it fails after 5 and 7 attempts, having generated 57 k and 147 k tokens. It is the only phase-1 task that creates a new renderer from scratch, and in several runs the model also created a companion test file, doubling the surface. The 6.5× spread in successful patch size says different runs disagreed about what the statement asked for.
 
-**The models are not the weak point.** Every local model reached 3/3 true-green on the 2035-line T010 task, and 9/9 on phase-1 in at least one sample. No model failed a task that another model found easy in a systematic way.
+**The models are not the weak point.** Every local model with a T010 block (⚠️ **CORRECTED 2026-11-23:** was "Every local model"; ThinkingCap has no T010 block in §3.2) reached 3/3 true-green on the 2035-line T010 task, and 9/9 on phase-1 in at least one sample. No model failed a task that another model found easy in a systematic way.
 
 ### 8.4 The earlier Sonnet reference (superseded)
 
@@ -463,7 +463,7 @@ Both are byte-identical on T004 and T021, and **both miss T014's helper-text cla
 
 ### 8.6 T031's "wrote nothing" — what the surviving evidence proves, and what it cannot
 
-The recommendation was to read the preserved transcripts. They are gone — the per-task runner JSON and `logs/failed_llm` were written *inside* the bench worktrees, which were removed. What survives is the per-task summary line from the phase-1 driver, for all ten T031 runs:
+The recommendation was to read the preserved transcripts. They are gone — the per-task runner JSON and `logs/failed_llm` were written *inside* the bench worktrees, which were removed. What survives is the per-task summary line from the phase-1 driver, for the ten T031 runs outside the ThinkingCap arm (⚠️ **CORRECTED 2026-11-23:** was "for all ten T031 runs"; §3.1 has 15 local phase-1 samples, and ThinkingCap's five T031 runs are not in this table):
 
 | Runs | Status | Attempts | Generated tok | Input tok | Patch | `touchedFiles` |
 |---|---|---|---|---|---|---|

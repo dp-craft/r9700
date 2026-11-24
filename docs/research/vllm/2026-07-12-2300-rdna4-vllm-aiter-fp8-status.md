@@ -1,6 +1,6 @@
 <!-- meta
 date: 2026-07-12 23:00
-takeaway: On gfx1201/RDNA4, AITER's C++/ASM kernels don't run (VLLM_ROCM_USE_AITER=0 required) and gfx1201 is missing from AITER's arch table → FP8 silently falls back to FP32 (~18–22 vs ~35–40 tok/s). vLLM supports the Qwen3.6-27B hybrid arch, but FP8 is gated to NVIDIA Ada/Hopper — so the AITER/Triton/unified-attn env-vars are non-viable on the R9700 today; treat any vLLM spike as gated on a load-test first.
+takeaway: On gfx1201/RDNA4, AITER's C++/ASM kernels don't run (VLLM_ROCM_USE_AITER=0 required) and gfx1201 is missing from AITER's arch table → FP8 silently falls back to FP32 (~18–22 vs ~35–40 tok/s). vLLM supports the Qwen3.6-27B hybrid arch, but FP8 is gated to NVIDIA Ada/Hopper — so the AITER/Triton/unified-attn env-vars are non-viable on the R9700 today (stock vLLM as of 2026-07; the SlyBase vllm-sly-radiance fork measured later on this card is not covered); treat any vLLM spike as gated on a load-test first.
 -->
 
 # vLLM on RDNA4 (gfx1201): AITER, FP8, and the Qwen3.6-27B hybrid arch — current status
@@ -11,6 +11,7 @@ takeaway: On gfx1201/RDNA4, AITER's C++/ASM kernels don't run (VLLM_ROCM_USE_AIT
   (`VLLM_ROCM_USE_AITER=1`, `FLASH_ATTENTION_TRITON_AMD_ENABLE=TRUE`, `ROCM_AITER_UNIFIED_ATTN`)
   are worth testing on this box. Short answer: **not today** — documented here so we don't burn GPU
   time on a known dead end, and so a scoped feasibility spike has a clear go/no-go gate.
+  (⚠️ **SUPERSEDED, noted 2026-11-23:** see `docs/findings/vllm/2026-10-22-1324-vllm-sly-mxfp4-depth.md` — the verdict covers stock vLLM env-var knobs as of 2026-07; the SlyBase `vllm-sly-radiance` fork (1.6.0, own W4A8 fp8-WMMA kernels, fp8 KV) was later MEASURED serving Qwen3.8-27B MXFP4 on this card, with 1.9.1 runs in `docs/findings/vllm/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth.md`.)
 - **Provenance:** all external → **CLAIMED**, corroborated across ROCm/aiter, vLLM, and
   TransformerEngine issue trackers + the vLLM forum. Nothing here is MEASURED on our box yet.
 

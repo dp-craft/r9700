@@ -1,7 +1,7 @@
 <!-- meta
 date: 2026-07-13 16:57
-takeaway: Top agentic configs at ~100k ctx, R9700: **27B Q4_K_M f16** (TS 78.3, 46.1 t/s, budget 4096), **27B Q6_K** (TS 80.9, 32.6 t/s), **35B-A3B** (TS 77.5, 120.1 t/s, budget 16384); quant ladder is a statistical null (max |t| 1.98 < 2.776), 35B is 2.6–3.7× faster.
-campaign: campaigns/quality/2026-07-13-1657-27b-quality-at-depth
+takeaway: Top agentic configs at ~100k ctx, R9700: **27B Q4_K_M f16** (TS 78.3, 46.1 t/s, budget 4096), **27B Q6_K** (TS 80.9, 32.6 t/s), **35B-A3B** (TS 77.5, 120.1 t/s, budget 16384); quant ladder is a statistical null (max |t| 1.98 < 2.776), 35B decodes 2.6–3.7× faster (1.6–2.2× to a full answer).
+campaign: campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b
 -->
 
 # Recommendation — top configs for an agentic dev system (100k ctx) — R9700 (gfx1201)
@@ -17,6 +17,7 @@ campaign: campaigns/quality/2026-07-13-1657-27b-quality-at-depth
 > **[`docs/findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md`](2026-07-14-0000-hardest-tasks-27b-vs-35b.md)**
 > (14 cells × 5 hardest tasks × 3 reps, all at ~132.9k tokens). Flags/params are `MEASURED` from that
 > campaign's `serve_llamacpp.sh` + `capture.py` invocation and its `out/props_*.json`. `INFERRED` = reasoning.
+> (⚠️ **CORRECTED 2026-11-23 (owner decision):** the meta block's `campaign:` line was `campaigns/quality/2026-07-13-1657-27b-quality-at-depth`; it now names `campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b`, where every table number here comes from: the four config labels this doc cites exist only in that campaign's `results/`, none of the 1657 campaign's ten labels appears here. The file name keeps its 2026-07-13-1657 stamp.)
 >
 > **VRAM/speed are measured at ctx 163840 / ~133k-token depth.** At **100k** the KV cache is smaller, so
 > the VRAM columns are **upper bounds** and speeds **lower bounds** (`CLAUDE.md` rule 13: Q5_K_M f16 @163840
@@ -53,8 +54,8 @@ reply* is a call parameter:
 and costs **+36% wall time / −29% decode**. The KV confound is bounded too (Q5_K_M **f16 74.3 vs q8_0 76.5**
 — the ≤5% rule holds). So (INFERRED): **choose a higher quant for VRAM/fidelity insurance, not measured
 quality.** A steadier + faster swap for slot #2 is **Q5_K_M f16 @ budget 16384** (TS 77.5, **rep sd 4.8 —
-the steadiest cell in the campaign**, 43.1 t/s). Q6_K's one genuine edge: it is the **only cell that
-hard-passes** (7% one-shot → 20% best-of-3).
+the steadiest cell in the campaign**, 43.1 t/s). Q6_K's one genuine edge: it is the **only 27B cell that
+hard-passes** (7% one-shot → 20% best-of-3). (⚠️ **CORRECTED 2026-11-23:** was "the only cell that hard-passes"; hardest-tasks Results table and `results/summary.md` best-of table: `q6-d128-q8-rb4096` and four 35B cells (`a3b-d128-f16-rb4096`, `a3b-d128-f16-rb16384`, `a3b-d128-f16-rbmax`, `a3b-…-rb16384-t10`) each show hard@1 7% → hard@R 20%; Q6_K is the only **27B** cell that hard-passes.)
 
 ---
 
@@ -137,7 +138,7 @@ Same sampling block as Config 1. Only `max_tokens` changes with the budget:
 - **Q5_K_M f16 swap (budget 16384):** `"max_tokens": 24576`
 
 **When to use:** only when you specifically want a higher quant on hand. You pay ~30% decode for a quality
-gain the data **cannot confirm**. Q6_K if you want the single highest mean + the only hard-passes; the
+gain the data **cannot confirm**. Q6_K if you want the single highest mean + the only 27B hard-passes (⚠️ **CORRECTED 2026-11-23:** was "the only hard-passes"; the only 27B hard-passes, the 35B cells hard-pass at the same 7% → 20%, hardest-tasks Results table `hard %` column); the
 Q5_K_M f16 swap if you want steadiness + speed instead.
 
 **q8_0 KV note (Q6_K path):** q8_0 is fine on average (≤5% rule) but **not per-task uniform** — from the
@@ -186,9 +187,9 @@ llama-server \
 runaway (one reply ran to 31k think tokens, 77 → 45). Vary `seed` per rerun for best-of-N.
 
 **When to use:** primary for an **agentic loop**. Quality is statistically tied with the 27B (paired Δ
-−5.1, t=−1.70, ns), it is **2.6–3.7× faster** to a full answer, and the loop's natural best-of-N + repair
-turns cancel its only weakness (a fluctuating floor of 11 vs the 27B's 57 — but best-of-3 here costs less
-wall-time than **one** Q6_K reply). (INFERRED synthesis.)
+−0.8, ns at this config's budget 16384; −5.1, t=−1.70, ns at 4096), it is **1.6–2.2× faster** to a full answer (⚠️ **CORRECTED 2026-11-23:** was "2.6–3.7× faster to a full answer", which is the decode ratio 120.1 / 46.1 and 120.1 / 32.6; full answer at Config 3's budget 16384 is 156.9 / 96.2 s and 212.6 / 96.2 s, At-a-glance table, `INFERRED` ratios), and the loop's natural best-of-N + repair
+turns cancel its only weakness (a fluctuating floor of 19 at budget 16384, 11 at 4096, vs the 27B's 57 (⚠️ **CORRECTED 2026-11-23:** the Δ and the floor printed here were the rb4096 cell's, −5.1 and 11, while Config 3 runs 16384; hardest-tasks Axis 2 row and Fluctuation table) — but best-of-3 here costs ~1.4× the
+wall-time of **one** Q6_K reply (⚠️ **CORRECTED 2026-11-23:** was "costs less wall-time than one Q6_K reply"; at budget 16384, 3 × 96.2 s = 288.6 s > 212.6 s, At-a-glance table, `INFERRED`; the claim holds only at budget 4096: 3 × 60.9 s = 182.7 s, hardest-tasks row `a3b-d128-f16-rb4096`)). (INFERRED synthesis.)
 
 ---
 
@@ -197,7 +198,7 @@ wall-time than **one** Q6_K reply). (INFERRED synthesis.)
 **Reasoning budget splits by architecture (the key finding):**
 - **Dense 27B saturates at ~4k.** budget 4096 → 16384 buys **+0.3 pts (t=0.37, ns)** for +60 s/reply.
   Keep **4096** (or 16384 on the Q5_K_M f16 swap, which is also within noise).
-- **MoE 35B genuinely uses more.** 4096 → 16384 = **−4.3, t=−5.45, SIGNIFICANT** (the MoE benefits).
+- **MoE 35B genuinely uses more.** 4096 → 16384 = **+4.3** (paired Δ rb4096 vs rb16384 = −4.3, t=−5.45), **SIGNIFICANT** (the MoE benefits). (⚠️ **CORRECTED 2026-11-23:** was "4096 → 16384 = −4.3"; −4.3 is the paired Δ of rb4096 against the rb16384 baseline, i.e. rb4096 scores lower — hardest-tasks model × budget row, `--baseline a3b-d128-f16-rb16384`; cell means 73.3 → 77.5.)
   So the 35B gets **16384**; the 27B does not need it.
 
 **Fluctuation (rep sd):** the 27B (~4.8–4.9) is ~2× steadier than the 35B (11.1 at its best). Worst-of-3

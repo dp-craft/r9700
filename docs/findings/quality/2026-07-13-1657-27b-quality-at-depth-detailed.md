@@ -579,7 +579,7 @@ list is from the clean re-grade.
   [eval-design.md](../../../campaigns/quality/2026-07-13-1657-27b-quality-at-depth/eval-design.md); a proposed grader refinement.)*
 - **GTT host-RAM spill** (from `analysis.md`, still valid): every cell spilled 785–2049 MiB into GTT
   at 64–128k on this 32 GB card — a freeze risk to watch, and the likely environment behind the
-  vitest failure. Prefer q8 at 128k for headroom.
+  vitest failure. Prefer q8 at 128k for headroom, but only after validating stateful/parser tasks (⚠️ **CORRECTED 2026-11-23:** was "Prefer q8 at 128k for headroom" with no condition; §3.3 table: q8 tanks `lru-cache` (un 78→47, jr 66→45) and `expr-eval` on jackrong (58→23), as §9 item 3 already warns)
 - **Not swept:** sampling (fixed at the Qwen3.6-thinking recommended values) and the 16384 opt-in
   ceiling cell (not run).
 
