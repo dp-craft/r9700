@@ -334,5 +334,66 @@ class K4Primitives(unittest.TestCase):
         self.assertEqual(ET.fromstring(fixed.render("alt", 100)[0]).get("height"), "540")
 
 
+class FigureToolFixes(unittest.TestCase):
+    """S5.4 figure review fixes (owner-approved 2026-11-24): reference marks out of the INFERRED style, solid mean
+    ticks, a true minus in tick labels."""
+
+    def marks(self, svg):
+        out = {}
+        for e in ET.fromstring(svg).iter():
+            if e.get("data-kind"):
+                out.setdefault(e.get("data-kind"), []).append(e)
+        return out
+
+    def test_reference_marks_are_thin_solid_ink2_never_the_inferred_style(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.ref_line(300, 120, 200, "target 200 (CLAIMED)")
+        cv.ref_tick(400, 160, 12, "floor (MEASURED)")
+        m = self.marks(cv.render("alt")[0])
+        for k in ("ref-line", "ref-tick"):
+            e = m[k][0]
+            self.assertIsNone(e.get("stroke-dasharray"), k)                 # dashed = INFERRED, refs are not data
+            self.assertEqual(e.get("stroke"), "var(--ink2)", k)
+            self.assertIsNone(e.get("data-provenance"), k)
+            self.assertLess(float(e.get("stroke-width")), cv.p["stroke"] + 0.01, k)   # thin: never above a data stroke
+
+    def test_ref_tick_label_goes_left_when_its_right_box_overlaps_a_drawn_text(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.text(440, 160 - 12 - 3, "8.0", "value", what="printed value")   # a value where the label would go
+        cv.ref_tick(400, 160, 12, "floor (CLAIMED)", left_if_overlap=True)  # in the way: left of the tick
+        cv.ref_tick(400, 260, 12, "cap (CLAIMED)", left_if_overlap=True)    # nothing in the way: right
+        svg = cv.render("alt")[0]
+        labs = {t.text: t for t in ET.fromstring(svg).iter("{http://www.w3.org/2000/svg}text")}
+        self.assertEqual(labs["floor (CLAIMED)"].get("text-anchor"), "end")
+        self.assertLess(float(labs["floor (CLAIMED)"].get("x")), 400)
+        self.assertEqual(labs["cap (CLAIMED)"].get("text-anchor"), "start")
+        cv = SK.Canvas("article")                                            # without the flag: as before
+        cv.header("T")
+        cv.text(440, 160 - 12 - 3, "8.0", "value", what="printed value")
+        cv.ref_tick(400, 160, 12, "floor (CLAIMED)")
+        with self.assertRaises(SK.LayoutError):
+            cv.render("alt")
+
+    def test_mean_tick_is_solid_even_when_inferred(self):
+        cv = SK.Canvas("article")
+        cv.header("T")
+        cv.mean_tick(200, 150, 10, "mean (INFERRED)", inferred=True)
+        cv.mean_tick(300, 150, 10, "mean")
+        a, b = self.marks(cv.render("alt")[0])["mean-tick"]
+        self.assertIsNone(a.get("stroke-dasharray"))
+        self.assertEqual(a.get("data-provenance"), "INFERRED")
+        self.assertIsNone(b.get("stroke-dasharray"))
+        self.assertIsNone(b.get("data-provenance"))
+
+    def test_fmt_tick_prints_a_true_minus(self):
+        self.assertEqual(SK.fmt_tick(-10), "−10")
+        self.assertEqual(SK.fmt_tick(-2.5), "−2.5")
+        self.assertEqual(SK.fmt_tick(-1500), "−1,500")
+        self.assertEqual(SK.fmt_tick(0), "0")
+        self.assertEqual(SK.fmt_tick(2.5), "2.5")
+
+
 if __name__ == "__main__":
     unittest.main()
