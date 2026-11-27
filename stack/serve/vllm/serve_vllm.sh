@@ -351,9 +351,11 @@ if [ "${1:-start}" = start ]; then
       for _ in $(seq 30); do port_held || break; sleep 1; done
       port_held && { echo "port $PORT still held -- aborting (ss -ltnp | grep :$PORT)" >&2; exit 1; }
     fi
-    # LISTEN is gone; drain TIME_WAIT too, as `stop` does: a fresh bind fails EADDRINUSE inside it (2026-11-08)
-    wait_port_bindable "$PORT" 1 70 port_holder || exit 1
   fi
+  # LISTEN is gone; drain TIME_WAIT too, as `stop` does: a fresh bind fails EADDRINUSE inside it (2026-11-08).
+  # On every start, not only after a takeover: a host-network server (native Radiance) that just stopped leaves
+  # the port in TIME_WAIT with no listener, and docker's -p bind then fails (2026-11-27, smoke-1)
+  wait_port_bindable "$PORT" 1 70 port_holder || exit 1
 else   # run mode: no prompts, no foreign kills -- the supervisor owns the lifecycle
   container_exists && { echo "$NAME exists — PORT=$PORT $0 stop first" >&2; exit 1; }
   port_held && { echo "port $PORT held by a foreign process: ss -ltnp | grep :$PORT" >&2; exit 1; }

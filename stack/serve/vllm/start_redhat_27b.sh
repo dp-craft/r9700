@@ -44,7 +44,7 @@ fi
 # the env every resolved-argv call uses (start and print must agree)
 serve_env() {
   export PROFILE PORT MAXLEN MAXSEQS SPEC_K
-  export KV_DTYPE=fp8 WATCHDOG_MIB=32 GPU_UTIL=0.93 CACTUS_DELTA=0 CHAT_TEMPLATE="$DP_SHARP"
+  export KV_DTYPE=fp8 WATCHDOG_MIB=128 GPU_UTIL=0.93 CACTUS_DELTA=0 CHAT_TEMPLATE="$DP_SHARP"
 }
 
 case "${1:-start}" in

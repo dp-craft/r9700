@@ -122,6 +122,40 @@ an issue lives in `settings.md`; a fix that was version/env-specific lives in `h
 - **report:** `settings.md` (RADIANCE_CACTUS_DELTA); `profiles/sly-radiance/_engine.env` (comment);
   Sly issue #164.
 
+## Inkling 2 Mini load fills the card (0 MiB free) on Sly 1.14.1 — **workaround found (allocator cap)**
+- **symptom:** at load, right after the weights (VRAM ~19.5 GB) and at the `RADIANCE_CODA_FP4_PROOF n=1..4` lines, VRAM
+  jumps to **32,434–32,607 / 32,624 MiB** within ~1 s with hundreds of `HIPCachingAllocator ... OOM ... (free: 0)` warnings
+  (MEASURED, 3 boots, `boot-inksly-vram.csv` in smoke-2/smoke-3 of `campaigns/perf/2026-11-27-1417-sly-radiance-upgrade-27b-inkling`).
+  The load itself survives (vLLM: "Model loading took 16.54 GiB"), but after the 3rd boot the **desktop restarted**
+  (gnome-shell 12 s after the spike; cause INFERRED from timing). Same shape as "NVFP4 load-peak OOM" above.
+  `WATCHDOG_MIB=32` (the campaign's value, copied from the RedHat arm) did not stop it.
+- **status:** live — arm dropped by the user (2026-11-27); root cause under investigation
+  (`notes/tmp/2026-11-27-1406-6a229ad8/02-opus-inksly-load-spike.md`). Do not boot `sly-inkling` with the GUI on the card.
+- **version seen:** vllm-sly-radiance 1.14.1 (vLLM 0.34.0), `thinkingmachines/Inkling-2-Mini@c9d02830` + DFlash2 drafter,
+  MAXLEN 200000, MAXSEQS 2, fp8 KV, util 0.92; entrypoint defaults `RADIANCE_INKLING2_CODA_FP4=1`, `RADIANCE_INKLING2_MXFP4_DENSE=1`.
+- **workaround (MEASURED 2026-11-27):** `PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80` in the container env
+  (profile `sly-inkling/inkling2-mini-dflash2-cap.env`): 2 guarded boots kept >= 4644 MiB free, 0 allocator OOM warnings,
+  KV unchanged (355,485 tokens). Cause: the load-time requant runs in one pass with no `empty_cache`; the ~12 GB fill is
+  INFERRED to be the caching allocator (`notes/tmp/2026-11-27-1406-6a229ad8/02-opus-inksly-load-spike.md`). Keep
+  `WATCHDOG_MIB` >= 2048 for this model: the fill outruns the 0.2 s watchdog poll. Alternative: the native Radiance
+  `.rad` build (2.3.0: 22180 MiB peak, MEASURED).
+- **second fault, fixed:** vLLM profiles the vision encoder at startup and dies with `ImportError: vllm.vllm_flash_attn requires
+  the CUDA flash attention extensions` → `sly-inkling/_engine.env` serves text-only (`--limit-mm-per-prompt.image 0 --skip-mm-profiling`).
+
+## Radiance >= 2.0 refuses command-line flags — **resolved (launcher)**
+- **symptom:** `radiance takes its settings from a YAML file: radiance --config FILE` and exit 2 within seconds
+  (MEASURED, 2.3.0, smoke-1). The flag table still exists in `core/config.cpp`, so a flag diff does not show it.
+- **fix:** `serve_radiance.sh` lets the image convert the flags (its refusal prints them as the file), writes
+  `stack/serve/var/servers/<container>.yaml`, mounts it and runs `--config`; 1.x argv unchanged. The `.cmdline` record keeps
+  the original flags as `# flags:` (identity gates grep it).
+- **also on 2.x:** fp8 KV is refused for every model except GLM-5.3 / DeepSeek-V4.1 — use `i8` (src/2.3.0 `core/config.cpp`, `docs/GUIDE.md`).
+
+## `serve_vllm.sh` boot right after a Radiance server fails with EADDRINUSE — **live (launcher bug)**
+- **symptom:** `docker: ... failed to bind host port 127.0.0.1:8000/tcp: address already in use` 1 s into a Sly boot
+  that follows a native Radiance server on the same port (MEASURED, smoke-1). Radiance runs on the host network and leaves
+  the port in TIME_WAIT; `serve_vllm.sh start` drains TIME_WAIT (`wait_port_bindable`) only in its port-LISTEN takeover branch.
+- **workaround:** order campaigns Sly → Radiance; fix pending owner OK (call `wait_port_bindable` on every start).
+
 ## Resolved (tooling / setup) — kept for provenance
 - **vLLM 0.31 streams thinking as `delta.reasoning`** — `capture_engine.py` read only `reasoning_content`
   → a first capture was all "no tokens" (tool fixed, not an engine fault).

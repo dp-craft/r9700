@@ -2,10 +2,11 @@
 # stack/serve/install.sh — install the 27B serving scripts into one or more target dirs as dp_-prefixed
 # symlinks (2026-11-09, D7: one code home = this repo; dp_ prefix marks the dp-craft launcher set).
 #
-# Managed set = the 12 scripts whose code home is this repo (4 starters + 8 claude launchers).
+# Managed set = the 11 scripts whose code home is this repo (5 starters + 6 claude launchers; 2 launchers retired
+# and the Inkling starter added 2026-11-27).
 #   - creates dp_<basename> -> <this repo>/<path> (absolute), updates a drifted managed link
 #   - idempotent: re-running updates the links, never fails on existing managed links
-#   - migrates the known prefix-less root symlinks OF THOSE 12 (the legacy repo-root style) to the dp_
+#   - migrates the known prefix-less root symlinks OF THOSE 11 (the legacy repo-root style) to the dp_
 #     names, target preserved
 #   - NEVER touches: regular files, symlinks resolving outside this repo (incl. foreign dp_* links,
 #     managed name or not), and anything outside the managed set — in particular the llama-swap links
@@ -22,16 +23,15 @@ REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../.." && pwd)"
 MANAGED=(
   stack/serve/radiance/start_ornith_35b_vllm_rad.sh
   stack/serve/radiance/start_qwen38_27b_iq4r-l-v4_rad.sh
+  stack/serve/radiance/start_inkling2_mini_iq4r_rad.sh
   stack/serve/vllm/start_heretic_27b.sh
   stack/serve/vllm/start_redhat_27b.sh
-  clients/claude/claude-rad-mxfp4.sh
   clients/claude/claude-rad-iq4rlv4.sh
   clients/claude/claude-rad-iq4rlv4-dflash.sh
   clients/claude/claude-rad-iq4rlv4-nospec.sh
   clients/claude/claude-rad-heretic.sh
   clients/claude/claude-sly-redhat.sh
   clients/claude/claude-sly-heretic.sh
-  clients/claude/claude-sly-amd.sh
 )
 
 in_repo() { case "$(readlink -f "$1" 2>/dev/null)" in "$REPO"/*) return 0;; *) return 1;; esac; }

@@ -136,3 +136,38 @@ never deleted.
   Quark `.rad` at ≥4 depths + log-log (rule 16), VRAM MEASURED (rule 7).
 - Smoke: — · Bench: — · Verdict: — · Action: — (fresh session: smoke → bench vs previous per setup → user manual test + OK → promote)
 - Rollback: `IMAGE=stilldeadcode/radiance:1.16.0` (Ornith starter) / `:1.11.0` (`serve_radiance.sh` default) — both kept.
+
+## 2026-11-27 · 1.17.0 → 2.3.0 — PROMOTED (single Radiance version; Inkling 2 Mini IQ4R added)
+
+- Closes the open 1.17.0 entry above (its Smoke/Bench line): 1.17.0 served IQ4R-L-V4 since 2026-11-08 via the starter pin;
+  the planned bench ran only as the KLD campaign cells. Superseded by this entry.
+- 2.3.0 digest `sha256:7d18847e2ea0…2cd7`, reference source `src/2.3.0/` (tag `v1.17.0` fetched alongside for the diff).
+  Needed for `StillDeadcode/inkling-2-mini-iq4r-v4@e1eca628` (`inkling-2-mini-iq4r-v4.rad`, card: "Needs radiance >= 2.3.0",
+  converted `--max-ctx 200000`).
+- **Breaking changes found (MEASURED at boot, then from source):**
+  - radiance >= 2.0 **refuses command-line flags**: `radiance takes its settings from a YAML file: radiance --config FILE`
+    (`core/main.cpp:16-21`), exit 2. The flag table still exists in `core/config.cpp`, so the step-4 flag diff did not
+    catch it. **Fix:** `serve_radiance.sh` lets the image convert the flags (the refusal prints them as the file, no GPU),
+    writes `stack/serve/var/servers/<container>.yaml`, mounts it, runs `--config`; the `.cmdline` keeps `# flags:` for
+    identity gates. 1.x argv byte-identical (checked vs HEAD for 1.17.0 and 1.11.0).
+  - **fp8 KV refused** for every model except GLM-5.3 / DeepSeek-V4.1 (names i8). 1.17.0 has no i8 (bf16|fp8|fp8_v4|k6_v4).
+    **Fix:** `serve_radiance.sh` KV default follows the image version label: i8 on 2.x, fp8 on 1.x (`KV_DTYPE` still wins).
+- **Measured** (campaign `campaigns/perf/2026-11-27-1417-sly-radiance-upgrade-27b-inkling`, runs smoke-1 / smoke-4; owner-capped
+  clocks GFX 2350 / MEM 875 MHz; n=1; 8k code-review request 1024 tok + one ~10k conversation turn 512 tok; chat, temp 1.0;
+  k=7, `--gpu-headroom-mib 596`, 260000 ctx / 2 seqs):
+
+  | label | decode tok/s | prefill tok/s | TTFT s | peak VRAM MiB |
+  |---|---|---|---|---|
+  | iq4r117-smoke-d8000 (fp8 KV) → iq4r230-smoke-d8000 (i8 KV) | 49.1 → 52.4 (+6.9 %) | 2739 → 2751 (+0.4 %) | 2.99 → 2.98 | 32188 → 31872 |
+  | iq4r117-smoke-conv → iq4r230-smoke-conv | 81.3 → 72.3 (−11.0 %) | 2614 → 2256 (−13.7 %) | 3.99 → 4.62 | 32130 → 31872 |
+  | inkrad-smoke-d8000 (Inkling IQ4R, i8 KV, `--draft-window adaptive`, 200000 ctx / 2) | 128.4 | 5408 | 1.73 | 22180 |
+  | inkrad-smoke-conv | 126.8 | 5348 | 1.79 | 22180 |
+
+  Acceptance (IQ4R): rate 0.19 → 0.21 at 8k; conv mean accept len 3.94 → 3.44. Not a ≥4-depth curve (iron rule 16):
+  the owner asked for a short comparison only at capped clocks.
+- **Verdict:** IQ4R mixed (8k ▲, conversation turn ▼ 11–14 %, n=1; the KV type changed fp8 → i8, INFERRED to cost
+  prefill); Inkling IQ4R new and fast. **Action: promoted** on explicit user OK (2026-11-27) as the single Radiance
+  version: `stack/serve/images.conf` RADIANCE_IMAGE → `stilldeadcode/radiance:2.3.0`.
+- **Untested on 2.3.0** (user: "needed but no test now"): Ornith 1.5 (`start_ornith_35b_vllm_rad.sh`), heretic
+  (`claude-rad-heretic.sh`). Risks: the `.rad` loading on 2.x, `--reasoning-effort-map` against their templates.
+- Rollback: `RADIANCE_IMAGE=stilldeadcode/radiance:1.17.0` (kept; KV then defaults back to fp8 automatically).

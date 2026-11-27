@@ -8,7 +8,7 @@ set -euo pipefail
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_lib.sh"
 # shellcheck source=/home/dev/work/dp-craft/amd/stack/serve/27b.conf
 source "$REPO/stack/serve/27b.conf"
-: "${IMAGE:=ghcr.io/slybase/vllm-sly-radiance:1.8.1-rocm10.1}"; : "${WATCHDOG_MIB:=32}"; CT="vllm-$PORT"
+: "${IMAGE:=$SLY_IMAGE}"; : "${WATCHDOG_MIB:=32}"; CT="vllm-$PORT"
 # serve_vllm.sh refuses a missing model or drafter (exit 1) only AFTER free_gpu has stopped the live server, so check the
 # same two files first, on the paths of its read-only `print` preview (no GPU). The image is pulled here too, before free_gpu:
 # serve_vllm.sh would pull it only after free_gpu. The name is this launcher's IMAGE, the value its `start` call is given.
