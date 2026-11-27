@@ -122,3 +122,5 @@ never deleted.
   prefill-new 1881, TTFT 5.08 s; peak VRAM **27979 MiB**. Native Radiance 2.3.0 on the Inkling IQ4R `.rad` measured
   128.4 / 5408 / 1.73 s and 126.8 / 5348 / 1.79 s at 22180 MiB (`stack/serve/radiance/UPGRADES.md`).
 - Action: none yet — the cap stays in the test profile until the owner decides to fold it into `inkling2-mini-dflash2.env`.
+- 2026-11-27 (later, owner OK): the allocator cap is folded into the main profile `sly-inkling/inkling2-mini-dflash2.env`
+  (`MODEL_ENV=(PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80)`); the `-cap` test profile is deleted (same content).

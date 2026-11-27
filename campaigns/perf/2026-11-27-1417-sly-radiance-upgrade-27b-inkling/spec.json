@@ -18,7 +18,8 @@
     "Sly 27B env = production (start_redhat_27b.sh): dp-sharp template, CACTUS_DELTA 0, GPU_UTIL 0.93, WATCHDOG_MIB 32",
     "repetition penalty 1.0 under each engine's own key; radiance key UNVERIFIED (none sent)",
     "Run order: all Sly arms first, then all Radiance arms. Reason: serve_vllm.sh drains TIME_WAIT only when the port is LISTENing, and a Radiance host-network server leaves 127.0.0.1:PORT in TIME_WAIT, so a Sly docker -p bind right after it fails with EADDRINUSE (smoke-1, 2026-11-27). Radiance 2.x arms boot via the --config YAML file that serve_radiance.sh now writes.",
-    "inksly (2026-11-27, after smoke-3): profile sly-inkling/inkling2-mini-dflash2-cap (PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80) and WATCHDOG_MIB 2048 -- the plain profile filled the card to 0 MiB free at load (desktop crash); the capped boot kept >= 5118 MiB free with 0 allocator OOM warnings (tmp/inksly-cap-test/run-1759)."
+    "inksly (2026-11-27, after smoke-3): profile sly-inkling/inkling2-mini-dflash2-cap (PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80) and WATCHDOG_MIB 2048 -- the plain profile filled the card to 0 MiB free at load (desktop crash); the capped boot kept >= 5118 MiB free with 0 allocator OOM warnings (tmp/inksly-cap-test/run-1759).",
+    "Later 2026-11-27 (owner OK): the allocator cap was folded into the main profile sly-inkling/inkling2-mini-dflash2 and the -cap test profile deleted; the content is identical, so smoke-5 rows (run as -cap) reproduce with the main profile."
   ],
   "sampling": {
     "temperature": 1.0,
@@ -142,7 +143,7 @@
       "name": "inksly",
       "engine": "vllm",
       "served_model": "inkling2-mini-dflash2",
-      "profile": "sly-inkling/inkling2-mini-dflash2-cap",
+      "profile": "sly-inkling/inkling2-mini-dflash2",
       "image": "ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1",
       "spec": true,
       "ctx": 200000,

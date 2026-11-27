@@ -9,7 +9,7 @@ server order below. Fill in the prose (goal, decisions, out of scope).
 |---|---|---|---|---|---|---|---|---|---|
 | rh191 | vllm | rh191 | A | profile `sly-redhat/redhat-mxfp4-dflash` · `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` | `qwen38-27b-redhat-mxfp4-dflash` | 260000/2/fp8 | on | 30000/15186 | 9 |
 | rh1141 | vllm | rh1141 | A | profile `sly-redhat/redhat-mxfp4-dflash` · `ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1` | `qwen38-27b-redhat-mxfp4-dflash` | 260000/2/fp8 | on | 30000/15186 | 9 |
-| inksly | vllm | inksly | A | profile `sly-inkling/inkling2-mini-dflash2-cap` · `ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1` | `inkling2-mini-dflash2` | 200000/2/fp8 | on | 30000/17000 | 9 |
+| inksly | vllm | inksly | A | profile `sly-inkling/inkling2-mini-dflash2` · `ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1` | `inkling2-mini-dflash2` | 200000/2/fp8 | on | 30000/17000 | 9 |
 | iq4r117 | radiance | iq4r117 | A | `qwen3.8-27b-iq4r-l-v4.rad` · `stilldeadcode/radiance:1.17.0` · k=7 | `qwen38-27b-iq4r-l-v4` | 260000/2/fp8 | on | 30000/17834 | 9 |
 | iq4r230 | radiance | iq4r230 | A | `qwen3.8-27b-iq4r-l-v4.rad` · `stilldeadcode/radiance:2.3.0` · k=7 | `qwen38-27b-iq4r-l-v4` | 260000/2/i8 | on | 30000/17834 | 9 |
 | inkrad | radiance | inkrad | A | `inkling-2-mini-iq4r-v4.rad` · `stilldeadcode/radiance:2.3.0` · k=7 | `inkling2-mini-iq4r` | 200000/2/i8 | on | 30000/15500 | 9 |

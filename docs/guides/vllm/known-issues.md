@@ -134,7 +134,7 @@ an issue lives in `settings.md`; a fix that was version/env-specific lives in `h
 - **version seen:** vllm-sly-radiance 1.14.1 (vLLM 0.34.0), `thinkingmachines/Inkling-2-Mini@c9d02830` + DFlash2 drafter,
   MAXLEN 200000, MAXSEQS 2, fp8 KV, util 0.92; entrypoint defaults `RADIANCE_INKLING2_CODA_FP4=1`, `RADIANCE_INKLING2_MXFP4_DENSE=1`.
 - **workaround (MEASURED 2026-11-27):** `PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80` in the container env
-  (profile `sly-inkling/inkling2-mini-dflash2-cap.env`): 2 guarded boots kept >= 4644 MiB free, 0 allocator OOM warnings,
+  (now in the main profile `sly-inkling/inkling2-mini-dflash2.env`; tested as `-cap`): 2 guarded boots kept >= 4644 MiB free, 0 allocator OOM warnings,
   KV unchanged (355,485 tokens). Cause: the load-time requant runs in one pass with no `empty_cache`; the ~12 GB fill is
   INFERRED to be the caching allocator (`notes/tmp/2026-11-27-1406-6a229ad8/02-opus-inksly-load-spike.md`). Keep
   `WATCHDOG_MIB` >= 2048 for this model: the fill outruns the 0.2 s watchdog poll. Alternative: the native Radiance

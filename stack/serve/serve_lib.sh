@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # stack/serve/serve_lib.sh — shared helpers for the serve drivers and starters (sourced, never run).
 # GPU-free: everything here works without a GPU (read settings files, wait on ports).
 # Used by: serve_vllm.sh, serve_radiance.sh, the vllm/radiance starters, and the unit tests.
