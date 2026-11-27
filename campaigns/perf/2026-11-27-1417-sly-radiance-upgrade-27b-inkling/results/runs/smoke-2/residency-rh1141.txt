@@ -1,0 +1,18 @@
+# residency (rule 15): expected working set 15186 MiB; less = paging/contention -> do not trust this boot's rows (WARN only)
+GPU: 0
+    PROCESS_INFO:
+        NAME: N/A
+        PID: 318285
+        MEMORY_USAGE:
+            GTT_MEM: 0.0 B
+            CPU_MEM: 0.0 B
+            VRAM_MEM: 27.1 GB
+        MEM_USAGE: 27.1 GB
+        USAGE:
+            GFX: 0 ns
+            ENC: 0 ns
+        SDMA_USAGE: 0 us
+        CU_OCCUPANCY: N/A
+        EVICTED_TIME: 0 ms
+
+residency_mib=27750 source=amd-smi expected_mib=15186

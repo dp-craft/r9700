@@ -1,0 +1,20 @@
+date=2026-11-27T16:04:39+01:00
+campaign=sly-radiance-upgrade-27b-inkling (multi-engine throughput, gen_campaign G1)
+order=rh191 rh1141 inksly iq4r117 iq4r230 inkrad
+kernel=7.0.0-38-generic
+mesa=26.2.6~kisak1~r26.2.6~kisak1~r
+rocm=unknown
+api=chat prefix_mode=unique first_warmup=2 min_gen=900 conv_min_gen=0
+server[rh191]=engine=vllm arm=rh191 pass=A tier=minimal served=qwen38-27b-redhat-mxfp4-dflash ctx=260000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=15186 profile=sly-redhat/redhat-mxfp4-dflash image=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1 env=WATCHDOG_MIB=32 GPU_UTIL=0.93 CACTUS_DELTA=0 CHAT_TEMPLATE=/home/dev/work/dp-craft/amd/stack/serve/vllm/templates/dp-sharp-chat_template.jinja
+sampling[rh191]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}
+server[rh1141]=engine=vllm arm=rh1141 pass=A tier=minimal served=qwen38-27b-redhat-mxfp4-dflash ctx=260000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=15186 profile=sly-redhat/redhat-mxfp4-dflash image=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 env=WATCHDOG_MIB=32 GPU_UTIL=0.93 CACTUS_DELTA=0 CHAT_TEMPLATE=/home/dev/work/dp-craft/amd/stack/serve/vllm/templates/dp-sharp-chat_template.jinja
+sampling[rh1141]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}
+server[inksly]=engine=vllm arm=inksly pass=A tier=minimal served=inkling2-mini-dflash2 ctx=200000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=17000 profile=sly-inkling/inkling2-mini-dflash2 image=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 env=WATCHDOG_MIB=32
+sampling[inksly]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}
+server[iq4r117]=engine=radiance arm=iq4r117 pass=A tier=minimal served=qwen38-27b-iq4r-l-v4 ctx=260000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=17834 rad_file=/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad image=stilldeadcode/radiance:1.17.0 spec_tokens=7 extra_args=--gpu-headroom-mib 596
+sampling[iq4r117]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234}
+server[iq4r230]=engine=radiance arm=iq4r230 pass=A tier=minimal served=qwen38-27b-iq4r-l-v4 ctx=260000 np=2 kv=i8 port=8000 floor_mib=30000 working_set_mib=17834 rad_file=/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad image=stilldeadcode/radiance:2.3.0 spec_tokens=7 extra_args=--gpu-headroom-mib 596
+sampling[iq4r230]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234}
+server[inkrad]=engine=radiance arm=inkrad pass=A tier=minimal served=inkling2-mini-iq4r ctx=200000 np=2 kv=i8 port=8000 floor_mib=30000 working_set_mib=15500 rad_file=/mnt/Lin1/work/radiance/models/StillDeadcode__inkling-2-mini-iq4r-v4@e1eca628/inkling-2-mini-iq4r-v4.rad image=stilldeadcode/radiance:2.3.0 spec_tokens=7 extra_args=--gpu-headroom-mib 596 --draft-window adaptive
+sampling[inkrad]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234}
+invocation=2026-11-27T16:04:39+01:00 run_tag=smoke-4 only=iq4r230-smoke-*,inkrad-smoke-* reps_override=none max_tokens_override=none min_gen_override=none retry_incomplete=0

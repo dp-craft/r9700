@@ -1,0 +1,18 @@
+# residency (rule 15): expected working set 15500 MiB; less = paging/contention -> do not trust this boot's rows (WARN only)
+GPU: 0
+    PROCESS_INFO:
+        NAME: /opt/radiance/bin/radiance
+        PID: 424978
+        MEMORY_USAGE:
+            GTT_MEM: 8.9 MB
+            CPU_MEM: 0.0 B
+            VRAM_MEM: 20.7 GB
+        MEM_USAGE: 21.3 GB
+        USAGE:
+            GFX: 0 ns
+            ENC: 0 ns
+        SDMA_USAGE: 0 us
+        CU_OCCUPANCY: N/A
+        EVICTED_TIME: 0 ms
+
+residency_mib=21196 source=amd-smi expected_mib=15500

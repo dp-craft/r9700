@@ -1,0 +1,2 @@
+{"kind":"residency","boot":"rh191","arm":"rh191","residency_mib":29696,"source":"amd-smi","expected_mib":15186,"status":"ok"}
+{"kind":"residency","boot":"iq4r117","arm":"iq4r117","residency_mib":30617,"source":"amd-smi","expected_mib":17834,"status":"ok"}

@@ -1,0 +1,138 @@
+{
+ "generated_by": "bench/core/report.py",
+ "provenance": "MEASURED: max over the samples of each GPU sample CSV (stack/gpu/vram_sampler.py); csv paths relative to the campaign dir",
+ "runs": [
+  {
+   "run": "runs/smoke-1/tmp/2026-11-27-1422-engine-rh191-smoke-d8000",
+   "csv": "tmp/runs/smoke-1/tmp/2026-11-27-1422-engine-rh191-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 31425,
+   "peak_gtt_mib": 1105,
+   "load_vram_mib": 30372,
+   "vram_total_mib": 32624,
+   "samples": 19,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-1/tmp/2026-11-27-1423-engine-rh191-smoke-conv",
+   "csv": "tmp/runs/smoke-1/tmp/2026-11-27-1423-engine-rh191-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 31393,
+   "peak_gtt_mib": 1098,
+   "load_vram_mib": 31393,
+   "vram_total_mib": 32624,
+   "samples": 12,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-1/tmp/2026-11-27-1424-engine-iq4r117-smoke-d8000",
+   "csv": "tmp/runs/smoke-1/tmp/2026-11-27-1424-engine-iq4r117-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 32188,
+   "peak_gtt_mib": 1098,
+   "load_vram_mib": 31991,
+   "vram_total_mib": 32624,
+   "samples": 29,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-1/tmp/2026-11-27-1425-engine-iq4r117-smoke-conv",
+   "csv": "tmp/runs/smoke-1/tmp/2026-11-27-1425-engine-iq4r117-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 32130,
+   "peak_gtt_mib": 1097,
+   "load_vram_mib": 32114,
+   "vram_total_mib": 32624,
+   "samples": 10,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-2/tmp/2026-11-27-1436-engine-rh1141-smoke-d8000",
+   "csv": "tmp/runs/smoke-2/tmp/2026-11-27-1436-engine-rh1141-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 29044,
+   "peak_gtt_mib": 558,
+   "load_vram_mib": 28118,
+   "vram_total_mib": 32624,
+   "samples": 19,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-2/tmp/2026-11-27-1437-engine-rh1141-smoke-conv",
+   "csv": "tmp/runs/smoke-2/tmp/2026-11-27-1437-engine-rh1141-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 29044,
+   "peak_gtt_mib": 549,
+   "load_vram_mib": 29044,
+   "vram_total_mib": 32624,
+   "samples": 12,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-4/tmp/2026-11-27-1605-engine-iq4r230-smoke-conv",
+   "csv": "tmp/runs/smoke-4/tmp/2026-11-27-1605-engine-iq4r230-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 31872,
+   "peak_gtt_mib": 59,
+   "load_vram_mib": 31872,
+   "vram_total_mib": 32624,
+   "samples": 11,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-4/tmp/2026-11-27-1605-engine-iq4r230-smoke-d8000",
+   "csv": "tmp/runs/smoke-4/tmp/2026-11-27-1605-engine-iq4r230-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 31872,
+   "peak_gtt_mib": 59,
+   "load_vram_mib": 31786,
+   "vram_total_mib": 32624,
+   "samples": 27,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-4/tmp/2026-11-27-1607-engine-inkrad-smoke-conv",
+   "csv": "tmp/runs/smoke-4/tmp/2026-11-27-1607-engine-inkrad-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 22180,
+   "peak_gtt_mib": 60,
+   "load_vram_mib": 22180,
+   "vram_total_mib": 32624,
+   "samples": 6,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-4/tmp/2026-11-27-1607-engine-inkrad-smoke-d8000",
+   "csv": "tmp/runs/smoke-4/tmp/2026-11-27-1607-engine-inkrad-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 22180,
+   "peak_gtt_mib": 60,
+   "load_vram_mib": 22113,
+   "vram_total_mib": 32624,
+   "samples": 13,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-5/tmp/2026-11-27-1804-engine-inksly-smoke-conv",
+   "csv": "tmp/runs/smoke-5/tmp/2026-11-27-1804-engine-inksly-smoke-conv/gpu_samples.csv",
+   "peak_vram_mib": 27979,
+   "peak_gtt_mib": 63,
+   "load_vram_mib": 27979,
+   "vram_total_mib": 32624,
+   "samples": 10,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  },
+  {
+   "run": "runs/smoke-5/tmp/2026-11-27-1804-engine-inksly-smoke-d8000",
+   "csv": "tmp/runs/smoke-5/tmp/2026-11-27-1804-engine-inksly-smoke-d8000/gpu_samples.csv",
+   "peak_vram_mib": 27979,
+   "peak_gtt_mib": 63,
+   "load_vram_mib": 27300,
+   "vram_total_mib": 32624,
+   "samples": 29,
+   "quarantined": false,
+   "provenance": "MEASURED"
+  }
+ ]
+}
