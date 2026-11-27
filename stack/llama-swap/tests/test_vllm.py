@@ -603,7 +603,7 @@ def test_vllm_usage_and_metrics_flags_are_on_every_row_variant():
 # --------------------------------------------------------------------------------------------
 # PROFILE-backed vllm rows (2026-10-22): llama-swap -> dp-craft serve_vllm.sh run
 # --------------------------------------------------------------------------------------------
-PROFILE_ROW = {"id": "qwen38-27b-mxfp4-dflash", "vllm_profile": "sly-radiance/qwen38-mxfp4-dflash",
+PROFILE_ROW = {"id": "qwen38-27b-redhat-mxfp4-dflash", "vllm_profile": "sly-redhat/redhat-mxfp4-dflash",
                "ctx": 180000, "kv": "fp8", "family": "QWEN38", "backends": ["vllm"], "np": 1,
                "templates": ["sharp"], "kv_ram_gib": 9}
 
@@ -616,10 +616,10 @@ def _prow(**over):
 def test_profile_row_loads_with_profile_options(tmp_path):
     _write_models_yaml(tmp_path, [_prow()])
     (row,) = generate._load_models()
-    assert row[1] == "sly-radiance/qwen38-mxfp4-dflash"
+    assert row[1] == "sly-redhat/redhat-mxfp4-dflash"
     assert row[2] == 180000
     assert row[8] == ["sharp"], "templates ARE allowed on a profile row (CHAT_TEMPLATE)"
-    assert row[13] == {"profile": "sly-radiance/qwen38-mxfp4-dflash", "kv_ram_gib": 9}
+    assert row[13] == {"profile": "sly-redhat/redhat-mxfp4-dflash", "kv_ram_gib": 9}
 
 
 @pytest.mark.parametrize("key,val", [("vllm_model", "/abs/dir"), ("mtp", 4), ("cmd", ["-c", "1"]),
@@ -632,7 +632,7 @@ def test_profile_row_refuses_keys_the_profile_owns(tmp_path, key, val):
 
 
 def test_profile_row_refuses_an_unknown_profile(tmp_path):
-    _write_models_yaml(tmp_path, [_prow(vllm_profile="sly-radiance/does-not-exist")])
+    _write_models_yaml(tmp_path, [_prow(vllm_profile="sly-redhat/does-not-exist")])
     with pytest.raises(ValueError, match="not found"):
         generate._load_models()
 
@@ -675,7 +675,7 @@ def test_profile_cmd_without_tier_or_template_passes_neither():
 def test_profile_row_loads_watchdog_and_sampler_only_when_set(tmp_path):
     _write_models_yaml(tmp_path, [_prow(watchdog_mib=32, sampler="profile")])
     (row,) = generate._load_models()
-    assert row[13] == {"profile": "sly-radiance/qwen38-mxfp4-dflash", "kv_ram_gib": 9,
+    assert row[13] == {"profile": "sly-redhat/redhat-mxfp4-dflash", "kv_ram_gib": 9,
                        "watchdog_mib": 32, "sampler": "profile"}
 
 
@@ -730,10 +730,10 @@ def test_profile_row_main_block_has_cmdstop_usemodelname_and_joins_the_exclusive
     cfg, oc = _run_main(tmp_path, monkeypatch, capsys,
                         json.dumps({"provider": {generate.OPENCODE_PROVIDER: {"models": {}}}}).encode())
     cfg = cfg.decode()
-    fid = "qwen38-27b-mxfp4-dflash-kvfp8-vllm-sharp"
+    fid = "qwen38-27b-redhat-mxfp4-dflash-kvfp8-vllm-sharp"
     assert f'  "{fid}":' in cfg
     assert f"    cmdStop: docker rm -f llama-swap-{fid}" in cfg
-    assert "    useModelName: qwen38-27b-mxfp4-dflash" in cfg
+    assert "    useModelName: qwen38-27b-redhat-mxfp4-dflash" in cfg
     grp = cfg.split('"inference-group":')[1]
     assert "exclusive: true" in grp.split("members:")[0]
     assert f'      - "{fid}"' in grp

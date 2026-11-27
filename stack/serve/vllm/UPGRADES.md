@@ -78,3 +78,47 @@ never deleted.
 - **Decision: GO** (user, 2026-11-08). Runs in a fresh session (the upgrade kills the serving container the deciding session runs on): smoke → bench vs 1.9.1 → user manual test + explicit OK → promote.
 - Smoke: — · Bench: — (pending, fresh session)
 - Verdict: — · Action: — · Rollback: `IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (kept, `KVCACHE_PATCHES=$VLLM_ROOT/src/v1.6.0`)
+
+## 2026-11-27 · 1.9.1 → 1.14.1 — PROMOTED (RedHat); Inkling 2 Mini BOOT_FAIL
+
+- Closes the 2026-11-08 1.10.0 entry above: **superseded, never promoted** (1.10.0 was not benched; 1.14.1 replaced it).
+- 1.14.1 = vLLM `main@1bdc437` (image reports **0.34.0**; Inkling support is vllm PR #69028, in no vLLM release).
+  Digest `sha256:491e9f35e7c3…0d0d`. Reference source `src/1.14.1/`; Inkling recipe `src/1.14.1/docs/INKLING2-MINI.md`.
+- **Single-version policy (user 2026-11-27):** one Sly image for every model, pinned in `stack/serve/images.conf`
+  (`SLY_IMAGE`); profiles/launchers default to it. Heretic (sly-official) moves to 1.14.1 **untested** (user: "no test now").
+- **Measured** (campaign `campaigns/perf/2026-11-27-1417-sly-radiance-upgrade-27b-inkling`, runs smoke-1/smoke-2, GPU clocks
+  capped by the owner: GFX max 2350 MHz, MEM 875 MHz; n=1, one 8k code-review request + one ~10.7k conversation turn,
+  chat API, 1024 tok, temp 1.0; same profile `sly-redhat/redhat-mxfp4-dflash` for both):
+
+  | label | decode tok/s | prefill tok/s | TTFT s | accept len | peak VRAM MiB |
+  |---|---|---|---|---|---|
+  | rh191-smoke-d8000 / rh1141-smoke-d8000 | 86.6 → **91.1** (+5.2 %) | 3351 → 3382 (+0.9 %) | 2.52 → 2.49 | 4.20 → 4.35 | 31425 → **29044** (−2381) |
+  | rh191-smoke-conv / rh1141-smoke-conv | 60.7 → 58.8 (−3.2 %) | 3262 → 3337 (+2.3 %) | 3.27 → 3.20 | 2.99 → 2.83 | 31393 → 29044 |
+
+  Not a ≥4-depth curve (iron rule 16): the owner asked for a short comparison only, given the capped clocks.
+- **Verdict:** NEUTRAL speed (within n=1 noise) + 2.4 GB less VRAM. **Action: promoted** on explicit user OK (2026-11-27),
+  `images.conf` SLY_IMAGE → `1.14.1-rocm10.1`.
+- **Inkling 2 Mini (`sly-inkling/inkling2-mini-dflash2`) — BOOT_FAIL, dropped by the user:** every boot fills the card to
+  0 MiB free for ~1 s at load (VRAM 19.5 → 32.4–32.6 GB, at the `RADIANCE_CODA_FP4_PROOF` lines, hundreds of HIP allocator OOM
+  warnings); the 3rd boot (smoke-3, 15:55:52) was followed by a desktop restart (gnome-shell 15:56:04). Separately, vision-encoder
+  profiling crashed the boot (`vllm_flash_attn` CUDA-only ImportError) → fixed with `--limit-mm-per-prompt.image 0
+  --skip-mm-profiling` (text-only). Root-cause investigation running (`notes/tmp/2026-11-27-1406-6a229ad8/02-opus-inksly-load-spike.md`).
+  See `docs/guides/vllm/known-issues.md`.
+- `KVCACHE=ram|disk` is unsupported on this vLLM base (upstream); no launcher uses it.
+- Rollback: `SLY_IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (image + compile cache kept), or edit `images.conf`.
+
+## 2026-11-27 (later) · 1.14.1 Inkling 2 Mini — load-spike fix found (BOOT_FAIL above → boots safely with a cap)
+
+- Cause (investigation `notes/tmp/2026-11-27-1406-6a229ad8/02-opus-inksly-load-spike.md`; source-read + CPU replay):
+  the load-time requant (`RADIANCE_INKLING2_CODA_FP4=1`, then `MXFP4_DENSE=1`) runs in one `finalize_model_weights`
+  pass with no `empty_cache`; its own transient is ~0.7 GiB, the rest of the ~12 GB fill is INFERRED to be the
+  PyTorch caching allocator.
+- Fix tested: `PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80` (test profile
+  `sly-inkling/inkling2-mini-dflash2-cap.env`). MEASURED, 2 boots under a 20 ms external guard (2048 MiB) + watchdog 2048:
+  min free **5118 / 4644 MiB** (was 0), **0** allocator OOM warnings (was 327–354), no kill, desktop unaffected;
+  boot 122 s; KV 355,485 tokens (unchanged). Runs: `tmp/inksly-cap-test/run-1759`, campaign run smoke-5.
+- Measured (smoke-5, same capped clocks/shapes as the other arms; MAXLEN 200000, 2 seqs, fp8 KV, DFlash2 k=7):
+  inksly-smoke-d8000 decode **124.3**, prefill **3319**, TTFT 2.76 s, accept len 4.47; inksly-smoke-conv decode 113.4,
+  prefill-new 1881, TTFT 5.08 s; peak VRAM **27979 MiB**. Native Radiance 2.3.0 on the Inkling IQ4R `.rad` measured
+  128.4 / 5408 / 1.73 s and 126.8 / 5348 / 1.79 s at 22180 MiB (`stack/serve/radiance/UPGRADES.md`).
+- Action: none yet — the cap stays in the test profile until the owner decides to fold it into `inkling2-mini-dflash2.env`.

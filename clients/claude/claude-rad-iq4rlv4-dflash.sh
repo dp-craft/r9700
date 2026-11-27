@@ -16,7 +16,7 @@ source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_lib.sh"
 source "$REPO/stack/serve/27b.conf"
 # pinned to the starter's snapshot @e5f1b3ef (iron rule 2): the old glob took any revision
 : "${RAD_FILE:=/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad}"
-: "${IMAGE:=stilldeadcode/radiance:1.17.0}"
+: "${IMAGE:=$RADIANCE_IMAGE}"
 : "${EXTRA_ARGS:=--gpu-headroom-mib $HEADROOM_MIB --num-speculative-tokens $SPEC_K}"
 CT="radiance-$PORT"
 rad_run "$RAD_FILE" "$IMAGE" "$EXTRA_ARGS" "$@"

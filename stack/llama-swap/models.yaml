@@ -338,66 +338,8 @@ models:
     # Registered tag, so no path needed. 65536 because the default physical_cap of 32768 rejects a
     # 55K prompt outright (HTTP 400); memory.max_seq must already be >= this when the daemon starts.
 
-  # --- vllm rows ---------------------------------------------------------------------------------
-  # 2026-10-22: the two stilldeadcode/vllm-radiance:0.9.3 rows (qwen38-27b-int4-*) were REMOVED (user
-  # decision) -- that image was deleted, so they could not start. Their MEASURED window/MTP notes are
-  # in git history and in dp-craft docs/findings/vllm/2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md.
-  #
-  # PROFILE-backed row: `vllm_profile` names a dp-craft serve_vllm.sh profile (image + model + drafter
-  # + engine args, exactly what the benchmarks measured) and llama-swap runs `serve_vllm.sh run`.
-  # Row keys: ctx -> MAXLEN, np -> MAXSEQS, kv -> KV_DTYPE, templates -> CHAT_TEMPLATE (mounted),
-  # kv_ram_gib -> Sly's KVCACHE=ram GPU->RAM prefix-cache tier. The id MUST equal the profile's
-  # served model name (useModelName rewrites `model` to it).
-  #
-  # MEASURED (dp-craft docs/findings/vllm/2026-10-22-{1406-vllm-sly-mxfp4-dflash,1506-vllm-sly-mxfp4-dflash-170k}.md), Sly radiance
-  # 1.6.0 + amd/Qwen3.8-27B-Quark-AWQ-MXFP4 + DFlash2 k=7, fp8 KV, util 0.90: prefill 2,800 -> 1,500
-  # tok/s (8k -> 136k), decode 87-137 tok/s cold / ~65 on fresh 1k thinking at 150k; device VRAM
-  # peak 30,259 MiB, flat over time (no creep); KV pool 332,822 tok at ctx 170000 (51 % used by one
-  # 170k sequence). Boot 236-408 s (healthCheckTimeout 600 covers it).
-  # NOT MEASURED: ctx 180000 (one 180k sequence = ~54 % of the pool, INFERRED), the RAM tier on this
-  # profile (Sly measured it on vLLM 0.31 / image 1.1.1), and the sharp template on vLLM.
-  # KNOWN RISK: intermittent GPU memory fault in the MXFP4 W4A8 GEMMs (atiled AND folded kernels) ->
-  # engine hangs then dies. 3 of 3 interactive Claude Code boots WITH the RAM KV tier faulted on the first
-  # request (campaigns without it: 2 in 84, never first). RAM tier removed 2026-10-22 as the A/B; A-tiled
-  # back on (turning it off did not help). See dp-craft
-  # docs/findings/vllm/2026-10-22-1643-vllm-mxfp4-atiled-fault-and-llama-swap-serving.md
-  # kv_ram_gib 8: user cap "max 10 GB RAM". Power of two on purpose: the pinned host buffer is rounded up
-  # to the next power of two (MEASURED 2026-10-22: 4 GiB -> 4.28 GiB pinned, 9 GiB -> 16.28 GiB). ~37 KiB/token -> ~225k tokens
-  # (INFERRED from the GPU pool's bytes/token).
-  # 2026-10-23: kv_ram_gib 8 RESTORED (user: "i want 8GB prompt cache"). It was removed 2026-10-22 as the A/B
-  # for the GPU memory fault; that fault is now attributed to device kernargs and fixed by
-  # HIP_FORCE_DEV_KERNARG=0 in the profile, so the reason for removal is gone. Still UNMEASURED on this
-  # profile with the kernarg fix -- first boot is a smoke check (PLAN.md Task 1b). Pinned host buffer
-  # MEASURED 8 -> 8.28 GiB. The sampler (EXTRA_ARGS --override-generation-config) comes from the QWEN38
-  # planning recipe in generate.py, presence_penalty pinned 0.1 (2026-10-23 anti-loop, was 0).
-  - id: qwen38-27b-mxfp4-dflash
-    vllm_profile: sly-radiance/qwen38-mxfp4-dflash
-    ctx: 190000
-    kv: fp8
-    family: QWEN38
-    backends: [vllm]
-    np: 1
-    kv_ram_gib: 8
-  # Same model, the target's own MTP head instead of the DFlash2 drafter (2026-10-23). UNTESTED. Whether Sly's
-  # Cactus acceptance (#164 repetition lock) also applies to MTP is unverified -- see the profile header.
-  - id: qwen38-27b-mxfp4-mtp
-    vllm_profile: sly-radiance/qwen38-mxfp4-mtp
-    ctx: 190000
-    kv: fp8
-    family: QWEN38
-    backends: [vllm]
-    np: 1
-    kv_ram_gib: 8
-  # --- NATIVE radiance row (2026-10-23): the `radiance` runtime (docker stilldeadcode/radiance:1.11.0), NOT vLLM.
-  # Serves one `.rad` container (weights + tokenizer + chat template + the built-in DFlash2 drafter; depth
-  # auto-picked, so `mtp`/`draft` are refused). Launched by serve_radiance.sh with the HF card's flags
-  # (StillDeadcode/qwen3.8-27b-mxfp4 @ 60bd4139, CLAIMED): --tp 1 --max-model-len 200000 --kv-cache-dtype fp8
-  # --max-num-seqs 8 (tested there on an R9700 gfx1201 at depth 7). Needs radiance >= 1.2.3. Sampling comes from
-  # the request body. UNMEASURED on this box until the first boot.
-  - id: qwen38-27b-mxfp4
-    radiance_model: /mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-mxfp4@60bd4139/qwen3.8-27b-mxfp4.rad
-    ctx: 200000
-    kv: fp8
-    family: QWEN38
-    backends: [radiance]
-    np: 8
+  # --- vllm / native radiance rows: none since 2026-11-27 (user: one Sly + one Radiance version, only the
+  # RedHat / Inkling / IQ4R-L-V4 / heretic / Ornith models stay). The removed rows (Sly 1.6.0 profiles
+  # sly-radiance/qwen38-mxfp4-{dflash,mtp} with kv_ram_gib 8, and the native radiance qwen38-27b-mxfp4 .rad row)
+  # are in git history; their profiles moved to stack/serve/vllm/retired/profiles/. KVCACHE=ram is unsupported
+  # on Sly >= 1.14 (vLLM main base). The vllm_profile / radiance_model row kinds stay supported by generate.py.

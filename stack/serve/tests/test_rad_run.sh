@@ -67,7 +67,7 @@ EOF
 [ -f "$REPO/clients/claude/_lib.sh" ] && [ -f "$REPO/stack/serve/serve_lib.sh" ] \
   || { echo "FAIL: clients/claude/_lib.sh or stack/serve/serve_lib.sh not found under $REPO" >&2; exit 1; }
 cp "$REPO/clients/claude/_lib.sh" "$W/fake-repo/clients/claude/"
-cp "$REPO/stack/serve/serve_lib.sh" "$W/fake-repo/stack/serve/"
+cp "$REPO/stack/serve/serve_lib.sh" "$REPO/stack/serve/images.conf" "$W/fake-repo/stack/serve/"
 printf '%s\n' '{"env": {"ANTHROPIC_BASE_URL": "http://127.0.0.1:8000", "ANTHROPIC_MODEL": "x", "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "64000"}}' > "$W/base-settings.json"
 export AMD_REPO=$W/fake-repo CLAUDE_BASE_SETTINGS=$W/base-settings.json PORT=19990 MAXLEN=260000 MAXSEQS=2 KEEP=0 WAIT=6
 IMG=stilldeadcode/radiance:1.17.0

@@ -4,11 +4,11 @@
 # 0.00297 vs bf16 — 24 % below the official FP8 checkpoint's KL at 55 % of its size) on one card.
 # It is the 27B comparison twin of claude-rad-mxfp4.sh — same context config (27b.conf: 260000 ctx,
 # 2 seqs; user decision 2026-10-25) and same engine flags, so the A/B is quantization-only.
-#   start_qwen38_27b_iq4r-l-v4_rad.sh start|stop|status|logs|print   then: claude --settings ~/.config/claude/local_vllm_direct/settings-redhat.json
+#   start_qwen38_27b_iq4r-l-v4_rad.sh start|serve|stop|status|logs|print   (start also opens claude --settings ~/.config/claude/local_vllm_direct/settings-redhat.json; serve = headless)
 # Thin over serve_radiance.sh `start` (which owns: gpu_exclusive, VRAM floor, health poll, cmdline
 # record, graceful stop + TIME_WAIT wait). This file pins only what is model-specific.
-# IMAGE pinned to 1.17.0: the IQR-V4 .rad containers REFUSE radiance <= 1.16.0 (model card), so
-# 1.17.0 is the floor; the pin keeps the comparison reproducible (iron rule 2).
+# IMAGE = RADIANCE_IMAGE (stack/serve/images.conf): the IQR-V4 .rad containers REFUSE radiance <= 1.16.0 (model card), so
+# 1.17.0 is the floor; the single pin keeps the comparison reproducible (iron rule 2).
 # Deviations from the MXFP4 twin, none of them model-facing:
 #   --gpu-headroom-mib 596 instead of the default 96 — the headroom issue is live (113 MiB free at
 #   peak crashed the desktop once; docs/guides/vllm/known-issues.md); HIP_FORCE_DEV_KERNARG=0 (the
@@ -40,7 +40,7 @@ if ! read -r _ SET_PORT MODEL < <(read_settings_file "$SETTINGS" 2>/dev/null); t
 fi
 MODEL_DIR=${MODEL_DIR:-/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef}
 RAD_FILE=${RAD_FILE:-$MODEL_DIR/qwen3.8-27b-iq4r-l-v4.rad}
-IMAGE=${IMAGE:-stilldeadcode/radiance:1.17.0}
+IMAGE=${IMAGE:-$RADIANCE_IMAGE}   # stack/serve/images.conf (via serve_lib.sh): one Radiance version
 PORT=${SET_PORT:-${PORT:-8000}}   # the settings file's port wins; an exported PORT only when the file is unreadable
 # shellcheck source=../27b.conf
 source "$HERE/../27b.conf"   # MAXLEN/MAXSEQS/HEADROOM_MIB (27B convention; env still wins)
@@ -48,13 +48,14 @@ FREE_MIB_FLOOR=${FREE_MIB_FLOOR:-30000}
 EXTRA_ARGS="--gpu-headroom-mib $HEADROOM_MIB ${EXTRA_ARGS:-}"
 
 case "${1:-start}" in
-  start)
+  start|serve)   # serve = server only (headless: scripts, agents, dp-forge); start also opens the Claude session
     RAD_FILE=$RAD_FILE IMAGE=$IMAGE PORT=$PORT MAXLEN=$MAXLEN MAXSEQS=$MAXSEQS SERVED_NAME=$MODEL \
       FREE_MIB_FLOOR=$FREE_MIB_FLOOR EXTRA_ARGS=$EXTRA_ARGS "$SERVE" start
     echo "served under alias $MODEL (settings-redhat.json is shared with the MXFP4 server, so /v1/models shows that name)"
-    echo "ready: claude --settings $SETTINGS";;
+    echo "ready: claude --settings $SETTINGS"
+    [ "${1:-start}" = serve ] || claude --settings "$SETTINGS" --verbose;;
   stop|status|logs|print)
     RAD_FILE=$RAD_FILE IMAGE=$IMAGE PORT=$PORT MAXLEN=$MAXLEN MAXSEQS=$MAXSEQS SERVED_NAME=$MODEL \
       FREE_MIB_FLOOR=$FREE_MIB_FLOOR EXTRA_ARGS=$EXTRA_ARGS "$SERVE" "$1";;
-  *) echo "usage: $0 start|stop|status|logs|print" >&2; exit 2;;
+  *) echo "usage: $0 start|serve|stop|status|logs|print" >&2; exit 2;;
 esac

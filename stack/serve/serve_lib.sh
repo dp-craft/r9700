@@ -2,6 +2,10 @@
 # GPU-free: everything here works without a GPU (read settings files, wait on ports).
 # Used by: serve_vllm.sh, serve_radiance.sh, the vllm/radiance starters, and the unit tests.
 
+# SLY_IMAGE / RADIANCE_IMAGE: the single pinned image per track (env still wins)
+# shellcheck source=images.conf
+source "$(dirname "${BASH_SOURCE[0]}")/images.conf"
+
 # read_settings_file FILE — print "MAXLEN PORT MODEL" from a claude settings JSON's env block:
 # CLAUDE_CODE_MAX_CONTEXT_TOKENS, the ANTHROPIC_BASE_URL port, and ANTHROPIC_MODEL.
 # A URL without a valid explicit port (none, 0, out of range, not a number) fails (prints nothing) instead of meaning 80.

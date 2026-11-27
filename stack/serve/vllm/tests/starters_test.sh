@@ -38,6 +38,7 @@ RUNDIR="$REPO/stack/serve/var/servers"
 C_RED="$VD/start_redhat_27b.sh"
 C_HER="$VD/start_heretic_27b.sh"
 C_ORN="$REPO/stack/serve/radiance/start_ornith_35b_vllm_rad.sh"
+C_IQ4R="$REPO/stack/serve/radiance/start_qwen38_27b_iq4r-l-v4_rad.sh"   # vllm.sh target since 2026-11-27 (user: IQ4R-L-V4)
 C_LLAMA="$REPO/stack/llama-swap/start_llama_swap.sh"
 
 IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1       # dummy-container image (= sly-redhat's image)
@@ -123,18 +124,18 @@ check_link() {   # <path> <expected canonical (absolute)>
   [ "$(sha256sum "$p" | cut -d' ' -f1)" = "$(sha256sum "$want" | cut -d' ' -f1)" ] || { bad "A $p content differs from $want"; return; }
   ok "A $p -> ${want#"$REPO"/}"
 }
-# 2026-11-09 (D7): the installed launcher set is the 12 dp_-prefixed links of the managed scripts
+# 2026-11-09 (D7): the installed launcher set is the 11 dp_-prefixed links of the managed scripts
 # (stack/serve/install.sh) — checked in the repo root and dp-forge. The legacy prefix-less links are
 # migrated away by the installer. The ~/.config/claude/local_vllm_direct aliases (vllm.sh /
 # vllm-heretic.sh / ornith_rad_mtp.sh) are NOT in the managed set — checked as-is, never touched by
 # install/uninstall.
-managed_links() {   # <target-dir> — the 12 dp_ links install.sh manages
+managed_links() {   # <target-dir> — the 11 dp_ links install.sh manages (2 retired, Inkling added 2026-11-27)
   local dir=$1 n want
-  for n in start_ornith_35b_vllm_rad.sh start_qwen38_27b_iq4r-l-v4_rad.sh start_heretic_27b.sh start_redhat_27b.sh \
-           claude-rad-mxfp4.sh claude-rad-iq4rlv4.sh claude-rad-iq4rlv4-dflash.sh claude-rad-iq4rlv4-nospec.sh \
-           claude-rad-heretic.sh claude-sly-redhat.sh claude-sly-heretic.sh claude-sly-amd.sh; do
+  for n in start_ornith_35b_vllm_rad.sh start_qwen38_27b_iq4r-l-v4_rad.sh start_inkling2_mini_iq4r_rad.sh start_heretic_27b.sh start_redhat_27b.sh \
+           claude-rad-iq4rlv4.sh claude-rad-iq4rlv4-dflash.sh claude-rad-iq4rlv4-nospec.sh \
+           claude-rad-heretic.sh claude-sly-redhat.sh claude-sly-heretic.sh; do
     case "$n" in
-      start_ornith*|start_qwen38*) want="$REPO/stack/serve/radiance/$n";;
+      start_ornith*|start_qwen38*|start_inkling*) want="$REPO/stack/serve/radiance/$n";;
       start_*)                    want="$REPO/stack/serve/vllm/$n";;
       *)                          want="$REPO/clients/claude/$n";;
     esac
@@ -145,9 +146,9 @@ echo "== A: symlink integrity (managed dp_ set in repo root + dp-forge; legacy a
 managed_links "$REPO"
 managed_links /home/dev/work/dippe/dp-forge
 check_link "$REPO/start_llama_swap.sh"                 "$C_LLAMA"   # not managed — out of scope
-check_link /home/dev/work/dippe/dp-forge/vllm.sh              "$C_RED"
+check_link /home/dev/work/dippe/dp-forge/vllm.sh              "$C_IQ4R"
 check_link /home/dev/work/dippe/dp-forge/vllm-heretic.sh      "$C_HER"
-check_link /home/dev/.config/claude/local_vllm_direct/vllm.sh         "$C_RED"
+check_link /home/dev/.config/claude/local_vllm_direct/vllm.sh         "$C_IQ4R"
 check_link /home/dev/.config/claude/local_vllm_direct/vllm-heretic.sh "$C_HER"
 check_link /home/dev/.config/claude/local_vllm_direct/ornith_rad_mtp.sh "$C_ORN"
 

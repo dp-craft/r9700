@@ -1,0 +1,214 @@
+{
+  "slug": "sly-radiance-upgrade-27b-inkling",
+  "date": "2026-11-27-1417",
+  "type": "perf",
+  "title": "Sly 1.9.1->1.14.1 and Radiance 1.17.0->2.3.0: RedHat 27B, IQ4R-L-V4 27B, Inkling-2-Mini on both engines (speed vs depth, n=2, growing conversation)",
+  "port": 8000,
+  "tuning": {
+    "ub": 2048,
+    "b": 8192,
+    "fa": "on"
+  },
+  "notes": [
+    "Upgrade bench (vllm-image + radiance-image skills, user 2026-11-27): one Sly + one Radiance version; validate RedHat + Inkling on Sly, IQ4R-L-V4 + Inkling on Radiance",
+    "Workload = the 2026-11-13-1143-27b-arms-speed spec (scaffolded, never run): cold ladder 8k/32k/100k/200k, n=2 at 32k, growing conversation, 1024 tok, gate 900",
+    "Old vs new interleaved in the same window: rh191, iq4r117, rh1141, iq4r230, then the two new Inkling arms",
+    "KV asymmetry by version: radiance 2.3.0 refuses fp8 for non-GLM/DeepSeek models (docs/GUIDE.md: 'Every other model refuses fp8, naming i8') -> iq4r230 + inkrad run i8; iq4r117 fp8 (the only 8-bit cache of each version)",
+    "Inkling: recommended configs - Sly DFlash2 k=7 (src/1.14.1/docs/INKLING2-MINI.md; fp8 KV, entrypoint lossy defaults CODA_FP4+MXFP4_DENSE on), radiance IQ4R-V4 .rad with built-in DFlash2, k=7 draft-window adaptive, i8 KV (HF card); ctx 200000 (the .rad is converted --max-ctx 200000), top depth 180k (Qwen-tokenized fixtures)",
+    "Sly 27B env = production (start_redhat_27b.sh): dp-sharp template, CACTUS_DELTA 0, GPU_UTIL 0.93, WATCHDOG_MIB 32",
+    "repetition penalty 1.0 under each engine's own key; radiance key UNVERIFIED (none sent)",
+    "Run order: all Sly arms first, then all Radiance arms. Reason: serve_vllm.sh drains TIME_WAIT only when the port is LISTENing, and a Radiance host-network server leaves 127.0.0.1:PORT in TIME_WAIT, so a Sly docker -p bind right after it fails with EADDRINUSE (smoke-1, 2026-11-27). Radiance 2.x arms boot via the --config YAML file that serve_radiance.sh now writes.",
+    "inksly (2026-11-27, after smoke-3): profile sly-inkling/inkling2-mini-dflash2-cap (PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80) and WATCHDOG_MIB 2048 -- the plain profile filled the card to 0 MiB free at load (desktop crash); the capped boot kept >= 5118 MiB free with 0 allocator OOM warnings (tmp/inksly-cap-test/run-1759)."
+  ],
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20,
+    "min_p": 0,
+    "presence_penalty": 0,
+    "frequency_penalty": 0,
+    "seed": 1234
+  },
+  "workload": {
+    "tier": "minimal",
+    "pass": "A",
+    "api": "chat",
+    "max_tokens": 1024,
+    "min_gen": 900,
+    "prefix_mode": "unique",
+    "fixture": "codereview-{depth}.txt",
+    "first_warmup": 2,
+    "repetition_penalty": 1.0,
+    "ladder": {
+      "depths": [
+        8000,
+        32000,
+        100000,
+        200000
+      ],
+      "reps": 3,
+      "spec_reps": 5,
+      "spec_depths": [
+        32000,
+        100000,
+        200000
+      ]
+    },
+    "concurrency": {
+      "n": 2,
+      "depths": [
+        32000
+      ],
+      "reps": 3
+    },
+    "conversation": {
+      "prompt": "codereview-270000.txt",
+      "start_tokens": 10000,
+      "step_tokens": 20000,
+      "max_depth": 205000,
+      "max_tokens": 512,
+      "reps": 1,
+      "turn_prompt": "codereview-large.task.md"
+    },
+    "sentinel": {
+      "depth": 32000,
+      "reps": 1,
+      "tol_pct": 5
+    },
+    "smoke": {
+      "depth": 8000
+    }
+  },
+  "pins": {
+    "files": {
+      "/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad": "d57d1428218e20a4cd578c3e286f30a2e566e589c832bf5004f49e164cb48ae4",
+      "/mnt/Lin1/work/radiance/models/StillDeadcode__inkling-2-mini-iq4r-v4@e1eca628/inkling-2-mini-iq4r-v4.rad": "1522e6d7e0432cd8308ba0478a969d678648d0245983d05e964caecb4b03dcc9"
+    },
+    "images": {
+      "ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1": "sha256:9744caf31e9638ec11c01b6bd6e9e61198020a8d7fb80701710caa955cf9abc8",
+      "ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1": "sha256:491e9f35e7c353d0872077ab5bf9298c503fbe4b5dba28e18b193d56a8e20d0d",
+      "stilldeadcode/radiance:1.17.0": "sha256:c2acbaa373c89272ec47a22befa1cf04d2ddf1de51c2baf534f5273e517f7100",
+      "stilldeadcode/radiance:2.3.0": "sha256:7d18847e2ea028de3d9e6306191e05e113c7c5258e3f12026aa14fba91ff2cd7"
+    },
+    "single": [
+      "/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@*/qwen3.8-27b-iq4r-l-v4.rad",
+      "/mnt/Lin1/work/radiance/models/StillDeadcode__inkling-2-mini-iq4r-v4@*/inkling-2-mini-iq4r-v4.rad",
+      "/mnt/Lin1/work/vllm/sly-radiance/models/RedHatAI__Qwen3.8-27B-MXFP4@*",
+      "/mnt/Lin1/work/vllm/sly-radiance/models/syvai__Qwen3.8-27B-DFlash2-W4A16@*",
+      "/mnt/Lin1/work/vllm/sly-radiance/models/thinkingmachines__Inkling-2-Mini@*",
+      "/mnt/Lin1/work/vllm/sly-radiance/models/incoai__Inkling-2-Mini-DFlash2@*"
+    ]
+  },
+  "servers": [
+    {
+      "name": "rh191",
+      "engine": "vllm",
+      "served_model": "qwen38-27b-redhat-mxfp4-dflash",
+      "profile": "sly-redhat/redhat-mxfp4-dflash",
+      "image": "ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1",
+      "spec": true,
+      "ctx": 260000,
+      "np": 2,
+      "kv": "fp8",
+      "working_set_mib": 15186,
+      "free_mib_floor": 30000,
+      "env": {
+        "WATCHDOG_MIB": "32",
+        "GPU_UTIL": "0.93",
+        "CACTUS_DELTA": "0",
+        "CHAT_TEMPLATE": "/home/dev/work/dp-craft/amd/stack/serve/vllm/templates/dp-sharp-chat_template.jinja"
+      }
+    },
+    {
+      "name": "rh1141",
+      "engine": "vllm",
+      "served_model": "qwen38-27b-redhat-mxfp4-dflash",
+      "profile": "sly-redhat/redhat-mxfp4-dflash",
+      "image": "ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1",
+      "spec": true,
+      "ctx": 260000,
+      "np": 2,
+      "kv": "fp8",
+      "working_set_mib": 15186,
+      "free_mib_floor": 30000,
+      "env": {
+        "WATCHDOG_MIB": "32",
+        "GPU_UTIL": "0.93",
+        "CACTUS_DELTA": "0",
+        "CHAT_TEMPLATE": "/home/dev/work/dp-craft/amd/stack/serve/vllm/templates/dp-sharp-chat_template.jinja"
+      }
+    },
+    {
+      "name": "inksly",
+      "engine": "vllm",
+      "served_model": "inkling2-mini-dflash2",
+      "profile": "sly-inkling/inkling2-mini-dflash2-cap",
+      "image": "ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1",
+      "spec": true,
+      "ctx": 200000,
+      "np": 2,
+      "kv": "fp8",
+      "working_set_mib": 17000,
+      "free_mib_floor": 30000,
+      "depths": [
+        8000,
+        32000,
+        100000,
+        180000
+      ],
+      "conv_max_depth": 180000,
+      "env": {
+        "WATCHDOG_MIB": "2048"
+      }
+    },
+    {
+      "name": "iq4r117",
+      "engine": "radiance",
+      "served_model": "qwen38-27b-iq4r-l-v4",
+      "rad_file": "/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad",
+      "image": "stilldeadcode/radiance:1.17.0",
+      "spec_tokens": 7,
+      "ctx": 260000,
+      "np": 2,
+      "kv": "fp8",
+      "extra_args": "--gpu-headroom-mib 596",
+      "working_set_mib": 17834,
+      "free_mib_floor": 30000
+    },
+    {
+      "name": "iq4r230",
+      "engine": "radiance",
+      "served_model": "qwen38-27b-iq4r-l-v4",
+      "rad_file": "/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad",
+      "image": "stilldeadcode/radiance:2.3.0",
+      "spec_tokens": 7,
+      "ctx": 260000,
+      "np": 2,
+      "kv": "i8",
+      "extra_args": "--gpu-headroom-mib 596",
+      "working_set_mib": 17834,
+      "free_mib_floor": 30000
+    },
+    {
+      "name": "inkrad",
+      "engine": "radiance",
+      "served_model": "inkling2-mini-iq4r",
+      "rad_file": "/mnt/Lin1/work/radiance/models/StillDeadcode__inkling-2-mini-iq4r-v4@e1eca628/inkling-2-mini-iq4r-v4.rad",
+      "image": "stilldeadcode/radiance:2.3.0",
+      "spec_tokens": 7,
+      "ctx": 200000,
+      "np": 2,
+      "kv": "i8",
+      "extra_args": "--gpu-headroom-mib 596 --draft-window adaptive",
+      "working_set_mib": 15500,
+      "free_mib_floor": 30000,
+      "depths": [
+        8000,
+        32000,
+        100000,
+        180000
+      ],
+      "conv_max_depth": 180000
+    }
+  ]
+}

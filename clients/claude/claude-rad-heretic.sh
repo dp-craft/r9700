@@ -11,6 +11,6 @@ source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/_lib.sh"
 # shellcheck source=/home/dev/work/dp-craft/amd/stack/serve/27b.conf
 source "$REPO/stack/serve/27b.conf"
 : "${RAD_FILE:=$(ls /mnt/Lin1/work/vllm/sly-radiance/models/swift-heretic-gptq/*.rad | head -1)}"
-: "${IMAGE:=stilldeadcode/radiance:1.11.0}"; : "${EXTRA_ARGS:=--max-num-batched-tokens 2048 --reasoning-effort medium}"
+: "${IMAGE:=$RADIANCE_IMAGE}"; : "${EXTRA_ARGS:=--max-num-batched-tokens 2048 --reasoning-effort medium}"
 CT="radiance-$PORT"
 rad_run "$RAD_FILE" "$IMAGE" "$EXTRA_ARGS" "$@"

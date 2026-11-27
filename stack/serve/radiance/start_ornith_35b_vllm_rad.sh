@@ -40,7 +40,7 @@ fi
 VLLM_ROOT=${VLLM_ROOT:-/mnt/Lin1/work/vllm/sly-radiance}
 MODEL_DIR=${MODEL_DIR:-$VLLM_ROOT/models/keptn__ornith-1.5-35b-a3b-w4a8@cfed0f8f}
 RAD_FILE=${RAD_FILE:-$MODEL_DIR/ornith-1.5-35b-a3b-w4a8.rad}
-IMAGE=${IMAGE:-stilldeadcode/radiance:1.16.0}
+IMAGE=${IMAGE:-$RADIANCE_IMAGE}   # stack/serve/images.conf (via serve_lib.sh): one Radiance version
 PORT=${SET_PORT:-${PORT:-8000}}   # the settings file's port wins; an exported PORT only when the file is unreadable
 FREE_MIB_FLOOR=${FREE_MIB_FLOOR:-30000}
 WAIT=${WAIT:-900}

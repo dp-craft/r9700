@@ -23,10 +23,10 @@ INSTALL="$ROOT/stack/serve/install.sh"
 UNINSTALL="$ROOT/stack/serve/uninstall.sh"
 CONF="$ROOT/stack/serve/27b.conf"
 
-STARTERS=(start_ornith_35b_vllm_rad.sh start_qwen38_27b_iq4r-l-v4_rad.sh start_heretic_27b.sh start_redhat_27b.sh)
-LAUNCHERS=(claude-rad-mxfp4.sh claude-rad-iq4rlv4.sh claude-rad-iq4rlv4-dflash.sh claude-rad-iq4rlv4-nospec.sh \
-           claude-rad-heretic.sh claude-sly-redhat.sh claude-sly-heretic.sh claude-sly-amd.sh)
-STARTER_DIR() { case "$1" in start_ornith*|start_qwen38*) echo stack/serve/radiance;; *) echo stack/serve/vllm;; esac; }
+STARTERS=(start_ornith_35b_vllm_rad.sh start_qwen38_27b_iq4r-l-v4_rad.sh start_inkling2_mini_iq4r_rad.sh start_heretic_27b.sh start_redhat_27b.sh)
+LAUNCHERS=(claude-rad-iq4rlv4.sh claude-rad-iq4rlv4-dflash.sh claude-rad-iq4rlv4-nospec.sh \
+           claude-rad-heretic.sh claude-sly-redhat.sh claude-sly-heretic.sh)
+STARTER_DIR() { case "$1" in start_ornith*|start_qwen38*|start_inkling*) echo stack/serve/radiance;; *) echo stack/serve/vllm;; esac; }
 LAUNCHER_DIR=clients/claude
 
 PASS=0; FAIL=0
