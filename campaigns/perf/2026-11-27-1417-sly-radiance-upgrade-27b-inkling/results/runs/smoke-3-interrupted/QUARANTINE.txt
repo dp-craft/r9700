@@ -1,0 +1,1 @@
+INTERRUPTED (iron rule 18): the inksly boot (plain profile, no allocator cap) was killed 1 s after VRAM reached 0 MiB free at load (15:55:52); the desktop restarted 15:56:04. No rows. Kept for provenance only.

@@ -1,0 +1,6 @@
+{"kind":"residency","boot":"rh191","arm":"rh191","residency_mib":29696,"source":"amd-smi","expected_mib":15186,"status":"ok"}
+{"kind":"residency","boot":"iq4r117","arm":"iq4r117","residency_mib":30617,"source":"amd-smi","expected_mib":17834,"status":"ok"}
+{"kind":"residency","boot":"rh1141","arm":"rh1141","residency_mib":27750,"source":"amd-smi","expected_mib":15186,"status":"ok"}
+{"kind":"residency","boot":"iq4r230","arm":"iq4r230","residency_mib":30617,"source":"amd-smi","expected_mib":17834,"status":"ok"}
+{"kind":"residency","boot":"inkrad","arm":"inkrad","residency_mib":21196,"source":"amd-smi","expected_mib":15500,"status":"ok"}
+{"kind":"residency","boot":"inksly","arm":"inksly","residency_mib":26931,"source":"amd-smi","expected_mib":17000,"status":"ok"}

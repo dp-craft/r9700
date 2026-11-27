@@ -1,0 +1,2 @@
+{"kind":"residency","boot":"iq4r230","arm":"iq4r230","residency_mib":30617,"source":"amd-smi","expected_mib":17834,"status":"ok"}
+{"kind":"residency","boot":"inkrad","arm":"inkrad","residency_mib":21196,"source":"amd-smi","expected_mib":15500,"status":"ok"}
