@@ -34,6 +34,7 @@
 # NOTE: repetition penalty 1.0 under each engine's own key; radiance key UNVERIFIED (none sent)
 # NOTE: Run order: all Sly arms first, then all Radiance arms. Reason: serve_vllm.sh drains TIME_WAIT only when the port is LISTENing, and a Radiance host-network server leaves 127.0.0.1:PORT in TIME_WAIT, so a Sly docker -p bind right after it fails with EADDRINUSE (smoke-1, 2026-11-27). Radiance 2.x arms boot via the --config YAML file that serve_radiance.sh now writes.
 # NOTE: inksly (2026-11-27, after smoke-3): profile sly-inkling/inkling2-mini-dflash2-cap (PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80) and WATCHDOG_MIB 2048 -- the plain profile filled the card to 0 MiB free at load (desktop crash); the capped boot kept >= 5118 MiB free with 0 allocator OOM warnings (tmp/inksly-cap-test/run-1759).
+# NOTE: Later 2026-11-27 (owner OK): the allocator cap was folded into the main profile sly-inkling/inkling2-mini-dflash2 and the -cap test profile deleted; the content is identical, so smoke-5 rows (run as -cap) reproduce with the main profile.
 set -uo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 ROOT="${ROOT:-$(git -C "$HERE" rev-parse --show-toplevel 2>/dev/null)}"
@@ -97,7 +98,7 @@ if [ ! -f "$RES/meta.txt" ]; then
     echo 'sampling[rh191]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}'
     echo 'server[rh1141]=engine=vllm arm=rh1141 pass=A tier=minimal served=qwen38-27b-redhat-mxfp4-dflash ctx=260000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=15186 profile=sly-redhat/redhat-mxfp4-dflash image=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 env=WATCHDOG_MIB=32 GPU_UTIL=0.93 CACTUS_DELTA=0 CHAT_TEMPLATE=/home/dev/work/dp-craft/amd/stack/serve/vllm/templates/dp-sharp-chat_template.jinja'
     echo 'sampling[rh1141]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}'
-    echo 'server[inksly]=engine=vllm arm=inksly pass=A tier=minimal served=inkling2-mini-dflash2 ctx=200000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=17000 profile=sly-inkling/inkling2-mini-dflash2-cap image=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 env=WATCHDOG_MIB=2048'
+    echo 'server[inksly]=engine=vllm arm=inksly pass=A tier=minimal served=inkling2-mini-dflash2 ctx=200000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=17000 profile=sly-inkling/inkling2-mini-dflash2 image=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 env=WATCHDOG_MIB=2048'
     echo 'sampling[inksly]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}'
     echo 'server[iq4r117]=engine=radiance arm=iq4r117 pass=A tier=minimal served=qwen38-27b-iq4r-l-v4 ctx=260000 np=2 kv=fp8 port=8000 floor_mib=30000 working_set_mib=17834 rad_file=/mnt/Lin1/work/radiance/models/StillDeadcode__qwen3.8-27b-iqr-v4@e5f1b3ef/qwen3.8-27b-iq4r-l-v4.rad image=stilldeadcode/radiance:1.17.0 spec_tokens=7 extra_args=--gpu-headroom-mib 596'
     echo 'sampling[iq4r117]={"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234}'
@@ -620,8 +621,8 @@ if ! cells_pending "${CELLS[@]}"; then
 else
   export ENGINES_LIST='inksly|http://localhost:8000/v1|inkling2-mini-dflash2'   # set from the spec, never inherited
   SMP='{"temperature":1.0,"top_p":0.95,"top_k":20,"min_p":0,"presence_penalty":0,"frequency_penalty":0,"seed":1234,"repetition_penalty":1.0}'
-  if boot_server 'vllm' 'inksly' 'inksly' '8000' '30000' 'ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1' 'inkling2-mini-dflash2' 'sly-inkling/inkling2-mini-dflash2-cap' \
-       'PROFILE=sly-inkling/inkling2-mini-dflash2-cap' \
+  if boot_server 'vllm' 'inksly' 'inksly' '8000' '30000' 'ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1' 'inkling2-mini-dflash2' 'sly-inkling/inkling2-mini-dflash2' \
+       'PROFILE=sly-inkling/inkling2-mini-dflash2' \
        'IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1' \
        'MAXLEN=200000' \
        'MAXSEQS=2' \
@@ -629,7 +630,7 @@ else
        'FREE_MIB_FLOOR=30000' \
        'PORT=8000' \
        'WATCHDOG_MIB=2048'; then
-    if identity_gate 8000 'inkling2-mini-dflash2' 'ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1' '--served-model-name inkling2-mini-dflash2' '# profile=sly-inkling/inkling2-mini-dflash2-cap '; then
+    if identity_gate 8000 'inkling2-mini-dflash2' 'ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1' '--served-model-name inkling2-mini-dflash2' '# profile=sly-inkling/inkling2-mini-dflash2 '; then
       residency_check 'inksly' '17000'
       run_probe_cell 'inksly-smoke-d8000' '1' '1' '1024' '900' "$SMP" 'arm=inksly,depth=8000,n=1,workload=codereview,pass=A,tier=smoke,cell=smoke,rep_key=repetition_penalty' 'diff' 'codereview-8000.txt'
       run_conv_cell 'inksly-smoke-conv' '1' '512' '0' '10000' '20000' '10000' "$SMP" 'arm=inksly,n=1,workload=conversation,pass=A,tier=smoke,cell=smoke,rep_key=repetition_penalty' 'diff' 'codereview-270000.txt' 'codereview-large.task.md' ''

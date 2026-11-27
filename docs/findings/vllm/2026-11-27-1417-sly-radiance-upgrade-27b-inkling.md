@@ -22,7 +22,7 @@ All six arms ran at the same capped clocks and the same two request shapes, so t
 |------|------------|-------------------------------|----------------------|
 | `rh191` / `rh1141` | RedHat MXFP4 27B on Sly 1.9.1 / 1.14.1, profile `sly-redhat/redhat-mxfp4-dflash`, 260000 ctx, 2 seqs, fp8 KV, Cactus off | 1.14.1: same speed, −2381 MiB serving VRAM, no boot transient (MEASURED) | old → new, same profile |
 | `iq4r117` / `iq4r230` | IQ4R-L-V4 `.rad` on Radiance 1.17.0 (fp8 KV) / 2.3.0 (i8 KV), k=7, `--gpu-headroom-mib 596`, 260000 / 2 | 2.3.0: tie at 8k, −13.7 % prefill at ~10k (MEASURED) | old → new; KV type changed with the version (2.x refuses fp8) |
-| `inksly` | Inkling 2 Mini on Sly 1.14.1, profile `sly-inkling/inkling2-mini-dflash2-cap` (DFlash2 k=7, 200000 / 2, fp8 KV, text-only, `PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80`) | boots with ≥ 4644 MiB free; the plain profile hit 0 MiB free (MEASURED) | engine A/B vs `inkrad` |
+| `inksly` | Inkling 2 Mini on Sly 1.14.1, profile `sly-inkling/inkling2-mini-dflash2-cap`, since folded into `inkling2-mini-dflash2` (DFlash2 k=7, 200000 / 2, fp8 KV, text-only, `PYTORCH_HIP_ALLOC_CONF=per_process_memory_fraction:0.80`) | boots with ≥ 4644 MiB free; the plain profile hit 0 MiB free (MEASURED) | engine A/B vs `inkrad` |
 | `inkrad` | Inkling IQ4R `.rad` on Radiance 2.3.0, i8 KV, k=7, `draft-window: adaptive`, 200000 / 2 | fastest arm of the run (MEASURED) | engine A/B vs `inksly` |
 | `-smoke-d8000` | one code-review request, `codereview-8000` fixture (8182–9177 prompt tokens by tokenizer), 1024 tokens out, chat API | — | `capture_engine.py probe`, 2 warm-ups, `prefix_mode=unique` |
 | `-smoke-conv` | one conversation turn, ~9.6–10.7k tokens cold, 512 tokens out | a single turn (turn 0, nothing cached): **not** the growing conversation of iron rule 17 | same probe, conversation mode capped at the first turn |
@@ -152,7 +152,7 @@ Appendix-only charts: `conv_decode.svg` and `conv_ttft.svg` (single-turn decode 
 ~/work/dippe/dp-forge/vllm-inkling.sh serve    # -> stack/serve/radiance/start_inkling2_mini_iq4r_rad.sh
 ```
 
-Inkling on Sly (testing only): `PROFILE=sly-inkling/inkling2-mini-dflash2-cap WATCHDOG_MIB=2048 MAXLEN=200000 MAXSEQS=2 stack/serve/vllm/serve_vllm.sh start`.
+Inkling on Sly (testing only; the cap is now in the main profile): `PROFILE=sly-inkling/inkling2-mini-dflash2 WATCHDOG_MIB=2048 MAXLEN=200000 MAXSEQS=2 stack/serve/vllm/serve_vllm.sh start`.
 
 ## Methodology & caveats
 

@@ -204,7 +204,7 @@ grep -q 'timeout 60 docker rm -f' "$SERVE" && ok "B5 'timeout 60 docker rm -f' p
 echo "== C1: redhat starter — badarg -> usage on stderr, exit 2 =="
 OUT=$(bash "$C_RED" badarg 2>&1); rc=$?
 [ "$rc" -eq 2 ] && ok "C1 exit 2" || bad "C1 rc=$rc"
-{ has "$OUT" "usage:" && has "$OUT" "start|stop|status|logs"; } && ok "C1 usage line" || bad "C1 usage missing (got: $OUT)"
+{ has "$OUT" "usage:" && has "$OUT" "start|serve|stop|status|logs|print"; } && ok "C1 usage line" || bad "C1 usage missing (got: $OUT)"
 
 echo "== C2: redhat starter — start: name check PASSES, pre-boot abort (no docker run), claude never launched =="
 OUT=$(EXCLUSIVE=$STUB bash "$C_RED" start </dev/null 2>&1); rc=$?
