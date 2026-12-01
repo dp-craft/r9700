@@ -19,10 +19,7 @@ If your reasoning model's default is "think as long as it wants," you're paying 
 #LLM #LocalLLM #Inference #AIEngineering #ROCm
 
 ---
-Corrected (2026-12-01):
-- "40-55%" cut is INFERRED across rows: on Qwopus (jr-rb1024 vs jr-rb0), -42% total tokens and -56% ttfa; on unsloth vs uncapped B4 (-54% to -62% tokens, -59% to -73% ttfa), comparisons are confounded by changed draft flags.
-- Runaways: 7.1% occurred on the three uncapped MTP-on cells (un-nmax5, un-pmin075, un-pmin05); the uncapped MTP-off cell (jr-rb0, Qwopus) showed 0%, and all capped cells showed 0%.
-- Tasks & checkpoints: 14 hard reasoning and coding tasks (11 auto-graded, 3 judge-scored), not 14 agentic-coding tasks; jr-* is Jackrong/Qwopus3.6-27B-v1-preview (MTP off) and un-* is unsloth/Qwen3.6-27B-MTP (MTP on). min_p 0 was not sent during capture (server default 0.05 applied).
-- Judge curve & rb0: on Qwopus, uncapped jr-rb0 (4.61) scored above 1024 (4.56) and 2048 (4.28); 1,736 think tokens was the most among Qwopus cells only, while uncapped MTP-on cells reached 2,957, 3,690, and 3,746. "--reasoning-budget 0 = uncapped" is OPEN (llama.cpp b9950 --help documents 0 as immediate end).
-- Depth update (tested since; forthcoming depth follow-up at 64k/128k/132.9k): shallow free-lunch result holds at ~50-100 tokens only. At 64k, 27B 1024 trails 4096 by 11 pts (68/75/79 at 1024/2048/4096; 128k: 68/73/73; reps=2). At ~132.9k, 27B 4096 -> 16384 adds +0.3 pts (t=0.37, ns) for +60 s per reply, while Qwen3.6-35B-A3B gains (73.3 -> 77.5, t=-5.45).
-- Tag correction: drop #ROCm or use #Vulkan — all runs used llama.cpp Vulkan/RADV b9950, not ROCm inference.
+Update (2026-12-01):
+- 7.1% runaways occurred only on the three uncapped MTP-on runs (uncapped MTP-off and all capped runs showed 0%); 1,736 think tokens was the max on Qwopus only (uncapped MTP-on reached 2,957–3,746). The "budget 0 = uncapped" behavior is open vs llama.cpp b9950 --help.
+- Long-context follow-up: the "free lunch" holds on shallow ~50–100 token prompts only. At 64k context, 27B 1024 trails 4096 by 11 pts (68/75/79 at 1024/2048/4096); at ~132.9k, 4096 -> 16384 adds +0.3 pts for +60 s on 27B, while 35B-A3B gains +4.3 pts (73.3 -> 77.5).
+- Runs used llama.cpp Vulkan b9950 (not ROCm). Full dated errata in the canonical write-up.

@@ -765,12 +765,12 @@ still open. Errata found after this list was written: `docs/analysis/2026-11-23-
 - **[fixed in CLAUDE.md 2026-11-16]** Model list (Qwen3.6/Ornith-1.0) vs vLLM/worker docs (Qwen3.8, Qwen3.5, Ornith 1.5). → C3, C5, C6, C8, C10, C11, C15
 
 **docs/articles/** (published)
-- `2026-07-16-27b-coding-model-on-one-amd-card.md`: kernel 6.17 vs fixpoint 7.0.0-38; the 2.25x compares an unsloth MTP
+- **[fixed in the doc 2026-12-01 (dated corrections + LinkedIn update; batch fact-checked)]** `2026-07-16-27b-coding-model-on-one-amd-card.md`: kernel 6.17 vs fixpoint 7.0.0-38; the 2.25x compares an unsloth MTP
   file with a jackrong no-MTP file (same-file MTP is 2.0x at 32K, 0733); "MTP is a pure win" though MTP is not
   output-preserving (mtp-sampler-tax, seed 42) — say "no task-accuracy cost". → C1, C9 (when citing)
-- `linkedin/2026-07-16-assumptions-vs-reality.md`: "1,736 exceeds the 2048 cap" is wrong (compare with rb2048 at
+- **[fixed in the doc 2026-12-01 (dated corrections + LinkedIn update; batch fact-checked)]** `linkedin/2026-07-16-assumptions-vs-reality.md`: "1,736 exceeds the 2048 cap" is wrong (compare with rb2048 at
   1,262). → C4, C9
-- `linkedin/2026-07-16-reasoning-budget-free-lunch.md`: "rb0 produced the most thinking (1,736)" contradicted
+- **[fixed in the doc 2026-12-01 (dated corrections + LinkedIn update + 11 stress-test errata; batch fact-checked)]** `linkedin/2026-07-16-reasoning-budget-free-lunch.md`: "rb0 produced the most thinking (1,736)" contradicted
   by uncapped MTP-on configs at 2,957 and 3,690. → C9
 
 **findings/hipfire/**

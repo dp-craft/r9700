@@ -10,7 +10,7 @@ Full per-doc cards (summary, key results with provenance, caveats, outline):
 Update after new docs: `catalog.py stale` → notes for the listed docs only → `catalog.py merge <notes>` →
 `catalog.py render`.
 
-100 docs · 100 noted · 0 with stale notes · 710 problems
+103 docs · 101 noted · 2 with stale notes · 710 problems
 
 **Contents:** [Documents](#documents) · [By domain](#by-domain) · [By model](#by-model) · [By engine](#by-engine) · [High article potential](#high-article-potential)
 
@@ -18,31 +18,31 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
 
 ### articles (4)
 
-- **2026-07-16** [A 27B coding model, one AMD card, and the setting that gives yo…](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) — article · partial · article: high  
+- **2026-07-16** [A 27B coding model, one AMD card, and the setting that gives yo…](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) — article · current · article: high  
   Published write-up of Qwen3.6-27B Q4_K_M (dense) on one 32 GB R9700 under llama.cpp Vulkan b9950, comparing an MTP-on (unsloth) and an MTP-off (jackrong) GGUF build plus a reasoning-budget sweep.  
   `speculative` `decode` `sampling` `stability` `economics` `coding-quality` `vram-memory` `methodology`
-- **2026-07-16** [Four Things We Were Wrong About Before We Ran the Benchmark](articles/2026-07-16-assumptions-vs-reality.md) — article · partial · article: high  
+- **2026-07-16** [Four Things We Were Wrong About Before We Ran the Benchmark](articles/2026-07-16-assumptions-vs-reality.md) — article · current · article: high  
   Post-mortem article on four assumptions checked against the Qwen3.6-27B reasoning-budget and MTP sweep (llama.cpp Vulkan b9950, R9700, 14 tasks, reps=1, shallow prompts), each with a follow-up or grading check.  
   `sampling` `speculative` `stability` `methodology`
-- **2026-07-16** [The Free Lunch in Reasoning-Model Serving, and How We Know We D…](articles/2026-07-16-reasoning-budget-and-how-we-know.md) — article · partial · article: medium  
+- **2026-07-16** [The Free Lunch in Reasoning-Model Serving, and How We Know We D…](articles/2026-07-16-reasoning-budget-and-how-we-know.md) — article · superseded · article: medium  
   Write-up of the Qwen3.6-27B reasoning-budget sweep (MTP on and off, llama.cpp Vulkan b9950, R9700, 14 tasks, reps=1, shallow prompts), centred on how the result was checked.  
   `sampling` `stability` `speculative` `coding-quality` `economics` `methodology`
-- **2026-07-16** [The Free Lunch Hiding in Every Reasoning Model's Default Settin…](articles/2026-07-16-reasoning-budget-free-lunch.md) — article · partial · article: high  
+- **2026-07-16** [The Free Lunch Hiding in Every Reasoning Model's Default Settin…](articles/2026-07-16-reasoning-budget-free-lunch.md) — article · current · article: high  
   Generalised write-up of the Qwen3.6-27B reasoning-budget sweep (llama.cpp Vulkan b9950, R9700, MTP-on and MTP-off GGUF builds, 14 tasks at reps=1, shallow prompts), framed as applicable beyond AMD hardware.  
   `sampling` `stability` `coding-quality` `economics` `methodology`
 
 ### articles/linkedin (4)
 
-- **2026-07-16** [2026-07-16-27b-coding-model-on-one-amd-card.md](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — article · partial · article: low  
+- **2026-07-16** [2026-07-16-27b-coding-model-on-one-amd-card.md](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — article · current · article: low  
   LinkedIn teaser of the 27B write-up: Qwen3.6-27B Q4_K_M on one R9700 under llama.cpp Vulkan, MTP on vs off plus a reasoning-budget cap, reps=1 on shallow prompts.  
   `speculative` `sampling` `stability` `vram-memory` `methodology`
-- **2026-07-16** [2026-07-16-assumptions-vs-reality.md](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — article · partial · article: low  
+- **2026-07-16** [2026-07-16-assumptions-vs-reality.md](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — article · current · article: low  
   LinkedIn post on four assumptions that failed in the Qwen3.6-27B reasoning-budget run (llama.cpp Vulkan b9950, R9700, reps=1, shallow prompts).  
   `sampling` `speculative` `stability` `methodology`
-- **2026-07-16** [2026-07-16-reasoning-budget-and-how-we-know.md](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — article · partial · article: low  
+- **2026-07-16** [2026-07-16-reasoning-budget-and-how-we-know.md](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — article · superseded · article: low  
   LinkedIn post on the reasoning-budget sweep with its trust story (Qwen3.6-27B, llama.cpp Vulkan b9950, R9700, 14 tasks, reps=1, shallow prompts).  
   `sampling` `stability` `speculative` `economics` `methodology`
-- **2026-07-16** [2026-07-16-reasoning-budget-free-lunch.md](articles/linkedin/2026-07-16-reasoning-budget-free-lunch.md) — article · partial · article: low  
+- **2026-07-16** [2026-07-16-reasoning-budget-free-lunch.md](articles/linkedin/2026-07-16-reasoning-budget-free-lunch.md) — article · current · article: low  
   LinkedIn teaser of the generalised reasoning-budget write-up (Qwen3.6-27B, llama.cpp Vulkan b9950, R9700, 14 tasks, reps=1, shallow prompts).  
   `sampling` `stability` `coding-quality` `economics` `methodology`
 
@@ -217,8 +217,10 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
   On-machine audit of the three installed ROCm trees (core-7.13, core-10.0, core-10.1) and of which llama.cpp ROCm builds link to which, because the rocmradeon 10.x line has no public release notes.  
   `driver-stack` `ops-tooling`
 
-### findings/vllm (8)
+### findings/vllm (9)
 
+- **2026-11-27** [Benchmark: Sly 1.9.1 → 1.14.1 and Radiance 1.17.0 → 2.3.0 on th…](findings/vllm/2026-11-27-1417-sly-radiance-upgrade-27b-inkling.md) — ? · ? · article: ?  
+  Short smoke comparison at owner-capped GPU clocks (n=1, one 8k request + one ~10k turn per arm).  
 - **2026-10-30** [RedHat Qwen3.8-27B-MXFP4 on Sly 1.9.1 at Cactus δ 0 (stock acce…](findings/vllm/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth.md) — benchmark · current · article: high  
   Measured RedHat Qwen3.8-27B-MXFP4 on Sly 1.9.1 at Cactus delta 0 (stock acceptance, ctx 262000, fp8 KV, power-capped at 210 W) comparing the DFlash2 k=7 drafter with the checkpoint's own MTP head k=4 at 10k/50k/100k/145…  
   `speculative` `decode` `prefill` `depth-scaling` `vram-memory` `power-thermal` `methodology`
@@ -259,7 +261,7 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
   Compared local Ornith 1.5 on native Radiance 1.16.0 with Haiku 5.5 at effort high, medium and low on document analysis: 4 to 7 repo reports read in one session, fact extraction, incident and path recall, cross-report sy…  
   `subagent-workers` `model-comparison` `long-context` `economics` `ops-tooling` `methodology`
 
-### guides (2)
+### guides (3)
 
 - **2026-09-11** [GPU driver stack upgrade runbook — Vulkan (Mesa/RADV) and ROCm…](guides/driver-upgrade-runbook.md) — guide · partial · article: high  
   Runbook for upgrading the two GPU userspace stacks on this box, Vulkan (Mesa RADV from the kisak PPA with the LunarG loader) and ROCm (Radeon apt line), which share only the kernel amdgpu driver: pre-upgrade snapshot an…  
@@ -267,6 +269,8 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
 - **** [Benchmark harness guide — how to run everything (offline, solo)](guides/GUIDE.md) — guide · current · article: medium  
   Step-by-step operator guide for both benchmark tracks: llama-bench tuning through model-bench and sweep.py, cross-engine serving through engine-bench, llama-benchy, and agentic campaigns that run real claude -p sessions…  
   `ops-tooling` `methodology` `kv-cache` `speculative` `agentic`
+- **** [Article figures — prerequisites and tools](guides/figures.md) — ? · ? · article: ?  
+    
 
 ### guides/vllm (7)
 
@@ -276,7 +280,7 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
 - **** [vLLM track — historical fixes (version/environment-specific)](guides/vllm/historical.md) — guide · current · article: high  
   Register of version- or environment-specific fixes that were once carried as generic rules and are now historical, with one graduated entry: HIP_FORCE_DEV_KERNARG=0, which ended a random HSA memory fault on about 12 of…  
   `stability` `driver-stack` `tuning-flags`
-- **** [vLLM track — known issues (live failures)](guides/vllm/known-issues.md) — guide · current · article: high  
+- **** [vLLM track — known issues (live failures)](guides/vllm/known-issues.md) — guide · current · article: high · ⚠ notes stale  
   Failure log for the vLLM track on the R9700, one section per issue (symptom, status, version seen, workaround, report) across Sly MXFP4 images and native Radiance 1.16.0.  
   `stability` `stability` `vram-memory` `vram-memory` `tuning-flags` `decode` `speculative` `ops-tooling` `ops-tooling`
 - **** [vLLM track — settings (config knobs)](guides/vllm/settings.md) — guide · current · article: medium  
@@ -285,7 +289,7 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
 - **** [vLLM track — sources (where to look)](guides/vllm/sources.md) — guide · current · article: low  
   Reading list for the vLLM track: search keywords, the upstream repos treated as Tier-1 truth (Sly vllm-sly-radiance, StillDeadcode vllm-radiance and libr4d, vLLM, ROCm/aiter), the model cards, and an exclusion list (agg…  
   `ops-tooling` `ops-tooling` `ops-tooling` `driver-stack`
-- **** [vLLM track — versions (the keystone matrix)](guides/vllm/versions.md) — guide · current · article: medium  
+- **** [vLLM track — versions (the keystone matrix)](guides/vllm/versions.md) — guide · current · article: medium · ⚠ notes stale  
   Keystone matrix of the vLLM track: one row per engine, image, model and format combination with ROCm, vLLM and radiance versions, kernel behaviour, MEASURED VRAM and status, each row cited to its campaign or finding.  
   `decode` `prefill` `vram-memory` `ops-tooling` `ops-tooling`
 - **** [vLLM track — workflows (procedures)](guides/vllm/workflows.md) — guide · current · article: low  
@@ -370,8 +374,11 @@ Update after new docs: `catalog.py stale` → notes for the listed docs only →
   Go/no-go note on whether the vLLM ROCm env-vars (AITER, Triton flash-attention and unified attention) are worth testing on the R9700 for the 27B fine-tune work.  
   `driver-stack` `quantization` `decode` `engine-comparison`
 
-### research/writing (1)
+### research/writing (2)
 
+- **2026-12-01** [Research: multi-channel publishing, technical blog platforms, a…](research/writing/2026-12-01-1657-multi-channel-publishing-and-platforms.md) — research · current · article: low  
+  Gap-only multi-channel publishing research addendum comparing Astro + GitHub Pages, Hashnode, Dev.to, Substack, LinkedIn Articles vs native feed posts, X technical threads, Hugging Face Community, and GitHub Discussions.  
+  `methodology`
 - **2026-11-24** [Research: how to write professional, data-backed technical and…](research/writing/2026-11-24-0340-professional-technical-articles.md) — research · current · article: low  
   Asks what the evidence (not lore) says about structuring, charting and publishing benchmark articles for sceptical, time-poor engineers who read on a phone first, and how respected benchmark publishers do it.  
   `methodology`
@@ -454,7 +461,7 @@ _generation throughput (tg t/s)_
 - [2026-07-19 ornith-vs-gemma](findings/quality/2026-07-19-0000-ornith-vs-gemma.md) §Results — per cell (memory MEASURED via… L19 — Decode t/s: Ornith 70.9, 35B 120.1 (MTP on), Gemma ROCm 11.6
 - [2026-07-16 spec-draft-p-min-mtp](research/llamacpp/2026-07-16-1016-spec-draft-p-min-mtp.md) §7. Local corroboration — the n_max swee… L125 — decode peaks at n_max 2-3 (155.0 to 159.6 t/s) and falls to 80.2 at n_max 8
 - [2026-07-16 mtp-sampler-tax](findings/llamacpp/2026-07-16-0927-mtp-sampler-tax.md) §What the GPU counters say — and what th… L59 — Clock drop is a stall effect: server CPU 0.69 of 12 threads, GPU busy 80.6% at pp 0.01.
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L22 — Decode 70.3 tok/s (MTP on) vs 31.1 tok/s (MTP off) at budget 1024.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L28 — Decode 70.3 tok/s (MTP on) vs 31.1 tok/s (MTP off) at budget 1024.
 - [2026-07-14 hardest-tasks-27b-vs-35b](findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md) §Results — all 14 cells L95 — 35B decode 115.7-120.2 t/s vs 27B 32.6-46.1 t/s; full answer 60.9 s vs 156.9 s
 - [2026-07-12 rdna4-vllm-aiter-fp8-status](research/vllm/2026-07-12-2300-rdna4-vllm-aiter-fp8-status.md) §Summary L18 — 18-22 vs 35-40 tok/s with the fallback (CLAIMED, no source given)
 - [2026-07-12 27b-maxctx-f16](findings/llamacpp/2026-07-12-0006-27b-maxctx-f16.md) §Consequences & root causes (ultrathink) L80 — Decode flat near 28.5 tok/s and KV-quant insensitive; attributed to weight bandwidth.
@@ -619,9 +626,9 @@ _MTP, draft models, DFlash, speculative-decoding acceptance_
 - [2026-07-19 ornith-35b-gemma-4-31b-configs](research/models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md) §Summary L13 — Ornith has no MTP tensors; Gemma MTP needs a separate drafter, unverified on b9950
 - [2026-07-16 spec-draft-p-min-mtp](research/llamacpp/2026-07-16-1016-spec-draft-p-min-mtp.md) §Detail L42 — p_min early-stop semantics; MTP stops on n_max only (PR 22673 TODO); acceptance 86% to 37% as n_max rises
 - [2026-07-16 mtp-sampler-tax](findings/llamacpp/2026-07-16-0927-mtp-sampler-tax.md) §`--spec-draft-n-max` — the headline MTP… L92 — n-max 3 default is optimal; n-max 8 worse than MTP off; MTP not output-preserving.
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L22 — MTP on vs off at same quant, context and budget: 2.25x decode, no accuracy cost.
-- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 2: "MTP draft tuning caused… L31 — Draft-acceptance knobs gate draft depth and speed, not reasoning length; runaway rate unchanged.
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The trust beat: how we know we didn't f… L45 — Draft-acceptance knobs tested directly: they change draft depth and speed, not reasoning length.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L28 — MTP on vs off at same quant, context and budget: 2.25x decode, no accuracy cost.
+- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 2: "MTP draft tuning caused… L39 — Draft-acceptance knobs gate draft depth and speed, not reasoning length; runaway rate unchanged.
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The trust beat: how we know we didn't f… L47 — Draft-acceptance knobs tested directly: they change draft depth and speed, not reasoning length.
 - [2026-07-16 27b-coding-model-on-one-amd-card](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — MTP on vs off: 70 vs 31 tok/s decode with zero accuracy cost.
 - [2026-07-16 assumptions-vs-reality](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — Draft-tuning root-cause claim retracted; draft params gate depth and speed.
 - [2026-07-16 reasoning-budget-and-how-we-know](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — MTP draft-tuning root cause tested and found wrong; knobs gate depth and speed.
@@ -669,7 +676,7 @@ _VRAM/GTT usage, fit, spill, OOM, memory planning_
 - [2026-07-19 ornith-vs-gemma](findings/quality/2026-07-19-0000-ornith-vs-gemma.md) §Speed & memory — read the MTP asymmetry L53 — Peak VRAM 25,400 vs 27,081 MiB; GTT 815 vs 1,551 MiB; Gemma ROCm GTT 90 MiB
 - [2026-07-19 ornith-35b-gemma-4-31b-configs](research/models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md) §Gemma-4-31B-it-qat — detail L61 — gguf_kv.py cannot size gemma4; the guard is hand-set and must be measured
 - [2026-07-16 mtp-sampler-tax](findings/llamacpp/2026-07-16-0927-mtp-sampler-tax.md) §Memory — MEASURED (mandatory column) L111 — MTP adds about 84 MiB GTT on the 35B at ctx 4096; a lead on the campaign's spill.
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L22 — Peak 18.7 GiB (MTP off) vs 20.7 GiB (on); more than 11 GiB free, no spill.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L28 — Peak 18.7 GiB (MTP off) vs 20.7 GiB (on); more than 11 GiB free, no spill.
 - [2026-07-16 27b-coding-model-on-one-amd-card](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — About 1.6 GiB more VRAM with MTP; peak under 21 GiB, no spill.
 - [2026-07-14 hardest-tasks-27b-vs-35b](findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md) §Health — GTT spill in all 14 cells, and… L424 — GTT spill 1551-2841 MiB in every cell; Q5_K_M f16 at 163840 fits at 31918 MiB peak
 - [2026-07-13 27b-quality-at-depth-detailed](findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md) §8. Threats to validity & caveats L566 — GTT spill of 785-2049 MiB at 64-128k on the 32 GB no-swap card; the likely environment for the vitest failure (INFERRED…
@@ -707,9 +714,9 @@ _code-task output quality (TS tsc/eslint/vitest harness, pass rates, judge score
 - [2026-09-10 hipfire-bench-baseline](findings/hipfire/2026-09-10-0100-hipfire-bench-baseline.md) §Findings L87 — Qwen3.6 Q4_K_M used all 1,024 tokens thinking, 0 answer chars in 3 reps; Qwen3.8 Q4_K_XL finished (labels corrected 202…
 - [2026-07-27 runner-benchmark-unified](findings/quality/2026-07-27-0000-runner-benchmark-unified.md) §4.2 Verdict matrix — 9 tasks × 6 arms L231 — LLM-judge verdicts on 9 tasks across six arms, judged in passes; verdicts relative within a pass
 - [2026-07-19 ornith-vs-gemma](findings/quality/2026-07-19-0000-ornith-vs-gemma.md) §Per-task (3 reps each — mean · sd · [re… L29 — TS% per task over 3 reps; lru-cache and rate-limiter carry the mean gap; lint/types/edge vectors
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L22 — Deterministic accuracy 100% both builds; blind judge 4.83 (MTP on) vs 4.56 (off).
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L20 — 100% deterministic accuracy at capped budgets; judge plateau, best 4.83/5 at budget 1024.
-- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L25 — 100% deterministic accuracy at all caps; judge plateau, best 4.83/5 at budget 1024.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The finding: MTP is a pure win, not a t… L28 — Deterministic accuracy 100% both builds; blind judge 4.83 (MTP on) vs 4.56 (off).
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L22 — 100% deterministic accuracy at capped budgets; judge plateau, best 4.83/5 at budget 1024.
+- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L38 — 100% deterministic accuracy at all caps; judge plateau, best 4.83/5 at budget 1024.
 - [2026-07-16 reasoning-budget-free-lunch](articles/linkedin/2026-07-16-reasoning-budget-free-lunch.md) — 100% deterministic accuracy at every capped budget; judge best 4.83/5 at 1024.
 - [2026-07-14 hardest-tasks-27b-vs-35b](findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md) §The strict-code wall — cleanliness, not… L342 — Lint and types are the wall (0.36, 0.47); tests 0.84; hard-pass gate dominated by eslint
 - [2026-07-13 27b-quality-at-depth-detailed](findings/quality/2026-07-13-1657-27b-quality-at-depth-detailed.md) §2. Capability — per task vs the haiku/s… L171 — 27B is sonnet-class on deep-equal and store-remove and at the haiku floor on the lint-trap tasks.
@@ -767,10 +774,10 @@ _sampler params, thinking budget/length, chat templates, reasoning parsing_
 - [2026-07-19 ornith-35b-gemma-4-31b-configs](research/models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md) §Gemma-4-31B-it-qat — detail L61 — Gemma temp 1.0 / top_k 64 against the Qwen coding recipe used for Ornith
 - [2026-07-16 spec-draft-p-min-mtp](research/llamacpp/2026-07-16-1016-spec-draft-p-min-mtp.md) §6. Penalties/temperature and acceptance L110 — verification runs full sampler chain; penalties add about 2 ms per token host work under MTP
 - [2026-07-16 mtp-sampler-tax](findings/llamacpp/2026-07-16-0927-mtp-sampler-tax.md) §Summary — the answer in one table L25 — Enabling any penalty sampler adds a fixed ~2 ms/token host cost; min_p and top_k are nearly free.
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L50 — --reasoning-budget cap: 100% deterministic accuracy at 512 and up on both builds.
-- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 1: "budget 0 means no thinki… L19 — rb0 is uncapped: 1,736 thinking tokens vs 1,262 at rb2048; temp 1.0 strawman closed by reasoning.
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L20 — Cap sweep 512, 1024, 2048 vs uncapped; rb0 behaves as uncapped on this build.
-- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L25 — Reasoning-budget cap sweep; rb0 is uncapped on this build, not off.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L62 — --reasoning-budget cap: 100% deterministic accuracy at 512 and up on both builds.
+- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 1: "budget 0 means no thinki… L23 — rb0 is uncapped: 1,736 thinking tokens vs 1,262 at rb2048; temp 1.0 strawman closed by reasoning.
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L22 — Cap sweep 512, 1024, 2048 vs uncapped; rb0 behaves as uncapped on this build.
+- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L38 — Reasoning-budget cap sweep; rb0 is uncapped on this build, not off.
 - [2026-07-16 27b-coding-model-on-one-amd-card](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — --reasoning-budget cap cut tokens and latency 40-55% with zero accuracy loss.
 - [2026-07-16 assumptions-vs-reality](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — rb0 described as uncapped (1,736 thinking tokens); capped configs 100% deterministic.
 - [2026-07-16 reasoning-budget-and-how-we-know](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — Budget cap down to 512 keeps 100% deterministic; judge best 4.83/5 at 1024.
@@ -894,10 +901,10 @@ _crashes, device-lost, memory faults, hangs, invalid output, flaky runs_
 - [2026-07-27 runner-benchmark-unified](findings/quality/2026-07-27-0000-runner-benchmark-unified.md) §8.6 T031's "wrote nothing" — what the s… L464 — 3 of the 10 non-ThinkingCap T031 runs ended with a 0-byte patch and empty touchedFiles after 663k-1.2M input tokens (th…
 - [2026-07-19 ornith-vs-gemma](findings/quality/2026-07-19-0000-ornith-vs-gemma.md) §Gemma-4-31B-it-qat — Vulkan-blocked, RO… L62 — Vulkan/RADV ErrorDeviceLost at deep prefill crashed desktop GUI; same config clean on ROCm
 - [2026-07-19 ornith-35b-gemma-4-31b-configs](research/models-sampling/2026-07-19-1821-ornith-35b-gemma-4-31b-configs.md) §Summary L13 — Gemma deep prefill device-lost on Vulkan/RADV at about 65k tokens; ROCm survives
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L50 — Uncapped runs: 7.1% runaways (1 of 14 tasks hit the 8192-token ceiling); capped 0%.
-- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 3: "the built-in runaway fla… L53 — Built-in truncated_thinking flag reported 0% on the cells with 7.1% runaways.
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L20 — Uncapped runaway 7.1% (1 of 14 tasks) in every uncapped cell; capped cells 0%.
-- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L25 — Uncapped runaway 7.1% (1 of 14 tasks); every capped config 0%.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L62 — Uncapped runs: 7.1% runaways (1 of 14 tasks hit the 8192-token ceiling); capped 0%.
+- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §Assumption 3: "the built-in runaway fla… L65 — Built-in truncated_thinking flag reported 0% on the cells with 7.1% runaways.
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L22 — Uncapped runaway 7.1% (1 of 14 tasks) in every uncapped cell; capped cells 0%.
+- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L38 — Uncapped runaway 7.1% (1 of 14 tasks); every capped config 0%.
 - [2026-07-16 27b-coding-model-on-one-amd-card](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — Runaways 7.1% uncapped, 0% capped (thinking past the token ceiling without answering).
 - [2026-07-16 assumptions-vs-reality](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — Uncapped runaways 7.1% regardless of draft settings; built-in flag reported 0%.
 - [2026-07-16 reasoning-budget-and-how-we-know](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — Uncapped runaways 7.1%; every capped run 0%.
@@ -988,10 +995,11 @@ _head-to-head models / fine-tunes on the same task_
 - [2026-07-13 27b-quality-tuning](findings/quality/2026-07-13-1138-27b-quality-tuning.md) §Consequences & root causes (ultrathink) L63 — unsloth-MTP is the better substrate on decode and top judge score.
 - [2026-07-12 27b-finetune-quality](findings/quality/2026-07-12-1736-27b-finetune-quality.md) §Results (headline — one row per config;… L38 — Four fine-tunes on one architecture: jackrong best quality per token; hauhau rambles; rico03 fabricates.
 
-### methodology (54)
+### methodology (55)
 
 _benchmark design, statistics, provenance, harness pitfalls, measurement errors_
 
+- [2026-12-01 multi-channel-publishing-and-platforms](research/writing/2026-12-01-1657-multi-channel-publishing-and-platforms.md) §Summary L14 — Canonical host comparison, LinkedIn Article vs feed post, X/HF/GH Discussions, cross-posting discipline
 - [2026-11-24 professional-technical-articles](research/writing/2026-11-24-0340-professional-technical-articles.md) §2. Benchmark-reporting credibility L64 — credibility of benchmark articles: absolute values beside ratios, variance and n, full setup, disclosure checklist for…
 - [2026-11-09 27b-arms-kld](findings/quality/2026-11-09-1825-27b-arms-kld.md) §7.5 Scorer fix (2026-11-12) L347 — String-keyed scorer inflated Q8_0 floor 60x; canon_tok/canon_top fix; positions rule; top-20 bias
 - [2026-11-06 haiku-manual](findings/workers/2026-11-06-0930-haiku-manual.md) §As a grader L67 — blind grading agreement with Opus; Haiku verdicts stricter by 0.30 points; flags need checking
@@ -1025,10 +1033,10 @@ _benchmark design, statistics, provenance, harness pitfalls, measurement errors_
 - [2026-07-27 runner-benchmark-unified](findings/quality/2026-07-27-0000-runner-benchmark-unified.md) §3.4 Variance — two layers, and the seco… L143 — between-block variance dominates within-block; single-block and single-sample rankings unsafe; about 61 iterations per…
 - [2026-07-19 ornith-vs-gemma](findings/quality/2026-07-19-0000-ornith-vs-gemma.md) §Per-task (3 reps each — mean · sd · [re… L29 — Paired-by-task t-test on 5 tasks; single-rep pilot misread Ornith at 66.4 percent
 - [2026-07-16 mtp-sampler-tax](findings/llamacpp/2026-07-16-0927-mtp-sampler-tax.md) §Tool gap and tool changes (iron rule 6) L193 — No tool varied sampler params or read acceptance; openai_probe discards draft_n.
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §What we haven't proven yet L81 — reps=1, shallow prompts, 10 of 13 planned configs ran; plateau ranking is noise.
-- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §What we haven't proven L101 — Self-correction, reps=1 noise, shallow prompts; provenance tags MEASURED, CLAIMED, INFERRED.
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The trust beat: how we know we didn't f… L45 — Self-correction, blind judging of 3 open-ended tasks, reps=1 honest limits.
-- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §What we haven't proven yet L79 — reps=1, shallow 50-100-token prompts; plateau ranking within noise.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §What we haven't proven yet L97 — reps=1, shallow prompts, 10 of 13 planned configs ran; plateau ranking is noise.
+- [2026-07-16 assumptions-vs-reality](articles/2026-07-16-assumptions-vs-reality.md) §What we haven't proven L117 — Self-correction, reps=1 noise, shallow prompts; provenance tags MEASURED, CLAIMED, INFERRED.
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The trust beat: how we know we didn't f… L47 — Self-correction, blind judging of 3 open-ended tasks, reps=1 honest limits.
+- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §What we haven't proven yet L92 — reps=1, shallow 50-100-token prompts; plateau ranking within noise.
 - [2026-07-16 27b-coding-model-on-one-amd-card](articles/linkedin/2026-07-16-27b-coding-model-on-one-amd-card.md) — Caveat: reps=1 on shallow 50-100 token prompts; 10-50K agentic context is next.
 - [2026-07-16 assumptions-vs-reality](articles/linkedin/2026-07-16-assumptions-vs-reality.md) — Publishes the wrong root cause and its correction; MEASURED/CLAIMED/INFERRED tagging.
 - [2026-07-16 reasoning-budget-and-how-we-know](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — Self-correction published with the finding; reps=1 caveat; benchmark-trust closing.
@@ -1081,13 +1089,13 @@ _serving setup, llama-swap, launch scripts, images, install, runbooks_
 - [GUIDE](guides/GUIDE.md) §Sections 0-7 — launchers, sweep, engine-bench, llama-benchy, report.py, agentic campaigns with statuses and re-collect steps
 - [README](guides/vllm/README.md) §Engines; Routing table; Quickstart L12 — which image and profile to use, which file answers which question, the update-trigger rule
 - [known-issues](guides/vllm/known-issues.md) §`.rad`-vs-HF-checkpoint loading distinc… L79 — sly loads HF checkpoints only; radiance loads .rad files; pick engine by format
-- [known-issues](guides/vllm/known-issues.md) §Resolved (tooling / setup) — kept for p… L125 — resolved tooling and setup faults: reasoning field, containerd root, 36864 window, JIT warmup
+- [known-issues](guides/vllm/known-issues.md) §Resolved (tooling / setup) — kept for p… L159 — resolved tooling and setup faults: reasoning field, containerd root, 36864 window, JIT warmup
 - [settings](guides/vllm/settings.md) §`--shm-size 16g` L103 — container shm, localhost port, root containers; host GIDs differ from README
 - [sources](guides/vllm/sources.md) §Where the truth is (upstream repos) L15 — upstream repos and image registries that count as primary sources for the track
 - [sources](guides/vllm/sources.md) §Keywords that work L6 — search keywords for Sly, radiance, gfx1201, MXFP4, DFlash2, libr4d
 - [sources](guides/vllm/sources.md) §What to exclude L30 — aggregator blogs, Puget marketing and third-party toolkits are excluded as sources
 - [versions](guides/vllm/versions.md) §vLLM track — versions (the keystone mat… — image tags, digests, profiles and engine layers per row; sly-official row unmeasured
-- [versions](guides/vllm/versions.md) §How to add a row L50 — procedure for adding a version row: campaign, MEASURED tag, citation, open flag
+- [versions](guides/vllm/versions.md) §How to add a row L53 — procedure for adding a version row: campaign, MEASURED tag, citation, open flag
 - [workflows](guides/vllm/workflows.md) §Boot a server L6 — serve_vllm.sh boot, print, stop; native Radiance launcher with no watchdog or cmdline
 - [workflows](guides/vllm/workflows.md) §Observe a running server (no GPU, read-… L45 — monitor.py and /metrics one-liner for prefix-cache hits, KV use and spec acceptance
 - [workflows](guides/vllm/workflows.md) §Run a campaign L67 — probe, tasks and report commands; resumable via done markers
@@ -1108,9 +1116,9 @@ _token economy, time-to-answer, cost vs cloud, efficiency trade-offs_
 - [2026-10-31 q4kxl-sharp-w208-blind](findings/agentic/2026-10-31-0000-q4kxl-sharp-w208-blind.md) §What differs between Q4_K_XL and RedHat… L145 — Step A generated tokens 102,490 vs about 200k; wall 3,790 s vs 2,556 s.
 - [2026-10-30 dpf-brief-fix-heretic-vs-redhat](findings/agentic/2026-10-30-1552-dpf-brief-fix-heretic-vs-redhat.md) §Why RedHat δ 0 is slow L151 — Time about generated tokens over decode rate: 6.8x tokens, 1.35x slower, 8.7x session time.
 - [2026-07-27 runner-benchmark-unified](findings/quality/2026-07-27-0000-runner-benchmark-unified.md) §3.6 Where the work actually goes — fail… L189 — one task took 64 % of input and 81 % of generated tokens in one sample; generated tokens, not input, are the cost signal
-- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L50 — Cutting the budget cut tokens and latency 40-55% with zero accuracy loss.
-- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L20 — Uncapped to 2048 cuts tokens ~20%, ttfa ~27%; 2048 to 1024 cuts a further 28% and 40%.
-- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L25 — Tokens and time-to-first-answer cut 40-55% at zero deterministic accuracy loss.
+- [2026-07-16 27b-coding-model-on-one-amd-card](articles/2026-07-16-27b-coding-model-on-one-amd-card.md) §The tuning payoff: cap the thinking bud… L62 — Cutting the budget cut tokens and latency 40-55% with zero accuracy loss.
+- [2026-07-16 reasoning-budget-and-how-we-know](articles/2026-07-16-reasoning-budget-and-how-we-know.md) §The finding L22 — Uncapped to 2048 cuts tokens ~20%, ttfa ~27%; 2048 to 1024 cuts a further 28% and 40%.
+- [2026-07-16 reasoning-budget-free-lunch](articles/2026-07-16-reasoning-budget-free-lunch.md) §The finding L38 — Tokens and time-to-first-answer cut 40-55% at zero deterministic accuracy loss.
 - [2026-07-16 reasoning-budget-and-how-we-know](articles/linkedin/2026-07-16-reasoning-budget-and-how-we-know.md) — Tokens and latency down 40-55% with zero accuracy loss.
 - [2026-07-16 reasoning-budget-free-lunch](articles/linkedin/2026-07-16-reasoning-budget-free-lunch.md) — Tokens and latency down 40-55% with zero accuracy loss.
 - [2026-07-14 hardest-tasks-27b-vs-35b](findings/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b.md) §Recommended config L440 — Best-of-3 on 35B costs less wall time than one 27B Q6_K reply (212.6 s) only at budget 4096 (3 x 60.9 s = 182.7 s); at…

@@ -22,10 +22,8 @@ Recommended starting point: MTP on, --reasoning-budget 2048 for real workloads, 
 #LocalLLM #AMD #ROCm #LLMInference #AIEngineering
 
 ---
-Corrected (2026-12-01):
-- "2.25x" (70.3 vs 31.1 tok/s, INFERRED ratio at reps=1) compares two different fine-tunes (unsloth/Qwen3.6-27B-MTP-Q4_K_M vs Jackrong/Qwopus3.6-27B-v1-preview-Q4_K_M), not two builds of one model; same-file MTP on/off at 32K is 2.0x (27.8 -> 55.2 tok/s, MEASURED).
-- "Zero accuracy cost" / "100% task accuracy" covers the 11 deterministic tasks on capped configs (3 open-ended tasks are judge-scored; two uncapped MTP-on configs scored 91% at n=1). MTP is not output-preserving (35B MoE diverges at fixed seed, n=1; 27B untested at temp 0.6) and on the 35B MoE slows 4-stream decode 8–15% (-8% Vulkan/f16) and loses net wall time at 200K for short replies.
-- Peak VRAM is 18,707–18,718 MiB (18.3 GiB) MTP-off and 20,321–20,652 MiB (19.8–20.2 GiB) MTP-on ("under 21 GiB" holds; the ~1.6 GiB delta crosses checkpoints; same-file delta at 32K is ~1.4 GiB).
-- Runaways: 7.1% occurred on the three uncapped MTP-on cells; the uncapped MTP-off cell (jr-rb0, Qwopus) showed 0%, and all capped cells showed 0%. ("40-55%" is INFERRED across rows.)
-- Stack of record: llama.cpp Vulkan b9950, kernel 6.17, ROCm 7.x as of July 2026 (box now runs ROCm 10.1, kernel 7.0.0-38-generic, llama.cpp b11448; not re-measured there).
-- Depth update (--reasoning-budget 2048 superseded): in the forthcoming depth follow-up (64k/128k/132.9k), 27B scored 68/75/79 at 64k and 68/73/73 at 128k (1024/2048/4096, reps=2); at ~132.9k, 4096 -> 16384 moved 27B by +0.3 pts (t=0.37, ns) for +60 s per reply.
+Update (2026-12-01):
+- "2.25x" compared two different Qwen3.6-27B fine-tunes (unsloth MTP vs Jackrong Qwopus); same-file MTP on/off at 32K is 2.0x (27.8 -> 55.2 tok/s).
+- "100% accuracy" covers the 11 deterministic tasks on capped runs; MTP is not output-preserving and on 35B-A3B costs wall time at 200K (short replies) and 8–15% decode at 4 streams.
+- 7.1% runaways occurred only on the three uncapped MTP-on runs (uncapped MTP-off and all capped runs showed 0%).
+- Long-context follow-up (superseding the 2048 default): at 64k, 27B scored 68/75/79 (1024/2048/4096); at 128k, 68/73/73; at ~132.9k, 4096 -> 16384 added +0.3 pts for +60 s/reply. Runs used llama.cpp Vulkan b9950, not ROCm. Full dated errata in the canonical write-up.

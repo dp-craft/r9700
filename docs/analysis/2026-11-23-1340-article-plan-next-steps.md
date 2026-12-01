@@ -16,7 +16,7 @@ Read with it: `2026-11-23-0830-article-series-analysis.md` (the plan: series, ti
 | Need a findings note first | 1 article (tier D): S1.3 |
 | Errata pass on the source reports | done 2026-11-23: 29 docs, two independent reviews; `CANDIDATES.md` §4 tags each entry |
 | Index and catalog | current (`catalog.py stale` prints nothing) |
-| The four published articles | not edited yet (S3.0, section 3 step 1) |
+| The four published articles | **done 2026-12-01 (S3.0):** dated corrections added to the 3 kept articles + LinkedIn updates (all <2,220 chars), duplicate `reasoning-budget-and-how-we-know.md` archived, batch fact-checked; live LinkedIn edit-or-comment pending owner call |
 | Skeleton updates after the errata pass | done by three workers, then reviewed by three independent readers against the source reports; 39 issues found (12 major), all applied the same day |
 | Follow-up corrections from that review | six source reports corrected again (section 2, item 7) |
 

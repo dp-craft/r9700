@@ -61,9 +61,9 @@ Every derivative produced by this skill MUST obey:
 
 Write generated derivatives into `docs/articles/<id>-<slug>/publish/` (keeping `article.md` and `post.md` in the article folder root as required by `docs/articles.py`), unless the user asks for a subset of channels.
 
-### 2.1 Canonical Public Document (`article.md` → Web / GitHub)
+### 2.1 Canonical Public Document (`article.md` → Astro + GitHub Pages)
 - **Role:** Authoritative source of truth.
-- **Host:** Owned static site (Astro + GitHub Pages) or Hashnode / public GitHub mirror.
+- **Host:** Owned static site (**Astro + GitHub Pages** in a dedicated public repo; primary canonical host).
 - **Requirements:** Full stack line, disclosure block, rendered SVGs (`img/*.svg`), key table with provenance, Limits section, reproducible commands/configs, Appendices.
 - **Metadata update (on owner approval to publish):** Set `published: YYYY-MM-DD` in line 1 `<!-- article ... -->` of `article.md` and run `python3 docs/articles.py index`.
 
@@ -79,8 +79,8 @@ Write generated derivatives into `docs/articles/<id>-<slug>/publish/` (keeping `
 - **Rule:** **Never copy-paste** `article.md` verbatim (LinkedIn Articles lack external `rel=canonical` and compete with your canonical domain).
 - **Format:** Distinct ~600–900 word executive/engineering synopsis: headline finding → 1 key table → 1–2 PNG charts → practical decision rule ("when to use / when to skip") → prominent link to the full canonical report & appendices.
 
-### 2.4 Technical Blog Syndication (`publish/syndication-devto.md` — Dev.to / Hashnode)
-- **Frontmatter:** Always include `canonical_url: <CANONICAL_URL>` (`rel=canonical`).
+### 2.4 Technical Blog Syndication (`publish/syndication-devto.md` — Dev.to Primary Syndication)
+- **Frontmatter:** Always include `canonical_url: <CANONICAL_URL>` (`rel=canonical` pointing to the Astro + GitHub Pages canonical URL).
 - **Assets:** Convert relative `img/*.svg` / PNG links to absolute public URLs (or PNG fallbacks if CSP blocks inline SVG on Dev.to).
 - **Header note:** 1-line attribution: `"Originally published at <CANONICAL_URL>."`
 

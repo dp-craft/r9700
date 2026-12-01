@@ -13,7 +13,7 @@ plan: docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md
 that was the limit. The speed result is measured with a speculative-decoding drafter, one request at a time; whether
 the faster backend's output is correct is not yet checked.**
 
-[OWNER: name] · draft of 2026-11-24 · measurements taken 2026-11-04
+[OWNER: name] · draft of 2026-12-01 · measurements taken 2026-11-04
 
 **Stack as of the measurement.** AMD Radeon AI PRO R9700 (RDNA4, gfx1201, 32 GB; 32,624 MiB reported), board power cap
 210 W, PCIe link 8 GT/s x16 (limited by the slot), CPU governor `powersave` · Ubuntu 24.04, kernel 7.0.0-38-generic,
@@ -99,7 +99,7 @@ All figures in this section are `MEASURED` means of 3 requests from the two runs
 
 `EMULATION` held flat at 15.4–16.6 tok/s across an about tenfold context increase, pointing to a fixed per-pass cost independent of KV depth (see "Why it happens"). `triton_unfused` decoded at 110.2, 92.9 and 67.3 tok/s at 10k, 50k and 100k: 6.6×, 6.0× and 4.2× faster (`INFERRED` from unrounded means; do not apply the 10k ratio to 100k).
 
-Two cells show wide per-request spread: 110.97, 91.39, 76.31 tok/s at 50k `triton_unfused` and 19.22, 14.22, 14.08 at 100k `EMULATION`, while other cells trended slightly upward (Appendix A). Because per-request acceptance was not logged, sampling variance at temperature 1.0 is the likely source (`INFERRED`); means of 3 carry that spread.
+Two cells show wide per-request spread: 110.97, 91.39, 76.31 tok/s at 50k `triton_unfused` and 19.22, 14.22, 14.08 at 100k `EMULATION`, while two other cells rose from rep 0 to rep 2 (10k `EMULATION` and 100k `triton_unfused`; Appendix A). Because per-request acceptance was not logged, sampling variance at temperature 1.0 is the likely source (`INFERRED`); means of 3 carry that spread.
 
 Step time fell about 6.5× at 10k (`INFERRED`), from ~173 ms to ~27 ms, while tokens per step barely moved (2.88 vs 2.95), confirming per-step cost drove the gain.
 
@@ -167,7 +167,7 @@ Image code reading explains the mechanism and model-config arithmetic bounds its
 
 ## A correction to our own verdict: a different 35B did reach ~200 tok/s on this card at 10k and 50k
 
-The ~200 tok/s figure was our stopping target (`CLAIMED`: a goal, not a limit; roughly double a dense 27B baseline omitted because three reports disagree on it). On 2026-11-04, two earlier reports projected 110–170 tok/s (`INFERRED`) and found no 35B candidate near 200 tok/s; at Qwen's corrected ~27 ms 10k step (revised from 37 ms), 200 tok/s needs ~5.4 tokens per step vs 2.95 measured (`INFERRED`), and we stopped tuning Qwen there rather than proving a ceiling.
+The ~200 tok/s figure was our stopping target (`CLAIMED`: a goal, not a limit; roughly double a dense 27B baseline omitted because three reports disagree on it). On 2026-11-04, an earlier deep-dive projected 110–170 tok/s (`INFERRED`) and a follow-up configuration report initially found no 35B candidate near 200 tok/s; at Qwen's corrected ~27 ms 10k step (revised from 37 ms), 200 tok/s needs ~5.4 tokens per step vs 2.95 measured (`INFERRED`), and we stopped tuning Qwen there rather than proving a ceiling.
 
 A same-day run overturned that wider verdict: `keptn/ornith-1.5-35b-a3b-w4a8` on native Radiance 1.16.0 (built-in 3-token MTP head, same card, 210 W cap and probe) decoded at **219.8, 205.0 and 174.5 tok/s** and prefilled at 13,059, 8,029 and 5,301 tok/s at 10k, 50k and 100k (`INFERRED`, client-clock rates recomputed from measured times as for vLLM; Appendix B). That cleared the target at 10k and 50k. Our follow-up report now carries a dated correction recording this missed single-card configuration and the 37 → 27 ms fix. This does **not** show Radiance beats vLLM: model, engine, weight format, activations and drafter all changed together, and Ornith's coding quality is untested.
 
@@ -181,7 +181,7 @@ A same-day run overturned that wider verdict: `keptn/ornith-1.5-35b-a3b-w4a8` on
 - **Long cold prompts.** At 100k with a 256-token reply, total time fell only 1.2× (43.1 → 34.7 s, `INFERRED`).
 - **Arithmetic precision.** Experts run BF16 activations instead of the checkpoint's calibrated MXFP4; output impact is unmeasured.
 - **The ~200 tok/s target (`CLAIMED`).** Best measured here was 110.2 tok/s at 10k; we stopped tuning there, not a proven limit.
-- **Multi-token prediction.** Not tried on Qwen; on Ornith 1.5 MXFP4 (unquantized BF16 head experts), `triton_unfused` failed to load (`not supported for unquantized MoE`), as did `triton` and `aiter` across three boots. Upstream vLLM also comments `"TRITON_UNFUSED has bug with MTP support"` on non-ROCm paths (unrelated to our load error).
+- **Multi-token prediction.** Not tried with this flag on Qwen; on Ornith 1.5 MXFP4 (unquantized BF16 head experts), `triton_unfused` failed to load (`not supported for unquantized MoE`), as did `triton` and `aiter` across three boots. Upstream vLLM also comments `"TRITON_UNFUSED has bug with MTP support"` on non-ROCm paths (unrelated to our load error).
 - **Endorsement.** Neither AMD nor vLLM recommends this flag on RDNA4; a community `Capicua25x` card does (`CLAIMED`), and our launcher profile keeps `EMULATION` by default.
 
 ## What we have not proven, and what each gap changes
@@ -204,7 +204,7 @@ For a 32 GB RDNA4 card running `amd/Qwen3.5-35B-A3B-MXFP4` on Sly 1.9.1 (vLLM 0.
 2. **Set `--moe-backend triton_unfused` if replies exceed about 90 tokens.** Expect 110.2 instead of 16.6 tok/s decode at 10k and 67.3 instead of 15.8 at 100k, slower prefill and a larger KV pool; cold prompts with replies under about 7 tokens at 10k or 88 at 100k lose on total time (`INFERRED`).
 3. **Verify output before production use.** Activations switch from 4-bit to BF16; run greedy token-agreement checks against `EMULATION` on your prompts.
 4. **Measure multi-user concurrency directly;** batching should narrow the decode gap.
-5. **Do not count on ~200 tok/s (`CLAIMED`) from this stack as tested** (best measured: 110.2 tok/s at 10k, unoptimized further). Only Ornith 1.5 w4a8 on native Radiance 1.16.0 reached that range here (219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k, `INFERRED`, quality untested); if you run native Radiance alongside a desktop, raise `--gpu-headroom-mib` above its default of 96 (which left only 113 MiB free at peak).
+5. **Do not count on ~200 tok/s (`CLAIMED`) from this stack as tested** (best measured: 110.2 tok/s at 10k, unoptimized further). Only Ornith 1.5 w4a8 on native Radiance 1.16.0 reached that range here (219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k, `INFERRED`, quality untested); if you run native Radiance alongside a desktop, raise `--gpu-headroom-mib` above its default of 96 (which left only 113 MiB free at peak before Chrome and GNOME Shell crashed; higher headroom is unmeasured and reduces KV capacity).
 
 ## Reproduce
 

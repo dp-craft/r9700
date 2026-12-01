@@ -34,8 +34,7 @@ derived panel is drawn and the footer does not name INFERRED; values beside rep 
 texts and captions with the new drawing: F2 gained three annotations (+0.28 / +2.85 / +4.22 s, `difference`, with
 `expect`) and lost the footer clause they replace; F3's footer lost the word "model" and now carries the formula; F4
 and F5 lost "dashed line"; F1's `expect` uses the true minus. `figures.py check` exit 0 (F1 18, F2 9, F3 9, F4 6, F5 3
-expect matches); a scratch render (`--out bench/core/tmp/s54-footers`) exit 0. `img/` is stale against the spec until
-the main session re-renders; the five stay `ready`.
+expect matches); re-rendered into `img/` on 2026-12-01 (`figures.py render --png`, exit 0, all `expect` matched); all five are `ready` and current.
 
 Rules checked against plan §3 (C1–C20). All paths below were checked with `ls` on 2026-11-24.
 
@@ -85,7 +84,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
   C13), subtitle, footer and alt as in `figures.json` (figure-review pass: subtitle tags the 13.8% INFERRED; footer adds
   the drafter, one request at a time and the INFERRED key, because the post image travels without the post text).
   Spec: `feed` of F1 (`feed-1x1`, x 10000, panel 0); rendered as `img/F1-feed.svg` and `img/F1-feed-1080x1080.png`
-  (2026-11-24; stale against the revised spec until re-rendered). Observation: about 40% of the 1:1 frame is empty space
+  (re-rendered 2026-12-01 against the revised spec). Observation: about 40% of the 1:1 frame is empty space
   around the bars (notes.md, embed pass); no tool change made.
 - **Alt text:** as in `figures.json` (article and feed); article.md and post.md carry the same text verbatim.
 - **Main misreading risks:** (1) "the GPU got 6.6× faster": the title names the flag and the panel shows the same card;
@@ -94,8 +93,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F2 — where a request's time goes: prompt vs generation
 
-- **Used in:** article.md, Results § "Prefill got 13.7–21.5% slower, and the per-request gain shrank from 3.9× to 1.2×
-  with depth".
+- **Used in:** article.md, Results § "Prefill slowed at every depth, shrinking the whole-request gain from 3.9× to 1.2×".
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F2.svg`; embedded in article.md. Spec: form `stacked_split`: segments `ttft_s` (mean, grey) and derived `gen_time` (mean of
   total_s − ttft_s per row, INFERRED, drawn lighter); measured `total` = mean `total_s` (the tool checks that the
   segments add up to it), totals printed with `expect`. Segment values are not printed. Since the tool-fix pass three
@@ -235,7 +233,6 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 - KV pool and memory per backend (two values per backend, per run).
 - The traffic arithmetic in "Why it happens" (`INFERRED` estimates; a chart of an estimate would read as a
   measurement). Its one comparable value, the ~150 ms floor, appears only as a labelled reference line on F4.
-- "Other defaults that cost us" (three rows, different runs and models).
 - Appendix A, every request.
 
 ## Do not visualise (plan §4, skeleton)

@@ -56,6 +56,7 @@ FIG_BLOCK_RE = re.compile(r"^##\s+(F\d+[a-z]?)\b(.*)$", re.M)
 STATUS_RE = re.compile(r"\*\*Status:\*\*\s*`?([\w-]+)`?(.*)")
 GAP_RE = re.compile(r"\bG\d{1,2}[ab]?\b")
 PATH_RE = re.compile(r"`((?:docs|campaigns|bench|stack)/[^`\s]+)`")
+LINK_PLACEHOLDER_RE = re.compile(r"<[A-Z0-9_-]*LINK>|\[[A-Z0-9_-]*LINK\]")
 
 PLANNING_IDS = re.compile(r"\b(?:AN|RD) §|\b[CTG]\d{1,2}\b|\bS\d\.\d\b|\b(?:tier|slot) [A-D0-9]\b"
                           r"|figures\.md|sources\.md|notes\.md|\bskeleton\b")
@@ -273,8 +274,11 @@ def check(folder, publish=False):
                     "distinct_numbers": len({norm(t) for _, t in numbers(number_text(post_body))})}
 
     owner = len(re.findall(r"OWNER:", reader_text(art) + post_pub))
+    prose_no_code = INLINE_CODE_RE.sub("", FENCE_RE.sub(_blank, reader_text(art) + "\n" + post_pub))
+    link_placeholders = sorted(set(LINK_PLACEHOLDER_RE.findall(prose_no_code)))
     disputed = len(re.findall(r"DISPUTED:", notes))
     info["owner_items"], info["owner_notes"], info["disputed"] = owner, len(re.findall(r"OWNER:", notes)), disputed
+    info["link_placeholders"] = link_placeholders
     body, _, appendix = reader_text(art).partition("\n## Appendix")
     info["words"] = {"body": words(body), "appendices": words(appendix)}
     info["em_dashes"] = art.count("—")
@@ -282,6 +286,8 @@ def check(folder, publish=False):
     if publish:
         if owner:
             errors.append(f"publish: {owner} `OWNER:` marker(s) left in article.md / post.md")
+        if link_placeholders:
+            errors.append(f"publish: unresolved link placeholder(s) in article.md / post.md: {', '.join(link_placeholders)}")
         if disputed:
             errors.append(f"publish: {disputed} `DISPUTED:` item(s) left")
         for fid, f in figs.items():
