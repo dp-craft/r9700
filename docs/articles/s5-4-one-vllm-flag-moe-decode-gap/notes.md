@@ -1,4 +1,4 @@
-# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
+# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01)
 
 ## Gate
 
@@ -405,3 +405,20 @@ article's `img/` was not written and is stale against the spec until the main se
 - article.md:449–459, Appendix C third bullet (issue and PR numbers); say what they report or drop them (revise added
   a one-line description). About 30 words.
 - article.md:274–277, the MTP bullet; could shrink to one line plus the source comment. About 50 words.
+
+## Condense pass (2026-12-01)
+
+- **Word count:** `article.md` body trimmed from 6,660 to 3,866 words (target 3,500–4,200); appendices 1,471 → 1,328 words; `post.md` unchanged (274 words / 1,584 chars). Meta updated to `updated: 2026-12-01` (`version: 1`, `published: none`).
+- **Preserved intact:** pyramid entry (headline, subtitle, byline, stack line, disclosure, summary, key table + footnote), all 5 rendered figures (`F1`–`F5`, verbatim alt texts kept, captions tightened while retaining every figure-review clause), Appendix A (with `1 + 1,518 ÷ 807 = 2.88` and `1 + 1,734 ÷ 888 = 2.95` moved beside the counters), and Appendix B.
+- **Cut list applied:**
+  - Removed `"Other defaults that cost us, and one setting that bought nothing"` (dropped the 27B/fp8-KV detour; kept one concise Radiance headroom sentence in Recommendation 5 noting the `96` MiB default left `113` MiB free at peak).
+  - Condensed the verdict section around `F5`, keeping the core reversal, why it is not an apples-to-apples comparison, and the dated correction made while trimming timestamps (`16:30`/`17:02`/`17:30`/`17:46`) and FP8 search-miss prose.
+  - Deduplicated repeated mentions of `13.7–21.5%` prefill slowdown (kept in Summary `#9`; removed from Results heading, Where-it-loses, and Recommendation 2).
+  - Tightened `"Why it matters"` overlap with Appendix D, MTP bullet (`three boots` + source comment), Method's `"What was discarded"` paragraph, prose across Setup/Method/Results/Why-it-happens/Limits/Recommendation/Reproduce, shrunk Corrections to `"None yet."`, trimmed Appendix C to `Capicua25x` only, and tightened Appendix D to 6 terms not already defined inline (`Hybrid model` dropped).
+  - Removed `2026-09-12` and `16:30`/`17:02` from the Provenance footer.
+- **Owner-approved edits applied:**
+  - **Decision 2 (speed-only):** removed `[OWNER: run it before publishing, or keep ...]` near the correctness limit while retaining the speed-only correctness caveats in subtitle, Summary, Limits, Recommendation, and `post.md`.
+  - **Missing S1.1 / S5.2 links:** replaced `[METHOD-ARTICLE-LINK]` and the next-article references in Reproduce and the stack line with plain `"forthcoming"` text (no placeholder brackets or planning IDs).
+  - Kept the 3 personal-identity `[OWNER: ...]` markers (byline name, hardware/affiliation disclosure, editor line) and `<ARTICLE-LINK>` in `post.md` untouched.
+- **Ledger (`sources.md`):** removed rows `#34`, `#74`, `#82`–`#86`, `#88`, `#90`–`#93`, `#99`, `#102`, `#111`–`#112`, `R11` (and `0912` abbreviation); removed `32,511 of 32,624 MiB` from `#89` (leaving `113 MiB free at peak`); copied `#34`'s source/provenance into `#114` (`32`, Appendix D). No remaining number's value, rounding, or provenance changed.
+- **Checks:** `python3 docs/articles.py check docs/articles/s5-4-one-vllm-flag-moe-decode-gap` → `OK: 0 errors, 0 warnings` (`OWNER markers 3`); `python3 bench/core/figures.py check --spec docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json` → `OK (nothing written)`.

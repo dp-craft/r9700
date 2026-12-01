@@ -1,16 +1,15 @@
-# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
+# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01)
 
 **Abbreviations.**
 `1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` ·
 `1702` = `docs/research/vllm/2026-11-04-1702-qwen35-35b-a3b-radiance-config-alternatives.md` ·
 `1630` = `docs/research/vllm/2026-11-04-1630-qwen35-35b-a3b-vllm-rocm-decode-gap.md` ·
-`0912` = `docs/findings/vllm/2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md` ·
 `KI` = `docs/guides/vllm/known-issues.md` · `SET` = `docs/guides/vllm/settings.md` · `VER` = `docs/guides/vllm/versions.md` ·
 `RUN` = `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1557-35b-perf-10k-50k-100k/` ·
 `K7` = `RUN/dflash-k7/results.jsonl` (arm `EMULATION`) · `UNF` = `RUN/dflash-unfused/results.jsonl` (arm `triton_unfused`) ·
 `ORN` = `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl` ·
 `SCR` = `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/scripts/2026-11-04-1557-35b-perf-10k-50k-100k/perf.sh` and `perf3.sh` ·
-`PROF` = `stack/serve/vllm/profiles/sly-amd/qwen35-35b-a3b-mxfp4{,-dflash}.env` and `stack/serve/vllm/profiles/sly-official/_engine.env` (as committed 2026-11-24) ·
+`PROF` = `git show b221de7:stack/serve/vllm/profiles/sly-amd/qwen35-35b-a3b-mxfp4.env`, `git show b221de7:stack/serve/vllm/profiles/sly-amd/qwen35-35b-a3b-mxfp4-dflash.env` (retired in `3d50262`), and `stack/serve/vllm/profiles/sly-official/_engine.env` (as committed 2026-11-24) ·
 "rows recomputed" = `python3` over the `kind=request` rows on 2026-11-24 (means printed in the "how checked" column).
 Skeleton status = the Key-numbers table of `docs/analysis/series-s5-vllm-radiance.md` §S5.4 ("—" = not in that table; the
 value is read from a cited source section or committed row, which the writer brief allows).
@@ -60,7 +59,6 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 |---|---|---|---|---|---|---|
 | 32 | about 15 seconds / about 2.3 seconds | time to generate a 256-token reply at 10k, `EMULATION` / `triton_unfused` (revised: was "under 3"; tag changed MEASURED → INFERRED in the figure-review pass, matching Figure F2's `gen_time`) | INFERRED (difference of MEASURED fields per row, then the mean) | rows at 10k, mean of (total − TTFT): 17.124 − 1.770 = 15.35 s; 4.370 − 2.054 = 2.32 s | — | rows recomputed 2026-11-24 (15.35 / 2.32) |
 | 33 | 35B, about 3B active, 8 of 256 | total parameters, active per token, experts routed per token | CLAIMED (model naming / config) | model name `Qwen3.5-35B-A3B`; PROF header "256 experts x top-8"; CLAUDE.md ("~3B active" for the A3B family) | — | read |
-| 34 | 32 (values per block) | MXFP4 block size | CLAIMED (format spec) | PROF header "E8M0 block scales group 32" | — | read |
 | 35 | about 16 tok/s | `EMULATION` decode, rounded | MEASURED | #1; KI §EMULATION "about 16 tok/s" | quotable | read |
 
 ## Setup and method
@@ -115,12 +113,11 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 71 | 640 GB/s | R9700 memory bandwidth | CLAIMED (press listings: Tom's Hardware, HotHardware) | 1630 §2 | quotable as CLAIMED (skeleton outline 2) | read; Tier-2 source, see notes.md |
 | 72 | ~150 ms | 96 GB at 640 GB/s at 100% efficiency | INFERRED | 1630 §2 table; 96 / 640 = 0.150 s | — | recomputed |
 | 73 | ~173 ms | measured step at 10k | INFERRED | #17 | quotable | — |
-| 74 | 15.4–16.6 tok/s; 5,739 tok/s | the two corollaries (flat decode, fast prefill) | MEASURED | #1, #13 | — | — |
 | 75 | 40–60 ms; 40–80 tok/s | 1630's prediction for the flag | INFERRED (prediction) | 1630 §8 row 1 | quotable (skeleton outline 2: "predicted 40–80") | read |
 | 76 | ~27 ms; ~44 ms | step time at 10k and 100k with the flag | INFERRED | #17, #19 | — | — |
 | 77 | 4.2× vs 6.6× | narrowing ratio | INFERRED | #3, #5 | — | — |
 
-## Where the flag loses, other defaults, limits, recommendation
+## Where the flag loses, limits, recommendation
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
@@ -128,27 +125,15 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 79 | 43.1 → 34.7 s, 1.2× | total at 100k | MEASURED / INFERRED | #54 | — | — |
 | 80 | 110.2 at 10k (best) | best Qwen decode with the flag | MEASURED | #2 | quotable | — |
 | 81 | three boots (Ornith MXFP4 MTP) | one boot each on `triton_unfused`, `triton`, `aiter` | MEASURED | 1746 Consequences 9; KI §MTP | do not claim MTP on it (honoured: only the failure is reported) | read |
-| 82 | 65,381 tokens (window 36,864) | fp8 KV null, pair 1 | MEASURED (boot log) | 0912 §Finding A2 table (c1 vs c4 rerun); the skeleton cites "A3", the numbers are in A2 | quotable | read |
-| 83 | 138,416 tokens (window 114,688) | fp8 KV null, pair 2 | MEASURED (boot log) | 0912 §Finding A2 (w1 rerun vs w2) | quotable | read |
-| 84 | 0.9.3, vLLM 0.27.1 | image of the fp8 KV runs | MEASURED (header) | 0912 header | — | read |
-| 85 | 48 of 64 layers | Gated DeltaNet share in the 27B hybrid | CLAIMED (model config) | 0912 §Finding A2 "Why" | — | read |
-| 86 | 30 and 10 layers | linear vs full attention layers in the 35B | CLAIMED (model config) | PROF header "hybrid 40 layers (10 full-attn + 30 linear-attn)" | — | read |
 | 87 | 96 (MiB default headroom) | Radiance `--gpu-headroom-mib` default | MEASURED (config) | 1746 Legend; KI §headroom | quotable | read |
-| 88 | 232.52 MiB free at load | Radiance boot log | MEASURED | 1746 Consequences 6; KI §headroom | quotable | read |
-| 89 | 113 MiB free at peak; 32,511 of 32,624 MiB | sampled peak | MEASURED | 1746 §Results (Ornith row: 32,511 peak, 113 min free); KI | quotable | read |
-| 90 | about 7 minutes | probe end → Chrome crash | MEASURED (timestamps) | 1746 Consequences 6 | quotable (cause INFERRED, stated) | read |
-| 91 | about 9.6 GiB | RAM available after the probe | MEASURED | 1746 Consequences 6 | — | read |
-| 92 | 11.37 GiB → about 9.5 GiB | KV shrink with 2048 MiB headroom | INFERRED | 1746 §Recommended config; KI | — | read |
-| 93 | 2048 (MiB) | suggested headroom | config suggestion | 1746 §Recommended config | — | read |
+| 89 | 113 MiB free at peak | sampled peak | MEASURED | 1746 §Results (Ornith row: 113 min free); KI | quotable | read |
 | 94 | 17*23, 391, 300-token limit | sanity prompt, its reasoning result, its token cap | MEASURED | `RUN/dflash-unfused/sanity.json` (prompt, `finish_reason: length`, `completion_tokens: 300`, reasoning reaches 391 and `[::-1]`); SCR perf3.sh `max_tokens 300`; 1702 §Caveats | — | read |
 | 95 | four depths (rule) | minimum depths for a fit | repo rule | CLAUDE.md iron rule 16 | — | read |
 | 96 | 110.2 → 67.3 (10k → 100k) | `triton_unfused` decode fall | MEASURED | #2 | — | — |
 | 97 | 200k-token session | example of a deeper session | illustrative, no number claimed | — | — | not a measurement; no value attached |
 | 98 | 1.2–3.9× | measured total-time gains | INFERRED | #55 | — | — |
-| 99 | 6.6× and 4.2× | as #3, #5 | INFERRED | — | — | — |
 | 100 | at least 1,027 MiB; 279 MiB; no fault lines | shared-desktop checks | MEASURED | #58, #59; `RUN/*/spec.txt` `non_bundler_fault_lines=0` | — | read |
 | 101 | 110.2 instead of 16.6; 67.3 instead of 15.8 | recommendation's expectation | MEASURED | #1, #2 | quotable | — |
-| 102 | 13.7–21.5% | as #9 | INFERRED | — | — | — |
 
 ## Appendices
 
@@ -162,10 +147,8 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | 108 | engine flags (1, 0.93, 4096, 1.0, 0.95, 20, 0, 7, 2) | profile values | config, as committed 2026-11-24 | PROF | — | read; run-date state not diffed (no git in this pass) |
 | 109 | Radiance command values (8000, 1, 8, 262144, 3, 2048, 1.0, 0.95, 20, 1.5) | Ornith run configuration | MEASURED (config) | 1746 §Recommended config code block | — | copied verbatim |
 | 110 | about 22; 92.5; 60.5 tok/s; two R9700s | Capicua25x card figures | CLAIMED | 1746 §External comparison (model card link) | — | read |
-| 111 | 228.8 tok/s; 10,323 tok/s at 24k; 215 W; Radiance 1.8.1 | keptn card figures | CLAIMED | 1746 §External comparison | — | read |
-| 112 | #49446, #54202 | vLLM issue / PR numbers | CLAIMED | 1746 §External comparison | — | read |
 | 113 | 8 of 256 (Appendix D) | as #33 | CLAIMED | — | — | — |
-| 114 | 32 (Appendix D) | as #34 | CLAIMED | — | — | — |
+| 114 | 32 (Appendix D) | MXFP4 block size | CLAIMED (format spec) | PROF header "E8M0 block scales group 32" | — | read |
 
 ## Revise pass 2026-11-24 — numbers added
 
@@ -181,7 +164,6 @@ Dates, times of day, paths, line numbers, versions inside identifiers (image tag
 | R8 | 14.4 GB; 57.4 | recomputed GEMM bytes; unrounded experts touched | INFERRED | 57.4 ÷ 256 × 64.4 = 14.44 GB; 256 × (1 − (248/256)^8) = 57.42 (#70) | — | recomputed; 1630 prints ~14.5, difference stated as rounding |
 | R9 | 48 MiB | peak GTT of the 27B Sly run the same day | MEASURED | `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/gpu_peaks.json`, run `2026-11-04-1740-27b-sly-baseline/sly-27b-dflash`, `peak_gtt_mib` 48 | — | read (same file: 279 / 180 for the two quoted runs) |
 | R10 | 1,027 / 1,297 MiB (free VRAM at peak, table column relabelled INFERRED) | 32,624 − peak | INFERRED (from MEASURED peaks); also MEASURED as 1746 "Min free MiB" | 32,624 − 31,597 = 1,027; 32,624 − 31,327 = 1,297 (#58) | — | recomputed |
-| R11 | 110.97, 91.39, 76.31; 19.22, 14.22, 14.08; 61.15, 70.19, 70.48; 15.58, 17.07, 17.28 tok/s | per-request decode in the spread paragraph | MEASURED | Appendix A rows (#103): `dflash-unfused-50000`, `dflash-k7-100000`, `dflash-unfused-100000`, `dflash-k7-10000` reps 0–2 | #50 status for 14.22 | rows |
 | R12 | about tenfold | context change 10k → 100k | INFERRED | 97,950 ÷ 10,157 = 9.6 | — | recomputed |
 | R13 | 210 W card minimum; default 300 W | why the cap | MEASURED (power state logs) / CLAIMED ("card minimum") | `docs/findings/vllm/2026-10-22-1324-vllm-sly-mxfp4-depth.md` header ("card minimum"); `docs/findings/vllm/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth.md` header ("default 300 W"; "the user's choice") | — | read |
 | R14 | 8 tokens per step (1 + 7) | tokens checked per verify pass | MEASURED (config) | `num_speculative_tokens 7` in the recorded command line (`git show 19fa7c6:bench/runs/2026-11-04-1557-35b-perf-10k-50k-100k/{dflash-k7,dflash-unfused}/cmdline.txt`) | — | read |

@@ -17,3 +17,10 @@ Every number here is tagged MEASURED, CLAIMED, or INFERRED. That's not paperwork
 [full write-up ↓ / link in comments]
 
 #LLM #LocalLLM #AMD #ROCm #AIEngineering
+
+---
+Corrected (2026-12-01):
+- 1,736 thinking tokens (jr-rb0) is below 2,048, NOT "more than our 2048 cap" — it exceeded only Qwopus's own jr-rb2048 (1,262), while three uncapped MTP-on cells (unsloth) reached 2,957, 3,690, and 3,746 tokens.
+- Runaways: 7.1% occurred on the three uncapped MTP-on configs (un-nmax5, un-pmin075, un-pmin05); the uncapped MTP-off config (jr-rb0, Qwopus) showed 0%. The draft-knob refutation stands, and at n=1 the data cannot separate "uncapped" from "uncapped with MTP on" (INFERRED). The truncated_thinking flag finding stands.
+- Checkpoints & stats: the two builds are two different checkpoints (Qwopus3.6-27B-v1-preview vs unsloth/Qwen3.6-27B-MTP), tasks are 14 reasoning and coding tasks (11 auto-graded, 3 judge), 40-55% fewer tokens is INFERRED across rows, min_p 0 was not sent in capture (server default 0.05 applied), and rb0 = uncapped is OPEN vs b9950 --help ("immediate end").
+- Depth update (tested since; forthcoming depth follow-up at 64k/128k/132.9k): at 64k, 27B scored 68/75/79 at 1024/2048/4096 (reps=2); at 128k, 68/73/73; at ~132.9k, 4096 -> 16384 moved 27B by +0.3 pts (t=0.37, ns) for +60 s per reply. Runs used llama.cpp Vulkan b9950, not ROCm inference.

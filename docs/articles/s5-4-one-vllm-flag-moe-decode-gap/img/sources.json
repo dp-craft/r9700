@@ -1,8 +1,8 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "963722f7a46fbd8b1bc56683bc1368a72b9abb69",
-  "dirty": true,
+  "git_rev": "73d13c39ce5eac05ce5e10172d4a1c7b0aa1620a",
+  "dirty": false,
   "python": "3.14.4"
  },
  "spec": {
