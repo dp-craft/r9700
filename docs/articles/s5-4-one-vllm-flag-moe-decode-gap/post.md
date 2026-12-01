@@ -14,7 +14,7 @@ The article also corrects an earlier verdict of ours: a different 35B setup did 
 
 Setup: a community vLLM build for RDNA4 (Sly 1.9.1, vLLM 0.32.0), amd/Qwen3.5-35B-A3B-MXFP4 with a speculative-decoding drafter (DFlash), one request at a time, power cap 210 W, cold prompts, mean of 3 requests per depth.
 
-Full stack, commands, row labels and per-request values: <ARTICLE-LINK>
+Full stack, commands, row labels and per-request values: https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/
 
 #vLLM #ROCm
 

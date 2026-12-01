@@ -1,0 +1,34 @@
+---
+import { getCollection, render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+
+export async function getStaticPaths() {
+  const articles = await getCollection('articles');
+  return articles.map((entry) => ({
+    params: { slug: entry.id },
+    props: { entry },
+  }));
+}
+
+const { entry } = Astro.props;
+const { Content } = await render(entry);
+const canonicalPath = `/articles/${entry.id}/`;
+const githubSource = `https://github.com/dp-craft/r9700/tree/main/docs/articles/${entry.data.folder}`;
+---
+<Base
+  title={`${entry.data.title} — R9700 Benchmarks`}
+  description={entry.data.description}
+  canonicalPath={canonicalPath}
+  ogImage={entry.data.ogImage}
+>
+  <article>
+    <div style="margin-bottom: 0.75rem; display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center;">
+      <span class="badge">
+        {entry.data.published === 'none' ? `Draft · updated ${entry.data.updated}` : `Published ${entry.data.published}`}
+      </span>
+      <a href={githubSource} rel="noopener" style="font-size: 0.85rem;">Source &amp; ledger on GitHub</a>
+    </div>
+    <h1>{entry.data.title}</h1>
+    <Content />
+  </article>
+</Base>

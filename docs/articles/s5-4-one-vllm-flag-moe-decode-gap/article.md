@@ -13,7 +13,7 @@ plan: docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md
 that was the limit. The speed result is measured with a speculative-decoding drafter, one request at a time; whether
 the faster backend's output is correct is not yet checked.**
 
-[OWNER: name] · draft of 2026-12-01 · measurements taken 2026-11-04
+Dajka Péter (dp-craft) · draft of 2026-12-01 · measurements taken 2026-11-04
 
 **Stack as of the measurement.** AMD Radeon AI PRO R9700 (RDNA4, gfx1201, 32 GB; 32,624 MiB reported), board power cap
 210 W, PCIe link 8 GT/s x16 (limited by the slot), CPU governor `powersave` · Ubuntu 24.04, kernel 7.0.0-38-generic,
@@ -24,12 +24,14 @@ at a time · `HIP_FORCE_DEV_KERNARG` not set (`MEASURED`, the run's recorded com
 a GPU-fault workaround covered in a forthcoming article, and no fault was logged in these runs) · the model's own chat
 template, thinking on. Full configuration in Appendix B.
 
-> **How this was written.** Hardware: [OWNER: how the R9700 was obtained, and any affiliation with or material
-> connection to AMD, vLLM, the Sly image or the model publishers; state "none" if none]. Drafting: an LLM agent
-> (Claude) drafted this article from the author's benchmark reports and the committed result rows; the measurements,
-> the analysis decisions and the conclusions are the author's. [OWNER: who edited the draft, and what was changed.] Data: the
-> repository that holds the rows is not public yet. The values, their row labels and the campaign stamp are printed
-> here so they can be matched when it is.
+> **How this was written.** Hardware: self-purchased AMD Radeon AI PRO R9700; no affiliation with or material
+> connection to AMD, vLLM, the Sly image, or the model publishers. All benchmark harnesses, analysis, and articles are
+> independent work by the author. Drafting: an LLM agent (Claude) drafted this article from the author's benchmark
+> reports and the committed result rows; the measurements, the analysis decisions, and the conclusions are the author's.
+> Edited and approved by the author (Dajka Péter / dp-craft), who verified the scope, caveats, and final text. Data: the
+> full benchmark repository is public at [dp-craft/r9700](https://github.com/dp-craft/r9700), including the raw
+> campaign rows (`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`) and the scripts used to run them; all
+> values and row labels are also printed inline in Appendix A.
 
 ## Summary
 
@@ -46,6 +48,13 @@ token-agreement check is run.
 vLLM on an RDNA4 card, deciding whether to set `--moe-backend triton_unfused` and accept its prefill cost. If you serve
 FP8 or BF16 MoE weights, or run on a GPU where vLLM has a native MXFP4 MoE kernel, this path probably does not apply;
 the log line in the Recommendation tells you either way.
+
+> **Where we started (35B-A3B on R9700, July → November).** This measurement is part of an ongoing R9700 serving
+> series (full archive and earlier reports in [dp-craft/r9700](https://github.com/dp-craft/r9700/tree/main/docs/articles)):
+> after early `llama.cpp` Vulkan runs and an October transition to the Sly vLLM fork on `ROCm 10.1` for 262k-token
+> windows with fp8 KV and speculative decoding, bringing `amd/Qwen3.5-35B-A3B-MXFP4` onto vLLM stalled at 16.6 tok/s
+> decode — until one MoE backend flag changed the per-step cost, and a same-day native Radiance run on a 35B-A3B
+> fine-tune (`Ornith 1.5 w4a8`) cleared 200 tok/s at 10k and 50k.
 
 ## Key table
 
@@ -208,7 +217,7 @@ For a 32 GB RDNA4 card running `amd/Qwen3.5-35B-A3B-MXFP4` on Sly 1.9.1 (vLLM 0.
 
 ## Reproduce
 
-The repository is not public yet; stack details, recorded commands and flags (Appendix B), and all per-request values with row labels (Appendix A) are inline. Campaign `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly` holds the raw files under `results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-k7/results.jsonl` and `.../dflash-unfused/results.jsonl`.
+The full benchmark repository is public at [dp-craft/r9700](https://github.com/dp-craft/r9700); stack details, recorded commands and flags (Appendix B), and all per-request values with row labels (Appendix A) are also inline. Campaign [`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly) holds the raw files under `results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-k7/results.jsonl` and `.../dflash-unfused/results.jsonl`.
 
 Measurement rules and the GPU memory-fault workaround (`HIP_FORCE_DEV_KERNARG`) will be covered in forthcoming articles in this series.
 

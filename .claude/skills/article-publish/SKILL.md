@@ -32,9 +32,9 @@ Before generating or finalizing any channel derivative for `docs/articles/<id>-<
 2. **Post-render visual check:**
    - Confirm `img/` is up to date (re-run `python3 bench/core/figures.py render --spec <folder>/figures.json --png` if `figures.json` changed since the last render).
    - Visually inspect every feed PNG (`img/*-feed-*.png`) with `read_file` at phone-width readability; confirm labels do not clip or overlap.
-3. **Canonical URL & repo visibility check:**
-   - Confirm the target public canonical URL (`<ARTICLE-LINK>`).
-   - **Private-repo rule (§2.4):** While the main benchmark repo is private, the canonical article and derivatives must print row labels, campaign stamps, and key values inline and explicitly state data is not public yet — **never** write `"every number links to its row"`. Once public, link numbers, campaigns, and scripts directly.
+3. **Canonical URL & public repo link check:**
+   - Canonical host: `https://dp-craft.github.io/r9700/articles/<slug>/` (Astro + GitHub Pages built from `site/` in `dp-craft/r9700`).
+   - **Public-repo rule:** `https://github.com/dp-craft/r9700` is public — link canonical articles and derivatives directly to committed campaign folders, `results.jsonl` rows, and scripts on GitHub while keeping key numbers and row labels inline.
 4. **Placeholder link check:**
    - Ensure no unresolved `[METHOD-ARTICLE-LINK]`, `<ARTICLE-LINK>`, or forward links to unwritten articles remain. Replace links to unwritten series pieces with plain `"forthcoming"` text.
 5. **Disclosure block (§2.8):**

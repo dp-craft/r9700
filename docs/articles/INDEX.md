@@ -6,7 +6,7 @@ One folder per article (`docs/articles/<id>-<slug>/`): `article.md` (meta block 
 
 | id | title | version | updated | published | words body / appendices / post | figures ready / tool-run / gap | owner items | check |
 |---|---|---|---|---|---|---|---|---|
-| S5.4 | [One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700 (6.6× at 10k context)](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 1 | 2026-12-01 | none | 3898 / 1328 / 274 | 5 / 0 / 0 | 3 | ok |
+| S5.4 | [One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700 (6.6× at 10k context)](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 1 | 2026-12-01 | none | 4020 / 1328 / 274 | 5 / 0 / 0 | 0 | ok |
 
 ## Legacy (flat files, published before the folder layout)
 
