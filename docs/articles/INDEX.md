@@ -6,6 +6,7 @@ One folder per article (`docs/articles/<id>-<slug>/`): `article.md` (meta block 
 
 | id | title | version | updated | published | words body / appendices / post | figures ready / tool-run / gap | owner items | check |
 |---|---|---|---|---|---|---|---|---|
+| S4.0 | [Four Engines, Two Model Generations, One 32 GB GPU: Dense 27B Serving from July to November 2026](s4-0-27b-engine-journey-on-one-r9700/article.md) | 1 | 2026-12-02 | none | 5757 / 1416 / 285 | 0 / 0 / 4 | 0 | ok |
 | S5.4 | [One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700 (6.6× at 10k context)](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 1 | 2026-12-01 | none | 4119 / 1328 / 288 | 5 / 0 / 0 | 0 | ok |
 | S6.2 | [What to hand a free local 35B-A3B worker: script-checkable jobs to Ornith 1.5 on one AMD R9700, complete lists and final verdicts to Haiku](s6-2-what-to-hand-a-free-local-model/article.md) | 1 | 2026-12-01 | none | 6760 / 3287 / 270 | 0 / 0 / 2 | 0 | ok |
 
