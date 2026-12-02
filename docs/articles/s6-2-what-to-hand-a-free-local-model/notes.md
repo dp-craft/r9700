@@ -1,4 +1,4 @@
-# Notes — s6-2 "What to hand a free local 35B-A3B worker" (draft 2026-12-01, revised 2026-12-01)
+# Notes — s6-2 "What to hand a free local 35B-A3B worker" (draft 2026-12-01, revised 2026-12-01, condensed 2026-12-02)
 
 ## Gate
 
@@ -9,7 +9,8 @@ Not blocked. Tier A (`docs/analysis/series-s6-local-in-practice.md` §S6.2); eve
 
 ## Locked-in owner decisions applied
 
-- **Byline:** `Dajka Péter (dp-craft) · revised 2026-12-01 · measurements taken 2026-11-04 to 2026-11-06`.
+- **Byline:** `Dajka Péter (dp-craft) · updated 2026-12-02 · measurements taken 2026-11-04 to 2026-11-06`.
+- **Meta block:** `version: 1`, `updated: 2026-12-02`, `published: none`.
 - **Disclosure:** self-purchased AMD Radeon AI PRO R9700; no affiliation with or material connection to AMD, Anthropic, Radiance, or the model publishers; independent harnesses, analysis, and articles; drafted with an LLM agent (Claude) from committed reports and campaign data, edited and approved by Dajka Péter (dp-craft).
 - **Public repo:** `https://github.com/dp-craft/r9700` linked directly throughout `article.md` while keeping key values, commands, and Appendix A/B tables inline.
 - **Canonical URL in `post.md`:** `https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/`.
@@ -78,7 +79,19 @@ Not blocked. Tier A (`docs/analysis/series-s6-local-in-practice.md` §S6.2); eve
 4. OWNER: confirm `MEASURED` declared once per section in reader-facing articles (plan §2.4).
 5. OWNER: decide whether a later revision should add a 4th speed depth on Ornith 1.5 (`1746` has 3 depths) or re-verify worker runs on the `2026-11-27`-promoted `radiance:2.3.0` (`images.conf`).
 
-## Cut candidates
+## Condense pass (2026-12-02)
+
+- **Word & length delta:** `article.md` body trimmed from `6,760` words to `~3,944` words (inside target `3,500–4,200`), keeping Appendices A–C (`~3,287` words) intact (`Appendix B` line 375 updated `"used in Results"` → `"across the worker campaigns"`). `post.md` tightened from `~1,725` chars (`270` words) to `~1,582` chars (`2` hashtags, `1` canonical URL near end, zero errata jargon).
+- **Cuts applied:**
+  1. Removed `## Where Ornith loses or does nothing` completely.
+  2. Trimmed `## Why it matters` to the `2.09M` / `78.5 min` (`17` arms) and 15-pair `1.72M` / `66.4 min` vs `31.5 min` / `0` token cost argument plus the silent-failure catch, removing repeated task duration sub-ranges.
+  3. Moved `3.9×` vs `3.66×` (and `3.89×`) reconciliation purely to `## Corrections`, leaving clean `3.66×` in Summary, Method, Results, Limits, and `post.md`.
+  4. Trimmed repetitive Results prose restating Key/Quality table numbers and fixed `"3 critical errors ... (~2 per 6 notes)"` to `"3 critical errors across 6 deep notes"` directly in Summary, Key table, and Quality table.
+  5. Applied Cut candidates #2–#5 (`11/12 → 10/12`, `12/12 → 12/12`, `7, 11, 13` / `3–8`, secondary grader counts `28 of 38` / `28 of 40` / `21 of 40` / `23 of 30` / `38` / `30`, cross-section deduplication, and `~100 tok/s` loose prose) while preserving Key table + 4-line decoder legend, Haiku effort traps, two-mechanism explanation, Recommendation with working `read`/`data`/`code` `--tools` flags, Limits, and Appendices A–C (including `dp` prompt rules).
+  6. Synced `sources.md` (removed orphaned row `#54` and orphaned numbers across `#10`, `#36`, `#46`, `#48`, `#49`, `#52`, `#53`, `#59`, `#60`, `#63`, `#65`–`#67`, `#71`, `#72`, `#74`; added `67k` and `12+` coverage), `figures.md`, and `notes.md`.
+- **Check note:** `run_command` timed out waiting for user permission when attempting `date +%F && python3 docs/articles.py check docs/articles/s6-2-what-to-hand-a-free-local-model`, so `articles.py check` was not run via shell; all deterministic checks in `docs/articles.py` were audited manually against the edited files.
+
+## Cut candidates (pre-condense log; #2–#5 applied 2026-12-02, #1 intentionally preserved)
 
 *(Note: the revise task message referenced "the reader reviewer's 5 cut-list items" without pasting the verbatim list; items 1–4 below come from the draft pass and item 5 covers the remaining condense opportunity identified after revision.)*
 

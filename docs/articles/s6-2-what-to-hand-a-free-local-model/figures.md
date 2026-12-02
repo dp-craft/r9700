@@ -1,4 +1,4 @@
-# Figures — s6-2 "What to hand a free local 35B-A3B worker" (draft 2026-12-01, revised 2026-12-01)
+# Figures — s6-2 "What to hand a free local 35B-A3B worker" (draft 2026-12-01, revised 2026-12-01, condensed 2026-12-02)
 
 Rules checked against plan §3 (C1–C20) and plan §4 (`### S6.2`). All paths checked with `ls` on 2026-12-01.
 

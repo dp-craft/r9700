@@ -21,7 +21,7 @@ Every figure below matches a `FIGURE F<n>` marker in `article.md`. None is drawn
 
 ## F2 — September depth curves on `Qwen3.8-27B`: `hipfire` prefill cliff vs `vllm-radiance 0.9.3` flat decode
 
-- **Status:** `gap` (`NEW: dual-panel multi-campaign log-x depth curves with power-law fit lines, INFERRED extrapolation band, and crossing-point callout`)
+- **Status:** `gap` (`NEW: dual-panel multi-campaign log-x depth curves with power-law fit lines and crossing-point callout`)
 - **Sources:**
   - `docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md`
   - `campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation/README.md`
@@ -31,7 +31,7 @@ Every figure below matches a `FIGURE F<n>` marker in `article.md`. None is drawn
   - `docs/findings/vllm/2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md`
 - **Form:** 2-panel `log-x` plot (`1600×900` px): left panel `18K–73K` (`ROCm 10.0`, `n=5` med) prefill showing `llama.cpp f16` (`901 → 594`, power-law exponent `-0.294`), `llama.cpp q8_0` (`853 → 424`, exponent `-0.499`), `hipfire flash_prefill=1` (`DFlash` active, `469 → 146.7`, exponent `-0.797`), and `hipfire default` (`469 → 80.5`, exponent `-1.324`, vertical dashed line at `32,768` fallback threshold); right panel `8K / 20K / 40K / 98K` (`n=3`) decode showing September `llama.cpp b10909 Q4_K_XL q8_0 MTP` (`67.40 / 57.43 / 49.48 / 35.43`, exponent `-0.257`) crossing `vllm-radiance 0.9.3 Phase B INT4 auto (BF16) KV MTP-3` (`42.11 / 43.43 / 50.56 / 44.32`, exponent `+0.035`) at `40K` (`50.56 vs 49.48` tok/s, with `+60%` at `8K` vs `+25%` at `98K` `INFERRED` endpoint callouts).
 - **Title:** `September Qwen3.8-27B curves: hipfire falls off a 32K prefill cliff while vllm-radiance 0.9.3 holds flat decode to 98K`
-- **Annotations:** Note deployment-level difference in right panel (`INT4` `auto` `BF16` KV `ctx 114,688` vs September `llama.cpp b10909 Q4_K_XL q8_0` KV `ctx 200K`); omit `ROCm 7.13` short-prompt numbers and quarantined `ROCM_ATTN` runs; tag any `164K` tick mark clearly `INFERRED (2.2× beyond 73K)`.
+- **Annotations:** Note deployment-level difference in right panel (`INT4` `auto` `BF16` KV `ctx 114,688` vs September `llama.cpp b10909 Q4_K_XL q8_0` KV `ctx 200K`); omit `ROCm 7.13` short-prompt numbers and quarantined `ROCM_ATTN` runs.
 - **Phone / feed variant:** Render right panel alone (`F2p`, `1080×1080` px) or stack panels (`1080×1350` px).
 - **Alt text:** Dual log-x depth plot for Qwen3.8-27B in September 2026: on prefill from 18K to 73K, hipfire drops from 469 to 80.5 tok/s default or 146.7 tok/s with flash_prefill=1 against llama.cpp f16 at 901 to 594 tok/s; on decode across 8K, 20K, 40K, and 98K, llama.cpp b10909 slows from 67.40 to 35.43 tok/s while vllm-radiance 0.9.3 auto BF16 KV holds flat from 42.11 to 44.32 tok/s, crossing at 40K (50.56 vs 49.48 tok/s).
 - **Misreading risks:** Must show the `32,768`-token dispatch cliff explicitly; must label left (`18K–73K`) and right (`8K–98K`) x-axes honestly with `log-x` spacing (iron rule 16).
@@ -51,7 +51,7 @@ Every figure below matches a `FIGURE F<n>` marker in `article.md`. None is drawn
   - `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md`
   - `docs/findings/agentic/2026-10-31-1745-reasoning-replay-sharp-template-cactus-loops.md`
 - **Form:** 3-panel composite (`1600×900` px):
-  - Panel A (`log-x` `10K–145K`): `Sly 1.9.1` (`RedHatAI MXFP4`, `fp8` KV, `CACTUS_DELTA=0` / `RADIANCE_CACTUS_DELTA=0`, `ctx 262,000`, `n=2`, temp `0.2`) `DFlash2 k=7` (`100.2 / 73.9 / 93.9 / 80.5` tok/s decode; `3,236 → 2,125` tok/s prefill; `27.15 → 22.53` verify steps/s, `36.8 → 44.4` ms/step, step-rate exponent `-0.068` `INFERRED`) vs `MTP k=4` (`62.8 / 73.7 / 73.0 / 68.0` tok/s).
+  - Panel A (`log-x` `10K–145K`): `Sly 1.9.1` (`RedHatAI MXFP4`, `fp8` KV, `CACTUS_DELTA=0`, `ctx 262,000`, `n=2`, temp `0.2`) `DFlash2 k=7` (`100.2 / 73.9 / 93.9 / 80.5` tok/s decode; `3,236 → 2,125` tok/s prefill; `27.15 → 22.53` verify steps/s, `36.8 → 44.4` ms/step, step-rate exponent `-0.068` `INFERRED`) vs `MTP k=4` (`62.8 / 73.7 / 73.0 / 68.0` tok/s).
   - Panel B (horizontal labeled points at `10K`): exact three reconciled conditions — `122.3` (`1.8.1`, `δ 0.5`, `ctx 110K`, `froggeric-v22.5`, slower of `n=2`), `100.2` (`1.9.1`, `δ 0`, `ctx 262K`, `v22.5-sly2`, temp `0.2`, `n=2`), `86.9` (`1.9.1`, `δ 0`, `ctx 262K`, `dp-sharp`, temp `1.0`, `n=3`).
   - Panel C (paired dumbbell): multi-turn blind code-review session (`n=1`, `sharp` template, `δ 0.5` + fade/cap vs `δ 0`) showing `92.0 vs 55.8` tok/s (`+65%` `INFERRED`) flipping to `5,337 vs 2,182` s wall (`2.4×` `INFERRED`), `491,925 vs 120,001` tokens (`4.1×` `INFERRED`, `49%` `INFERRED` in loops), `16/38 vs 21/38` score.
 - **Title:** `Sly 1.9.1 DFlash2 sustains 80.5 tok/s at 145K (δ 0), while δ 0.5 loops stretch agentic wall time 2.4×`
