@@ -37,8 +37,8 @@ Before generating or finalizing any channel derivative for `docs/articles/<id>-<
    - **Public-repo rule:** `https://github.com/dp-craft/r9700` is public — link canonical articles and derivatives directly to committed campaign folders, `results.jsonl` rows, and scripts on GitHub while keeping key numbers and row labels inline.
 4. **Placeholder link check:**
    - Ensure no unresolved `[METHOD-ARTICLE-LINK]`, `<ARTICLE-LINK>`, or forward links to unwritten articles remain. Replace links to unwritten series pieces with plain `"forthcoming"` text.
-5. **Disclosure block (§2.8):**
-   - Present on the first screen under the byline/stack line: (a) hardware source & affiliation/material connection; (b) who drafted/edited and which parts are human-owned; (c) where data can be checked.
+5. **Disclosure block (§2.8 — bottom placement):**
+   - 4-word independence tag in the byline (`Peter Dajka · ... · independent, self-purchased hardware`), plus the full `## Methodology, Hardware & Disclosures` block at the bottom before Appendices: (a) hardware source & affiliation/material connection; (b) who drafted/edited and which parts are human-owned; (c) public data link (`dp-craft/r9700`).
 
 ---
 

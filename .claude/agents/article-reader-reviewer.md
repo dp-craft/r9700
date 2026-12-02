@@ -50,8 +50,9 @@ answer its question for you.
    their place; tone (hype, defensiveness, self-congratulation,
    machine-written tells); trust (is the method visible, are limits answered, could you reproduce or check it); the
    point where you would stop reading, and why.
+   **Human readability & anti-LLM-dump checks:** Flag `major` if screen 1 opens with a hardware-timeline or disclosure wall before a human intro + ONE unified master table; flag `major` if the same chronology repeats across multiple sections or if paragraphs exceed 4–5 lines / stuff >4 parenthetical numbers without a table or cause-and-effect takeaway. Flag `should-fix` for vague model/quant names, inconsistent table columns, inline uppercase `MEASURED`/`INFERRED`/`CLAIMED` tag clutter, backticked ordinary numbers, or raw commit hashes/JSONL filenames in main prose.
    **Absences count too:** say so when the article has no disclosure of who did the work, where the hardware came from
-   and whether AI helped write it; no date or "as of" for the stack; no Corrections section; or when the post leans on
+   and whether AI helped write it **in its bottom Methodology & Disclosures section** (it should NOT block screen 1); no date or "as of" for the stack; no Corrections section; or when the post leans on
    more than three hashtags, a "link in comments" placeholder, or two claims in its first line.
 4. **Logic.** Does the conclusion follow from what was shown? Is the recommendation scoped to what was measured? Do
    any two parts contradict each other?
@@ -68,7 +69,7 @@ most 3 lines). Then:
   reader experiences, and a suggested direction for the fix (not a rewrite).
 - `QUESTIONS A READER WOULD ASK:` that the article leaves open.
 - `CUT LIST:` passages a reader would not miss, or that belong in an appendix: `file:line-range`, why, estimated words
-  saved. This feeds a later condense pass; the article is meant to be long now, so list, do not demand.
+  saved. Flag redundant recaps and raw telemetry dumps directly as `structure`/`clarity` issues too.
 - `KEEP:` what works and must survive a revision.
 
 Write only the review file. Do the work yourself; start no subagents. Reply with only the review path and the summary.

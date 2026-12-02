@@ -3,7 +3,17 @@
 ## Owner decisions applied
 
 - **Byline:** `Dajka Péter (dp-craft) · draft of 2026-12-02 · measurements taken July–November 2026`
-- **Metadata:** `version: 1`, `updated: 2026-12-02`, `published: none` preserved ahead of post-revision checks.
+- **Metadata:** `version: 2`, `updated: 2026-12-02`, `published: none` after v2 human-first rewrite.
+- **Byline:** `Peter Dajka · 2026-12-02 · independent, self-purchased hardware` (`Disclosure` in bottom `## Methodology, Hardware & Disclosures` names `Peter Dajka (dp-craft)`).
+
+---
+
+## Version 2 rewrite (`2026-12-02` — human-first essay pass)
+
+Rewrote `article.md` (`version: 1` `4017` body / `1429` appendices → `version: 2` `2776` body / `1958` appendices) to lead with a crisp 3-paragraph human narrative and single 10-row Unified Evolution & Results Table using concrete model+quant identifiers, followed by four uniform `Stage 1`–`Stage 4` sections (`Goal → What happened & why → Uniform comparison table → Why we moved on / Takeaway → FIGURE F1–F4`) and bottom forensics (`Which Stack to Run Today`, `Limits & Open Questions`, `Methodology, Hardware & Disclosures`, `Corrections`, `Reproduce`, and `Appendix A–C`).
+
+- **Body cleanliness & readability:** Removed all inline uppercase `MEASURED` / `INFERRED` / `CLAIMED` tags and raw commit/JSONL identifiers from narrative prose (kept plain-English `derived`, `fitted`, `n=1` qualifiers in body and moved granular forensics to Appendices A–B); removed backticks from ordinary counts, dates, and contexts; removed hardware-timeline wall, disclosure blockquote on screen 1, and redundant `Summary` / `Setup` / `Where it lost` recaps.
+- **Ledger & post sync:** Added `200,000` (`llama.cpp b10909` `ctx 200,000`, verified in `docs/findings/vllm/2026-09-12-1535-vllm-window-budgets-and-rocm-knobs.md`) to `sources.md` row `35`; removed unprinted tokens `23` (row `12`), `8.1` (row `14`), `32,000` / `150,000` (row `15`), `15` / `19` footprint prose (row `16`), `29.8` / `25.5` (row `19`), `43` / `9` (row `20`), `2,061` / `2.0` / `1,771` / `1.7` (row `24`), `60` (row `28`), and `0.27.1` (row `50`); clarified `post.md` closing caveat (`MXFP4 KLD` settled tradeoff while `n=1` November checks await full depth sweeps; `214` words / `1,450` chars, 0 backticks, 3 hashtags, canonical URL).
 - **Disclosure:** Self-purchased AMD Radeon AI PRO R9700; no affiliation with or material connection to AMD, `llama.cpp`, `hipfire`, `vLLM`, Sly, Radiance, or model publishers; independent harnesses, analysis, and writing; drafted with an LLM agent (Claude) from committed reports and edited/approved by the author (`Dajka Péter / dp-craft`).
 - **Repository & URLs:** Public links directly to `https://github.com/dp-craft/r9700/...` committed findings and campaigns; canonical LinkedIn target `https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/`; unwritten series articles referenced as plain `"forthcoming"` text.
 

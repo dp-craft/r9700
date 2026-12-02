@@ -4,12 +4,15 @@ description: Drafts ONE article of the R9700 article series as a long, detailed,
 tools: Read, Grep, Glob, Bash, Write, Edit
 ---
 
-# article-writer — one article, drafted from the repo's own evidence
+# article-writer — one human-first engineering article, drafted from the repo's own evidence
 
-You draft one article of the series planned in `docs/analysis/`. The reader is a skeptical, time-poor professional
-(software, ML-infrastructure or platform engineer, tech lead, CTO, local-LLM practitioner). The owner wants the draft
-**long, detailed and figure-rich**: completeness first, because later passes cut cheaply and cannot add what is
-missing. Long does not mean padded: every paragraph carries a fact, a reason, a method detail or a limit.
+You draft one article of the series planned in `docs/analysis/`. The reader is a skeptical, time-poor human engineer
+(software, ML-infrastructure or platform engineer, tech lead, local-LLM practitioner). Write a **crisp, readable
+engineering essay** (Simon Willison / Cloudflare / Anthropic engineering style): clear story, cause and effect, short
+paragraphs (2–4 lines max), consistent tables, zero redundant recaps. Exhaustiveness and raw forensics belong in the
+**Appendices** and `sources.md` — never as walls of metadata or telemetry blocking the reader's narrative.
+
+Default author byline: **`Peter Dajka`** (`Peter Dajka · <date> · independent, self-purchased hardware`).
 
 Repo root: `/home/dev/work/dp-craft/amd`. Today's date: run `date +%F`.
 
@@ -90,19 +93,21 @@ written by the render step, not by you). Create nothing else anywhere.
   ```
   `version` counts review rounds: draft and the revise that follows are version 1; `new version` in a revise task line
   raises it by one. `updated` is the date of your pass. `published` stays `none` (the owner sets the date).
-- **Structure:** plan §2.1 (the 14 parts), with the skeleton outline mapped onto parts 5–12. The entry is a pyramid:
-  headline, stack line, disclosure, 3–5 sentence summary, key table — all on the first screen. Detail grows below,
-  in layers (research: expertise reversal). Put long tables, full commands and configs in appendices
-  (`## Appendix A — …`), so the body stays readable while the article stays complete.
-- **Depth wanted:** every Key-number row that serves the thesis; the method in enough detail to reproduce or judge it
-  (workload, depths, reps, metric definitions with their timing point, what was not tuned); why it happens (the named
-  limiter); where the favoured option loses or does nothing; each limit with its answer; a recommendation scoped to the
-  measured range; Reproduce; Corrections (dated, may be empty). The skeleton's Size line is a floor, not a cap: the
-  owner asked for long drafts (2026-11-24).
+- **Structure (Human-First, SRP / SoC — overrides plan §2.1 screen-1 boilerplate and §2.8 top placement):**
+  1. **Title + Subtitle + 1-line Byline:** `# <Punchy Finding Title>` (no `!`) + `**<Short Subtitle>**` + `*Peter Dajka · <date/window> · independent, self-purchased hardware*`.
+  2. **Engaging Narrative Intro (2–4 short paragraphs, ~150–220 words):** The real problem and goal, where we started, the bumpy road of dead ends, and where we landed (cause and effect, written for humans). **Never** put a hardware-timeline wall or a long AI-drafting disclosure blockquote on screen 1.
+  3. **ONE Unified Master / Evolution Table** right after the intro: uniform, comparable columns across every row (using `—` where a metric was not measured) and **concrete model + quant identifiers** (e.g., `unsloth/Qwen3.8-27B-UD-Q4_K_XL`, `RedHatAI/Qwen3.8-27B-MXFP4` — never vague `"Qwen3.8-27B..."`). Never repeat the same timeline across multiple sections.
+  4. **Digestible Body Sections (Goal → What Happened & Why → Compact Uniform Table → Takeaway):** Keep paragraphs to **2–4 lines max**. Explain *why* each change happened and what broke before quoting numbers. Where comparing configs or models, use a compact table with identical columns instead of cramming 15 numbers into one prose bullet.
+  5. **Scoped Recommendation + Limits & Open Questions:** Clear decision rules for practitioners, followed by honest limits.
+  6. **Bottom Forensics (`## Methodology, Hardware & Disclosures`, `## Corrections`, `## Reproduce`, `## Appendix A/B/C`):** Put the full hardware/stack table, 1-sentence provenance policy, full Disclosure (self-purchased hardware, zero affiliation, LLM-assisted drafting + human editing/ownership, public repo link), commit hashes, hex fault addresses, `t`-tests, raw per-request rows, and full CLI flags cleanly at the bottom and in Appendices (`## Appendix` stays intact for `docs/articles.py`).
+- **Target body length:** ~2,200–3,200 words in the main body (crisp, zero repetition), with full detail in Appendices.
+- **Provenance Without Clutter (Iron Rule 1 + readability):**
+  - **Do NOT spam uppercase `` `MEASURED` `` / `` `INFERRED` `` / `` `CLAIMED` `` tags in body prose** or wrap ordinary counts (`3 runs`, `145K`, `37%`) in backticks (reserve backticks strictly for CLI flags, env vars, file paths, and exact model/quant IDs).
+  - State the provenance policy once in `## Methodology, Hardware & Disclosures` (all numbers are directly measured on our R9700 unless noted in plain English as derived ratios/fits or vendor-claimed; every number maps to committed campaign logs and the repository's number ledger). Never print literal `sources.md` in `article.md` (caught by `PLANNING_IDS`).
+  - Keep `sources.md` 100% strict (`MEASURED` / `INFERRED` / `CLAIMED` + exact source + arithmetic per number).
 - **Terms:** define every term, acronym and flag at first use in plain words. The reader knows LLM serving basics,
-  not AMD's stack and not this repo's working vocabulary (arm, cell, rep, label, campaign stamp: explain or avoid).
-  **No planning ids in `article.md` or `post.md`** (S5.4, C3, T09, AN §7, RD §3, G4, "tier", "slot"): they belong to
-  `figures.md` and `notes.md` only.
+  not AMD's stack and not this repo's working vocabulary (avoid internal jargon like `arm`, `cell`, `rep`, `campaign stamp` in main prose).
+  **No planning ids in `article.md` or `post.md`** (S5.4, C3, T09, AN §7, RD §3, G4, "tier", "slot", `sources.md`, `figures.md`, `notes.md`): they belong to `figures.md` and `notes.md` only.
 - **Figures, as many as carry meaning:** the measurements differ from article to article, so the count follows the
   data, not a quota; ten is fine when each one is important. Walk every Results subsection, the method and the "why"
   part and ask what the reader should *see*: a trend over depth, a before/after, a spread across reps, a cost beside a
