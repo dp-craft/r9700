@@ -2,20 +2,20 @@
 
 Handed seven reports at 117k tokens on one AMD R9700, a free local 35B-A3B put 32 of 35 facts on the exact cited line, zero fabricated.
 
-When a script, test suite, or grep verifies the result, Ornith-1.5-35B-A3B on native Radiance 1.16.0 matches Haiku max with zero API tokens and 3.66× faster median completion across 15 matched pairs (38.7 s vs 141.5 s on the median document split, remote API latency included): JSON queries via jq or python3, code inventories, manifest splits with zero lost lines, mechanical edits, and unit tests.
+When a script, test suite, or grep checks the work, Ornith 1.5 (keptn/ornith-1.5-35b-a3b-w4a8) on native Radiance 1.16.0 matches Claude Haiku with zero API tokens and 3.66× faster median completion across 15 matched pairs (38.7 s vs 141.5 s on the median document split, remote latency included): JSON queries via jq or python3, code inventories, manifest splits with zero lost lines, edits, and unit tests.
 
-Ask it for judgement, exhaustive lists, prose paths, or retyping, and failures stay silent: table-buried incidents skipped, footnotes dropped, reversed signs in conclusions, truncated paths, or thinking timeouts. Its effort setting does nothing; stripping tool bloat, adding a short task prompt only on data or code jobs, and batching one report per session decide the result.
+Ask it for judgement, exhaustive lists, prose paths, or retyping, and failures stay silent: table faults skipped, footnotes dropped, a conclusion sign flipped, truncated paths, or thinking loops. Effort flags do nothing; stripping tool bloat, adding a short task prompt only on data or code jobs, and batching one report per session decide the result.
 
-Caveat: most arms are single runs (n=1) on synthetic or repo-report fixtures. On the six shared reports, blind verdicts tied claude-haiku-5-5 at 14 of 18, yet Haiku high wins on analysis and completeness with fewer critical errors, fewer missed caveats, and real conflict detection. Route script-checkable work locally; keep exhaustive lists, synthesis, and verdicts on Haiku high or under human review.
+Caveat: mostly single runs (n=1) on repo reports and synthetic fixtures. Blind verdicts tied claude-haiku-5-5 across six reports at 14 of 18, yet Haiku high wins on completeness with fewer critical errors, fewer missed caveats, and real conflict checks. Route checkable work locally; keep lists, synthesis, and verdicts on Haiku high or human review.
 
-Setup: keptn/ornith-1.5-35b-a3b-w4a8 on native Radiance 1.16.0 (built-in multi-token prediction, fp8 KV, single R9700 GPU), Claude Code headless.
+Setup: Ornith 1.5 on native Radiance 1.16.0 (MTP, fp8 KV, one 32 GB R9700), Claude Code headless.
 
-Full routing table, numbers, and flags: https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/
+Full routing table and flags: https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/
 
 #LocalLLM #ROCm
 
 ---
 
-**Image:** no image until G10 (F1 routing table: job, verdict as colour + symbol + word, evidence with n, source; split across two 4:5 phone pages — Use locally / Review or Avoid — of at most 8 rows each).
+**Image:** no image until G10 (F1 Unified Routing & Results Master Table: Job & Scope, Verdict as colour + symbol + word, Ornith 1.5 vs claude-haiku-5-5 evidence, Sample & Note; split across two 4:5 phone pages — Use locally / Review or Avoid — of at most 8 rows each).
 
-**Alt text:** Two-part routing decision table for Ornith-1.5-35B-A3B on native Radiance 1.16.0 versus remote claude-haiku-5-5 on one AMD R9700 (mostly single runs, n=1): script-verified work such as JSON queries, code inventories, manifest file splits, unit tests, and line-cited fact pulls (32 of 35 exact at 117k tokens, zero fabricated) routes locally; exhaustive lists, footnoted caveats, prose retyping, and unreviewed verdicts stay on Haiku or human review.
+**Alt text:** Two-part routing table for Ornith 1.5 (keptn/ornith-1.5-35b-a3b-w4a8 on native Radiance 1.16.0) versus remote claude-haiku-5-5 on one AMD R9700 (mostly single runs, n=1): checkable work such as JSON queries, code inventories, manifest splits, unit tests, and line-cited fact pulls (32 of 35 exact at 117.3k tokens, zero fabricated) routes locally; exhaustive lists, footnoted caveats, prose retyping, and unreviewed verdicts stay on Haiku high or human review.

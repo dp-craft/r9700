@@ -1,5 +1,5 @@
 ---
-title: "Four Stages, Six Runtimes, One 32 GB GPU: Dense 27B Serving from July to November 2026"
+title: "Qwen 27B Serving Evolution: 27.8 to 80.5 tok/s on One AMD R9700"
 published: false
 description: "Moving a dense 27B coding agent from 27.8 to 80.5 tok/s on one AMD Radeon AI PRO R9700 took Qwen3.6 to 3.8, DFlash2 drafting, HIP_FORCE_DEV_KERNARG=0, and CACTUS_DELTA=0."
 tags: localllm, rocm, vllm, amd
@@ -10,7 +10,7 @@ canonical_url: https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-o
 
 **Moving a 27B coding agent from 27.8 tok/s at 32K in July to 80.5 tok/s at 145K in October required upgrading Qwen3.6 to Qwen3.8, adding speculative drafting, four runtime transitions across six serving stacks, a PCIe BAR kernel memory-fault fix, and turning off a lossy speculative sampler—not faster hardware.**
 
-*Dajka Péter (dp-craft) · measurements taken July–November 2026*
+*Peter Dajka (dp-craft) · measurements taken July–November 2026*
 
 > **Disclosure:** Self-purchased AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`, 32 GB); no affiliation with AMD, llama.cpp, hipfire, vLLM, Sly, Radiance, or the model publishers. An LLM agent (Claude) drafted the text from the author's committed benchmark reports; measurements, analysis decisions, editing, and conclusions are the author's.
 
@@ -33,4 +33,4 @@ Read the full canonical report—with all milestone tables, the three-way `10K` 
 
 ---
 
-*© 2026 Dajka Péter (dp-craft). All rights reserved. Links and brief attributed quotes are permitted; reproducing, republishing, or commercial use without prior written permission is prohibited.*
+*© 2026 Peter Dajka (dp-craft). All rights reserved. Links and brief attributed quotes are permitted; reproducing, republishing, or commercial use without prior written permission is prohibited.*

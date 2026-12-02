@@ -1,231 +1,151 @@
 <!-- article
 id: S5.4
-version: 1
-updated: 2026-12-01
+version: 2
+updated: 2026-12-02
 published: none
 skeleton: docs/analysis/series-s5-vllm-radiance.md
 plan: docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md
 -->
 
-# One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700 (6.6× at 10k context)
+# One vLLM Flag Took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s on One AMD R9700
 
-**On this setup vLLM's default MoE backend for an MXFP4 checkpoint expands every expert to BF16 on every step, and
-that was the limit. The speed result is measured with a speculative-decoding drafter, one request at a time; whether
-the faster backend's output is correct is not yet checked.**
+**Why Default EMULATION Stalled at ~16 tok/s, What --moe-backend triton_unfused Changes, and Where It Loses**
 
-Dajka Péter (dp-craft) · draft of 2026-12-01 · measurements taken 2026-11-04
+*Peter Dajka · 2026-12-02 · independent, self-purchased hardware*
 
-**Stack as of the measurement.** AMD Radeon AI PRO R9700 (RDNA4, gfx1201, 32 GB; 32,624 MiB reported), board power cap
-210 W, PCIe link 8 GT/s x16 (limited by the slot), CPU governor `powersave` · Ubuntu 24.04, kernel 7.0.0-38-generic,
-ROCm 10.1 · image `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` @ `sha256:9744caf31e96…` (vLLM 0.32.0) · model
-`amd/Qwen3.5-35B-A3B-MXFP4@2e19c657` with drafter `z-lab/Qwen3.5-35B-A3B-DFlash@52cb554b`, 7 draft tokens per step,
-standard (lossless) acceptance · `--max-model-len 262000`, `--gpu-memory-utilization 0.93`, fp8 KV cache, one sequence
-at a time · `HIP_FORCE_DEV_KERNARG` not set (`MEASURED`, the run's recorded command line; this is the variable behind
-a GPU-fault workaround covered in a forthcoming article, and no fault was logged in these runs) · the model's own chat
-template, thinking on. Full configuration in Appendix B.
+On one 32 GB AMD Radeon AI PRO R9700 (640 GB/s press-listed bandwidth, 210 W cap), `amd/Qwen3.5-35B-A3B-MXFP4` (~3B active parameters, routing 8 of 256 experts per layer) stalled at 16.6 tok/s decode at 10k context, 15.4 at 50k, and 15.8 at 100k under Sly vLLM 1.9.1 (vLLM 0.32.0) with a DFlash drafter at concurrency 1 — about 15 seconds to generate 256 tokens at 10k.
 
-> **How this was written.** Hardware: self-purchased AMD Radeon AI PRO R9700; no affiliation with or material
-> connection to AMD, vLLM, the Sly image, or the model publishers. All benchmark harnesses, analysis, and articles are
-> independent work by the author. Drafting: an LLM agent (Claude) drafted this article from the author's benchmark
-> reports and the committed result rows; the measurements, the analysis decisions, and the conclusions are the author's.
-> Edited and approved by the author (Dajka Péter / dp-craft), who verified the scope, caveats, and final text. Data: the
-> full benchmark repository is public at [dp-craft/r9700](https://github.com/dp-craft/r9700), including the raw
-> campaign rows (`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`) and the scripts used to run them; all
-> values and row labels are also printed inline in Appendix A.
+Reading vLLM's MXFP4 selector in the image explained why decode stayed flat across a near-tenfold context jump. Native MXFP4 MoE kernels reject RDNA4 (`gfx1201`), so vLLM picks `EMULATION`, dequantizing all 256 experts across all 40 layers to BF16 every forward pass (~96 GB of traffic per step).
 
-## Summary
+Adding `--moe-backend triton_unfused` lifts DFlash decode at concurrency 1 to 110.2 tok/s at 10k (6.6×, derived from unrounded means), 92.9 at 50k (6.0×), and 67.3 at 100k (4.2×), cutting 10k generation to about 2.3 seconds. Trade-offs: prefill slows 13.7–21.5%, activations fall back to BF16, and the single sanity prompt hit its 300-token cap mid-thought, so output parity is not yet verified.
 
-On one R9700, the 35B-A3B mixture-of-experts model `amd/Qwen3.5-35B-A3B-MXFP4` decoded at 16.6, 15.4 and 15.8 tok/s
-at 10k, 50k and 100k tokens of context under vLLM's default MoE backend for this checkpoint, `EMULATION`. A code
-reading that afternoon predicted why: that backend expands all 256 experts of every layer from 4-bit to BF16 on every
-forward pass, about 96 GB of memory traffic per step (`INFERRED`). Adding one flag, `--moe-backend triton_unfused`,
-lifted decode to 110.2, 92.9 and 67.3 tok/s: 6.6× at 10k and 4.2× at 100k (`INFERRED` ratios of measured means,
-3 requests per depth, with a speculative-decoding drafter, one request at a time). It costs 13.7–21.5% of prefill speed
-(`INFERRED` from measured means), and its single sanity prompt hit the 300-token cap mid-thought without emitting a final
-answer, so treat this as a speed result until a greedy token-agreement check is run.
+| Model & Drafter | Runtime & MoE Backend | Context (tokens) | Decode (tok/s) | Prefill (tok/s) | TTFT (s) | Total (s) | Step Time (derived) | Row Label |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `EMULATION` | 10k (10,157–10,159) | 16.6 | 5,739 | 1.77 | 17.1 | ~173 ms | `dflash-k7-10000` |
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `triton_unfused` | 10k (10,157–10,159) | **110.2** (6.6×) | 4,946 (−13.8%) | 2.05 | 4.4 (3.9×) | ~27 ms | `dflash-unfused-10000` |
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `EMULATION` | 50k (49,324–49,327) | 15.4 | 4,740 | 10.41 | 27.1 | ~187 ms | `dflash-k7-50000` |
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `triton_unfused` | 50k (49,324–49,327) | **92.9** (6.0×) | 3,721 (−21.5%) | 13.25 | 16.1 (1.7×) | ~32 ms | `dflash-unfused-50000` |
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `EMULATION` | 100k (97,950–97,953) | 15.8 | 3,679 | 26.63 | 43.1 | ~182 ms | `dflash-k7-100000` |
+| `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` | Sly 1.9.1 · `triton_unfused` | 100k (97,950–97,953) | **67.3** (4.2×) | 3,175 (−13.7%) | 30.85 | 34.7 (1.2×) | ~44 ms | `dflash-unfused-100000` |
 
-**Who this is for:** anyone serving a mixture-of-experts checkpoint with MXFP4 weights and MXFP4 activations through
-vLLM on an RDNA4 card, deciding whether to set `--moe-backend triton_unfused` and accept its prefill cost. If you serve
-FP8 or BF16 MoE weights, or run on a GPU where vLLM has a native MXFP4 MoE kernel, this path probably does not apply;
-the log line in the Recommendation tells you either way.
+*Means of 3 sequential cold requests per depth (concurrency 1, 256 generated tokens, temp 1.0, thinking on, fp8 KV, 262,000 window, 7 draft tokens, lossless Cactus δ 0, 210 W cap). Derived step times divide run-wide tokens/step (2.88 vs 2.95) by mean decode. Boot KV pool: 305,666 vs 448,702 tokens; peak VRAM: 31,597 vs 31,327 MiB of 32,624. Unrounded means govern ratios (100k: 67.273 ÷ 15.840 = 4.247 → 4.2×, vs 67.3 ÷ 15.8 = 4.26).*
 
-> **Where we started (35B-A3B on R9700, July → November).** This measurement is part of an ongoing R9700 serving
-> series (full archive and earlier reports in [dp-craft/r9700](https://github.com/dp-craft/r9700/tree/main/docs/articles)):
-> after early `llama.cpp` Vulkan runs and an October transition to the Sly vLLM fork on `ROCm 10.1` for 262k-token
-> windows with fp8 KV and speculative decoding, bringing `amd/Qwen3.5-35B-A3B-MXFP4` onto vLLM stalled at 16.6 tok/s
-> decode — until one MoE backend flag changed the per-step cost, and a same-day native Radiance run on a 35B-A3B
-> fine-tune (`Ornith 1.5 w4a8`) cleared 200 tok/s at 10k and 50k.
+## Decode Jumped 6.6× at 10k and 4.2× at 100k
 
-## Key table
+`EMULATION` held flat at 15.4–16.6 tok/s from 10k to 100k, confirming a fixed per-step bottleneck independent of KV depth. Switching to `--moe-backend triton_unfused` lifted decode to 110.2, 92.9, and 67.3 tok/s (6.6×, 6.0×, and 4.2×), narrowing as context grows.
 
-All rows: Sly 1.9.1 image (vLLM 0.32.0), DFlash drafter with 7 draft tokens, context window 262,000, fp8 KV, 210 W
-cap, one request at a time, 256 generated tokens per request, temperature 1.0, cold prompts. Decode and prefill are
-the mean of 3 requests (`MEASURED`). Campaign `2026-11-04-1527-ornith15-radiance-vs-sly`, run
-`2026-11-04-1557-35b-perf-10k-50k-100k`.
+At 10k, derived step time fell about 6.5× (~173 to ~27 ms) while draft acceptance barely moved (2.88 vs 2.95 tokens/step). Two cells show wide spread — 110.97, 91.39, 76.31 tok/s at 50k `triton_unfused` and 19.22, 14.22, 14.08 at 100k `EMULATION` — and two rose from request 0 to 2 (Appendix A), likely from temperature 1.0 sampling variance since per-request acceptance was not logged.
 
-| Context depth (prompt tokens) | Decode, `EMULATION` (tok/s) | Decode, `triton_unfused` (tok/s) | Decode ratio | Prefill, `EMULATION` → `triton_unfused` (tok/s) | Time per decode step (`INFERRED`) | Row labels |
-|---|---:|---:|---:|---|---|---|
-| 10k (10,157–10,159) | 16.6 | **110.2** | 6.6× (`INFERRED`) | 5,739 → 4,946 (−13.8%, `INFERRED`) | ~173 → ~27 ms | `dflash-k7-10000`, `dflash-unfused-10000` |
-| 50k (49,324–49,327) | 15.4 | **92.9** | 6.0× (`INFERRED`) | 4,740 → 3,721 (−21.5%, `INFERRED`) | ~187 → ~32 ms | `dflash-k7-50000`, `dflash-unfused-50000` |
-| 100k (97,950–97,953) | 15.8 | **67.3** | 4.2× (`INFERRED`) | 3,679 → 3,175 (−13.7%, `INFERRED`) | ~182 → ~44 ms | `dflash-k7-100000`, `dflash-unfused-100000` |
-
-KV cache capacity at boot (`MEASURED`, server log): 305,666 tokens with `EMULATION`, 448,702 with `triton_unfused`.
-Peak VRAM per run (`MEASURED`, sampled): 31,597 and 31,327 MiB of 32,624. The step time is tokens produced per step
-(2.88 and 2.95, from the server's draft counters) divided by the decode rate. Ratios and percentage changes are
-computed from the unrounded means, so a ratio of the printed values can differ in the last digit: at 100k, 67.3 ÷ 15.8
-gives 4.26, while the unrounded means (67.273 and 15.840) give 4.247, printed 4.2×.
-
-## Why it matters: a 3B-active model that decoded like a much larger one
-
-On an agent turn (a 10k–100k-token code-review prompt and a 256-token reasoned reply), generating the reply at 10k took about 15 seconds after prompt read under the default backend, versus about 2.3 seconds with the flag (`INFERRED`, mean of total minus TTFT).
-
-This MoE has 35B parameters total and about 3B active per token (8 of 256 experts per layer, `CLAIMED`, model name and `config.json`), stored in 4-bit MXFP4 (terms in Appendix D). On a bandwidth-limited card, few active weights should mean fast decode; instead it held at about 16 tok/s across depths. The cause was a setting, not the card. Whether any 35B could reach about 200 tok/s here is corrected later, as our first written answer was wrong.
-
-## Setup
-
-Both runs used one R9700 on a desktop with Chrome and PyCharm open, capped at 210 W (the card's minimum vs a 300 W default; uncapped was not measured).
-
-The engine is Sly (`ghcr.io/slybase/vllm-sly-radiance`, here 1.9.1, reporting vLLM 0.32.0), a community RDNA4 build whose custom MXFP4 kernels cover only dense layers (`CLAIMED`, its README). MoE expert layers go through vLLM's own selector, which we read in this image without diffing upstream; Sly's README notes stock vLLM also emulates MXFP4 in BF16 on RDNA4 (`CLAIMED`). Native Radiance, used in the later correction run, is a separate engine and `.rad` model format.
-
-Both runs enabled DFlash speculative decoding: a 6-layer drafter (`CLAIMED`) proposes 7 tokens per step and the 35B verifies 8 tokens (1 + 7) per pass, with Cactus (Sly's optional lossy speculative acceptance) off (δ 0) for lossless sampling. Both used profile `sly-amd/qwen35-35b-a3b-mxfp4-dflash`; recorded command lines differ only by `--moe-backend triton_unfused` (Appendix B).
-
-## Method
-
-- **Provenance tags.** Throughout this article, `MEASURED` marks values recorded directly from our runs on this card, `INFERRED` marks ratios, differences, break-even crossings, or analytical estimates derived from them, and `CLAIMED` marks external specs, model-card facts, or stopping goals.
-
-- **Workload.** Code-review prompts at 10k, 50k and 100k nominal tokens (exact tokenized lengths in the key table), generating 256 tokens per request at temperature 1.0 with thinking on.
-- **Cold prompts.** Unique prefixes per request prevented cache hits (0 cached tokens per the run report and server counter); real multi-turn sessions differ (see Limits).
-- **Repetitions and load.** One boot per backend, one warm-up request before 10k, then 3 sequential requests (concurrency 1) per depth; we report means of 3 (per-request rows in Appendix A).
-- **Metric definitions.** Client-clock timings throughout (vLLM returns none): *TTFT* = send to first streamed token; *Prefill* = prompt tokens ÷ TTFT; *Decode* = (generated tokens − 1) ÷ (total time − TTFT), including drafter and verify work; *Total* = send to last token.
-- **Step time and tokens per step** (`INFERRED`). Tokens per step = 1 + accepted ÷ draft steps across the whole run (2.88 for `EMULATION`, 2.95 for `triton_unfused`; Appendix A counters include warm-up and a 300-token sanity prompt). Step time = tokens per step ÷ decode rate, applied across all depths.
-- **Memory.** VRAM and GTT were sampled once per second.
-- **What was not tuned.** Draft length (7, copied from our 27B profile), 210 W cap, CPU governor and PCIe link were left fixed; other MXFP4 MoE backends in this image require other GPUs or reject this model's activation.
-- **What was discarded, and why.** Three runs without DFlash (no drafter on both backends, plus the model's built-in multi-token-prediction head) logged `Capturing CUDA graphs (FULL): 0it` and ran ungraphed, so launch overhead masked backend cost. Both quoted DFlash runs captured graphs (untested candidate cause, `INFERRED`: capture sizes start at 8 tokens, matching a 1 + 7 verify step; the cause remains open). We exclude those ungraphed runs, which briefly misled us that `EMULATION` was not the bottleneck before the DFlash runs overturned it.
-
-## Results
-
-All figures in this section are `MEASURED` means of 3 requests from the two runs in the key table unless tagged.
-
-### Decode rose 6.6× at 10k and 4.2× at 100k with one flag
-
-`EMULATION` held flat at 15.4–16.6 tok/s across an about tenfold context increase, pointing to a fixed per-pass cost independent of KV depth (see "Why it happens"). `triton_unfused` decoded at 110.2, 92.9 and 67.3 tok/s at 10k, 50k and 100k: 6.6×, 6.0× and 4.2× faster (`INFERRED` from unrounded means; do not apply the 10k ratio to 100k).
-
-Two cells show wide per-request spread: 110.97, 91.39, 76.31 tok/s at 50k `triton_unfused` and 19.22, 14.22, 14.08 at 100k `EMULATION`, while two other cells rose from rep 0 to rep 2 (10k `EMULATION` and 100k `triton_unfused`; Appendix A). Because per-request acceptance was not logged, sampling variance at temperature 1.0 is the likely source (`INFERRED`); means of 3 carry that spread.
-
-Step time fell about 6.5× at 10k (`INFERRED`), from ~173 ms to ~27 ms, while tokens per step barely moved (2.88 vs 2.95), confirming per-step cost drove the gain.
+Three non-DFlash runs (plain decode on both backends plus built-in MTP) logged `Capturing CUDA graphs (FULL): 0it` and ran ungraphed, where launch overhead masked backend cost and briefly misled us. We exclude them; why DFlash captured graphs is open (candidate: `cudagraph_capture_sizes` starts at 8 tokens, matching a 1 + 7 verify step).
 
 ![Paired horizontal bar chart, three rows for 10k, 50k and 100k tokens of context. Default backend (EMULATION) decode bars at 16.6, 15.4 and 15.8 tokens per second; triton_unfused bars at 110.2, 92.9 and 67.3, marked 6.6×, 6.0× and 4.2× faster. A second panel shows prefill falling from 5,739 to 4,946, 4,740 to 3,721 and 3,679 to 3,175 tokens per second, marked −13.8%, −21.5% and −13.7%.](img/F1.svg)
 
-> **Figure F1.** Mean decode (left, with per-request dots) and prefill (right; tight per-request spread in Appendix A) at three depths, DFlash drafter, concurrency 1. Decode rose 6.6× at 10k, 6.0× at 50k and 4.2× at 100k while prefill slowed 13.8%, 21.5% and 13.7% (`INFERRED` from unrounded means); three depths, no curve fit.
+> **Figure F1.** Mean decode (left, with request dots) and prefill (right; spread in Appendix A), DFlash drafter, concurrency 1. Ratios derive from unrounded means; three depths only, no curve fit.
 
-### Prefill slowed at every depth, shrinking the whole-request gain from 3.9× to 1.2×
+## Prefill Slowed at Every Depth, Moving Break-Even to 7–88 Tokens
 
-Prefill slowed across all three depths (Key table; Figure F1), lifting TTFT from 1.77 to 2.05 s at 10k, 10.41 to 13.25 s at 50k and 26.63 to 30.85 s at 100k. The larger 50k drop (−21.5% vs −13.8% and −13.7%, `INFERRED`) is unexplained, and tight per-request values (Appendix A) rule out noise. Why `triton_unfused` prefill is slower is unprofiled; one candidate (`INFERRED`) is launching separate kernels instead of `EMULATION`'s single expansion followed by the fused MoE kernel.
+Prefill dropped across every depth, raising TTFT from 1.77 to 2.05 s at 10k (+0.28 s), 10.41 to 13.25 s at 50k (+2.85 s), and 26.63 to 30.85 s at 100k (+4.22 s). Tight per-request values rule out noise; why 50k fell sharpest (−21.5% vs −13.8% and −13.7%) is unprofiled, though extra unfused kernel launches are one candidate.
 
-For a whole cold request (prompt plus 256 generated tokens), total time fell from 17.1 to 4.4 s at 10k (3.9× faster), 27.1 to 16.1 s at 50k (1.7×) and 43.1 to 34.7 s at 100k (1.2×, all `INFERRED` ratios; Figure F2). At 100k, prompt reading dominates the request.
+On 256-token cold requests, slower prompt ingestion shrinks whole-request speedups from 3.9× at 10k (17.1 vs 4.4 s) to 1.7× at 50k (27.1 vs 16.1 s) and 1.2× at 100k (43.1 vs 34.7 s), where reading the prompt dominates.
 
 ![Stacked horizontal bars, six rows (two backends at three depths), each split into prompt time and generation time. Totals: 17.1 vs 4.4 seconds at 10k, 27.1 vs 16.1 at 50k, 43.1 vs 34.7 at 100k. Under each triton_unfused bar, the extra prompt time with the flag: +0.28, +2.85 and +4.22 seconds.](img/F2.svg)
 
-> **Figure F2.** Cold-request total time split into prompt read (TTFT) and generation (tokens 2–256, `INFERRED`, lighter shade; phase colours, not backend colours), means of 3. Extra prompt time with the flag (+0.28, +2.85 and +4.22 s, `INFERRED`) sits under each bar; total time is 3.9× faster at 10k (17.1 vs 4.4 s) vs 1.2× at 100k (43.1 vs 34.7 s, `INFERRED`).
+> **Figure F2.** Cold-request total split into TTFT and derived generation (tokens 2–256, lighter shade; phase colours), means of 3. Extra prompt time (+0.28, +2.85, +4.22 s) sits beneath each flag bar; total time falls 3.9× at 10k vs 1.2× at 100k.
 
-### The flag won total time at every depth once a reply passed about 7, 53 or 88 tokens
-
-Because the flag adds prompt time (+0.28 s at 10k, +2.85 s at 50k, +4.22 s at 100k; `INFERRED` TTFT differences) while saving about 51, 54 and 48 ms per generated token (`INFERRED` from mean decode rates), it breaks even past about 7 tokens at 10k, 53 at 50k and 88 at 100k (`INFERRED`: 1 + extra TTFT ÷ saving per token, counting the first token arriving with TTFT, assuming cold prompts and constant decode; Figure F3). All three crossings sit inside our 256-token replies.
+Because the flag adds upfront TTFT while saving about 51, 54, and 48 ms per generated token after the first, total cold-request time breaks even past roughly 7 tokens at 10k, 53 at 50k, and 88 at 100k (1 + extra TTFT ÷ saving per token, assuming constant decode).
 
 ![Three line charts of request time against reply length from 1 to 256 tokens. In each, the default backend starts lower and rises steeply; triton_unfused starts higher and rises slowly. The lines cross at about 7 tokens at 10k, 53 at 50k and 88 at 100k. Measured 256-token totals: 17.1 and 4.4 seconds at 10k, 27.1 and 16.1 at 50k, 43.1 and 34.7 at 100k.](img/F3.svg)
 
-> **Figure F3.** Estimated request time over 1–256 tokens (`TTFT + (reply length − 1) ÷ decode rate`, `INFERRED` dashed lines using mean rates on separate panel scales; formula in footer) vs measured 256-token mean totals (dots, ending slightly above lines from per-request averaging). Crossings sit at about 7, 53 and 88 tokens (`INFERRED`); past the crossing the flag wins (10k starts 0.28 s apart).
+> **Figure F3.** Estimated cold-request time over 1–256 tokens (TTFT + (reply − 1) ÷ decode, dashed lines on separate panel scales; footer formula) vs measured 256-token mean totals (dots, slightly higher from per-request averaging). Crossings sit near 7, 53, and 88 tokens.
 
-### The KV pool grew by about half, and at least 1 GiB of VRAM stayed free
+## KV Capacity Grew by Nearly Half with Over 1 GiB VRAM Free
 
-At boot, `triton_unfused` allocated 448,702 KV tokens against 305,666 for `EMULATION` (`MEASURED`, server log; +47% `INFERRED`, or 1.71 vs 1.17 full 262,000-token windows — Qwen3.5's hybrid attention/SSM architecture stores ~143k extra tokens inside ~1.5 GiB). Why is untraced; one untested candidate (`INFERRED`) is that `EMULATION`'s transient per-layer BF16 expansion (about 1.6 GB per layer) reduces memory left after vLLM's profiling pass.
+At boot, `triton_unfused` allocated 448,702 KV tokens vs 305,666 for `EMULATION` (+47% derived; 1.71 vs 1.17 full 262,000 windows — Qwen3.5's hybrid attention/SSM layout packs ~143k extra tokens into ~1.5 GiB). One untested candidate is that `EMULATION`'s ~1.6 GB/layer transient BF16 buffer lowers memory left after vLLM's profiling pass.
 
-| Backend | KV pool at boot (tokens) | Sessions at 262,000 | Peak VRAM (MiB) | Free VRAM at peak (MiB, `INFERRED`) | Peak GTT (MiB) |
+| MoE Backend | Boot KV Pool (tokens) | 262,000 Windows | Peak VRAM (MiB) | Free VRAM at Peak (MiB, derived) | Peak GTT (MiB) |
 |---|---:|---:|---:|---:|---:|
 | `EMULATION` | 305,666 | 1.17 | 31,597 | 1,027 | 279 |
 | `triton_unfused` | 448,702 | 1.71 | 31,327 | 1,297 | 180 |
 
-Memory columns are per-run peaks (1 s sampling; free VRAM is 32,624 minus peak). At least 1,027 MiB stayed free with zero GPU faults. Peak GTT (279 and 180 MiB) exceeded the 48 MiB of a same-day 27B run with Chrome and PyCharm closed; the open desktop is one untraced candidate. Boot-to-ready times (168 s and 399 s) are omitted from the comparison table because they include unrecorded persistent compile-cache misses and do not measure backend cost.
+At least 1,027 MiB of 32,624 stayed free (1 s sampling) with zero faults. Peak GTT (279 and 180 MiB) exceeded the 48 MiB of a same-day 27B run with Chrome and PyCharm closed (open desktop untraced). Boot times (168 s and 399 s) are omitted from the main table because they include unrecorded persistent compile-cache misses.
 
-## Why it happens: the default backend expands all 256 experts on every step
+## Why It Happens: EMULATION Expands All 256 Experts Every Step
 
-Image code reading explains the mechanism and model-config arithmetic bounds its cost; the flag test matched the direction but beat the size estimate.
+Reading Sly 1.9.1 (vLLM 0.32.0, not diffed upstream) showed why this checkpoint stalls. Sly's custom W4A8 kernels accelerate dense layers only; MoE layers enter `oracle/mxfp4.py`, which ranks MXFP4-activation backends ahead of BF16-activation ones. Native MXFP4 kernels (`AITER` for `gfx950`, `CUTLASS` for CUDA) reject `gfx1201`, so `EMULATION` wins auto-selection (`Using 'EMULATION' Mxfp4 MoE backend` / `This will dequantize weights on the fly`).
 
-**Which setups land on `EMULATION`.** The checkpoint requests MXFP4 weights and activations. vLLM's MXFP4 selector checks MXFP4-activation backends ahead of BF16-activation ones, and both native MXFP4 kernels ahead of `EMULATION` (AITER on Instinct gfx950, CUTLASS on CUDA) reject gfx1201; `EMULATION` registers as an MXFP4-activation backend and wins auto-selection (`Using 'EMULATION' Mxfp4 MoE backend` / `This will dequantize weights on the fly`). Other formats or GPUs take different paths.
+Every forward pass across all 40 layers, `EMULATION` dequantizes all 256 experts to BF16 one layer at a time, runs Triton fused-MoE, and discards the buffer. From `config.json` (hidden size 2048, expert width 512, 3 matrices per expert — gate, up, down — 256 experts, 40 layers):
 
-**What `EMULATION` does per step.** On every forward pass across all 40 layers, `EMULATION` dequantizes all 256 experts to a transient BF16 buffer one layer at a time, runs Triton fused-MoE, and discards the copy. It requires ~96 GB of memory *traffic* per step regardless of routed experts or context depth.
-
-**The arithmetic** (`INFERRED` from `config.json`: hidden size 2048, expert width 512, 3 matrices per expert — gate, up, down — 256 experts, 40 layers):
-
-| Item per forward pass | Estimate |
+| Item per Forward Pass (derived unless noted) | Estimate |
 |---|---:|
 | BF16 bytes written by dequantization, 40 layers (1.61 GB/layer) | 64.4 GB |
 | Packed 4-bit weights and scales read | ~17.1 GB |
-| BF16 expert bytes read by GEMM: 8 verify tokens (1 + 7) touch ~57 of 256 experts/layer, 22%, if independent | ~14.5 GB |
-| **Total** | **~96 GB** |
-| Time at 640 GB/s memory bandwidth (`CLAIMED`, press listings), 100% efficiency | ~150 ms |
-| Measured step time at 10k (`INFERRED` from measured rates and counters) | ~173 ms |
+| BF16 expert bytes read by GEMM: 8 verify tokens (1 + 7) touch ~57 of 256 experts/layer (22%) if independent | ~14.5 GB |
+| **Total memory traffic per forward pass** | **~96 GB** |
+| Floor at 640 GB/s press-listed memory bandwidth, 100% efficiency | ~150 ms |
+| Derived 10k step time (2.88 ÷ 16.6) | ~173 ms |
 
-(Computing 57.4/256 × 64.4 GB gives 14.4 GB vs 14.5 GB in the diagnosis report, leaving ~96 GB unchanged.) Sitting just below the ~173 ms 10k step (~23 ms overhead, near `triton_unfused`'s ~27 ms step; `INFERRED` arithmetic, not a profile) fits a bandwidth floor, alongside flat decode (15.4–16.6 tok/s) and prefill amortized across thousands of prompt tokens.
+(Recomputing 57.4 ÷ 256 × 64.4 GB gives 14.4 GB vs ~14.5 GB from rounding, leaving ~96 GB unchanged.) Sitting just below the ~173 ms step (~23 ms overhead, near `triton_unfused`'s ~27 ms step) matches a bandwidth floor, explaining flat decode (15.4–16.6 tok/s) and fast amortized prefill.
 
 ![Paired horizontal bars, three rows for 10k, 50k and 100k. Default backend steps of about 173, 187 and 182 milliseconds, with a line at 150 across all rows marking the estimated expansion floor; triton_unfused steps of about 27, 32 and 44 milliseconds.](img/F4.svg)
 
-> **Figure F4.** Estimated decode step time (`INFERRED`: run-wide tokens per step ÷ mean decode rate), with a ~150 ms reference line for full-efficiency 640 GB/s expert expansion across all depths (`INFERRED`, not a profile). `EMULATION` stays flat while `triton_unfused` grows with context.
+> **Figure F4.** Estimated decode step time (run-wide tokens/step ÷ mean decode) vs the ~150 ms full-efficiency 640 GB/s expansion floor at every depth (analytical estimate, not a profile).
 
-**Why the flag helps.** `triton_unfused` passes RDNA's device check and accepts SiLU, but not MXFP4 activations, so vLLM logs `Falling back to 'TRITON_UNFUSED' with BF16 activations`. Our reading (`INFERRED`, unprofiled) is that it dequantizes only routed experts from 4-bit weights. Removing the fixed expansion makes context-dependent work visible (~27 ms step at 10k vs ~44 ms at 100k, `INFERRED`), narrowing the speedup from 6.6× to 4.2×.
+Setting `--moe-backend triton_unfused` passes RDNA's device gate and accepts `SiLU`, though not MXFP4 activations (`Falling back to 'TRITON_UNFUSED' with BF16 activations`). By code inspection, it dequantizes only routed experts, exposing depth-dependent KV work (~27 ms at 10k vs ~44 ms at 100k) and beating our initial diagnosis prediction of 40–60 ms steps and 40–80 tok/s decode.
 
-**Prediction, then test.** Our diagnosis report proposed this flag first and predicted 40–60 ms steps and 40–80 tok/s decode; the test hit about 27 ms and 110.2 tok/s at 10k.
+## When a Different 35B Stack Reached ~200 tok/s (and Corrected Our Verdict)
 
-## A different 35B stack did reach ~200 tok/s on this card at 10k and 50k
+Our ~200 tok/s goal was a stopping target (roughly double a dense 27B baseline omitted due to cross-report conflicts), not a card ceiling. On 2026-11-04, an early deep-dive projected 110–170 tok/s and a follow-up report saw no 35B candidate near ~200 tok/s — also miscalculating Qwen's 10k step as 37 ms instead of ~27 ms (where 200 tok/s needs ~5.4 tokens/step vs 2.95 measured; we stopped tuning Qwen there).
 
-The ~200 tok/s figure was our stopping target (`CLAIMED`: a goal, not a limit; roughly double a dense 27B baseline omitted because three reports disagree on it). On 2026-11-04, an earlier deep-dive projected 110–170 tok/s (`INFERRED`) and a follow-up configuration report initially found no 35B candidate near 200 tok/s; at Qwen's corrected ~27 ms 10k step (revised from 37 ms), 200 tok/s needs ~5.4 tokens per step vs 2.95 measured (`INFERRED`), and we stopped tuning Qwen there rather than proving a ceiling.
-
-A same-day run overturned that wider verdict: `keptn/ornith-1.5-35b-a3b-w4a8` on native Radiance 1.16.0 (built-in 3-token MTP head, same card, 210 W cap and probe) decoded at **219.8, 205.0 and 174.5 tok/s** and prefilled at 13,059, 8,029 and 5,301 tok/s at 10k, 50k and 100k (`INFERRED`, client-clock rates recomputed from measured times as for vLLM; Appendix B). That cleared the target at 10k and 50k. Our follow-up report now carries a dated correction recording this missed single-card configuration and the 37 → 27 ms fix. This does **not** show Radiance beats vLLM: model, engine, weight format, activations and drafter all changed together, and Ornith's coding quality is untested.
+Later on 2026-11-04, `keptn/ornith-1.5-35b-a3b-w4a8` on native Radiance 1.16.0 (built-in 3-token MTP, same R9700, 210 W cap, same probe) reached **219.8, 205.0, and 174.5 tok/s** decode and **13,059, 8,029, and 5,301 tok/s** prefill at 10k, 50k, and 100k (derived client-clock rates, Appendix A). That cleared ~200 tok/s at 10k and 50k and prompted a dated correction in our follow-up report. It does **not** prove Radiance beats vLLM: model, engine, weights, activations, and drafter all changed together, and Ornith's coding quality is untested.
 
 ![Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0: dot plot of nine requests at 10k, 50k and 100k tokens of context, on an axis from 140 to 240, with mean ticks at 219.8, 205.0 and 174.5 tokens per second and a line at the 200 tokens-per-second target.](img/F5.svg)
 
-> **Figure F5.** Ornith-1.5-35B-A3B w4a8 on native Radiance 1.16.0 (3-token MTP head): individual requests (hollow dots) and means of 3 (219.8, 205.0, 174.5 tok/s; `INFERRED` client-clock rates from measured times, Appendix A). Axis runs 140–240 tok/s (not Figure F1's scale); vertical line marks the ~200 tok/s target (`CLAIMED`), not a card limit. Model, engine, format, activations and drafter all differ from Figure F1.
+> **Figure F5.** `keptn/ornith-1.5-35b-a3b-w4a8` on native Radiance 1.16.0 (3-token MTP): requests and means of 3 (derived client-clock rates, Appendix A). Axis runs 140–240 tok/s (unlike Figure F1); line marks the ~200 tok/s target, not a card limit. Model, engine, weights, activations, and drafter all differ from Figure F1.
 
-## Where the flag loses or does nothing
+## Where the Flag Loses — and What to Run
 
-- **Prefill and short replies.** TTFT rose at every depth (1.77 → 2.05 s at 10k, 26.63 → 30.85 s at 100k), so cold-prompt replies under about 88 tokens at 100k (`INFERRED`) lose on total time.
-- **Long cold prompts.** At 100k with a 256-token reply, total time fell only 1.2× (43.1 → 34.7 s, `INFERRED`).
-- **Arithmetic precision.** Experts run BF16 activations instead of the checkpoint's calibrated MXFP4; output impact is unmeasured.
-- **The ~200 tok/s target (`CLAIMED`).** Best measured here was 110.2 tok/s at 10k; we stopped tuning there, not a proven limit.
-- **Multi-token prediction.** Not tried with this flag on Qwen; on Ornith 1.5 MXFP4 (unquantized BF16 head experts), `triton_unfused` failed to load (`not supported for unquantized MoE`), as did `triton` and `aiter` across three boots. Upstream vLLM also comments `"TRITON_UNFUSED has bug with MTP support"` on non-ROCm paths (unrelated to our load error).
-- **Endorsement.** Neither AMD nor vLLM recommends this flag on RDNA4; a community `Capicua25x` Hugging Face model card does (`CLAIMED`), and our launcher profile keeps `EMULATION` by default.
+- **Short replies and cold prefill:** TTFT rises (1.77 → 2.05 s at 10k; 26.63 → 30.85 s at 100k), losing on total time below ~7, ~53, or ~88 tokens and yielding only 1.2× at 100k for 256 tokens (43.1 → 34.7 s).
+- **Unverified BF16 activations:** The single sanity prompt ("What is 17*23?" and reversing a string) reached 391 and `s[::-1]` before hitting its 300-token cap mid-thought with no final answer.
+- **MTP incompatibility and no vendor endorsement:** Untested on Qwen here, and failed across three boots on `Ornith 1.5 MXFP4` (`not supported for unquantized MoE` on `triton_unfused`; `triton` rejects `SiLU`; `aiter` rejects ROCm RDNA4; upstream comments `"TRITON_UNFUSED has bug with MTP support"` on non-ROCm paths). Neither AMD nor vLLM recommends it (only a `Capicua25x` card does), so our launcher keeps `EMULATION` by default.
 
-## What we have not proven, and what each gap changes
+**Practical recommendation** (32 GB RDNA4 running `amd/Qwen3.5-35B-A3B-MXFP4` on Sly 1.9.1 / vLLM 0.32.0, 10k–100k, concurrency 1):
 
-- **Correctness of `triton_unfused`.** Only one sanity prompt ran (`"What is 17*23?"` and reversing a string): reasoning reached 391 and `s[::-1]` before hitting the 300-token limit mid-thought, with no final answer. *What it changes:* treat this as a speed result until greedy token-agreement or graded coding tasks run against `EMULATION`.
-- **Drafter only.** Both runs used DFlash (8 tokens/step); ungraphed no-drafter runs cannot isolate backend cost. *What it changes:* single-token decode speedup is unmeasured here, though `Capicua25x` reports the same pattern without a drafter (`CLAIMED`, Appendix C).
-- **Concurrency 1.** Sequential requests. *What it changes:* batching shares `EMULATION`'s fixed per-pass cost across users, narrowing the decode gap while prefill cost stays (`INFERRED`); test at target concurrency.
-- **Three depths.** Repo rules require four depths to fit a curve, so nothing is projected past 100k. *What a fourth depth adds:* whether `triton_unfused` keeps slowing past 100k (110.2 → 67.3 vs flat `EMULATION`) in 200k-token sessions.
-- **256-token replies.** *What it changes:* longer replies move total-time gains closer to the decode ratio than 1.2–3.9× (`INFERRED`).
-- **Cold prompts.** *What it changes:* on cached multi-turn sessions, prefill cost hits only new tokens (`INFERRED`); prefix reuse is untested here.
-- **Three requests per depth, one boot.** *What it changes:* wide spread in two cells leaves uncertainty in the means (Appendix A).
-- **One model, image and card.** Check the server log on any other checkpoint, vLLM build or GPU.
-- **Shared desktop.** Chrome and PyCharm were open. *What we checked:* at least 1,027 MiB VRAM stayed free with zero GPU faults; GTT peaked at 279 and 180 MiB (vs 48 MiB on a closed-desktop 27B run), cause untraced.
+1. **Grep the boot log:** `Using 'EMULATION' Mxfp4 MoE backend` and `This will dequantize weights on the fly` confirm full-expert expansion.
+2. **Set `--moe-backend triton_unfused` for DFlash replies over ~90 tokens:** Confirm `Falling back to 'TRITON_UNFUSED' with BF16 activations`; expect 110.2 vs 16.6 tok/s at 10k (67.3 vs 15.8 at 100k), larger KV capacity, and slower prefill (losing below ~7 / ~53 / ~88 tokens). **Without DFlash,** include 1 in `cudagraph_capture_sizes` (do not start at 8 or `Capturing CUDA graphs (FULL): 0it` runs ungraphed), and do not expect 110.2 tok/s.
+3. **Run greedy token-agreement checks before production** against `EMULATION` on your own prompts.
+4. **Measure concurrency > 1 directly;** batching shares `EMULATION`'s fixed expansion cost across users while prefill penalties remain.
+5. **Do not expect ~200 tok/s on this vLLM stack as tested** (best measured: 110.2 tok/s at 10k). Only `Ornith 1.5 w4a8` on Radiance 1.16.0 reached that range here (219.8 / 205.0 / 174.5 tok/s, quality untested); raise `--gpu-headroom-mib` above its 96 MiB default (113 MiB free at peak before Chrome/GNOME Shell crashed; higher headroom is unmeasured and trims KV).
 
-## Recommendation
+## Limits & Open Questions
 
-For a 32 GB RDNA4 card running `amd/Qwen3.5-35B-A3B-MXFP4` on Sly 1.9.1 (vLLM 0.32.0) with DFlash, concurrency 1 and 10k–100k prompts:
+- **Correctness unverified (300-token cap mid-thought).** *Impact:* speed-only until greedy parity or coding suites run vs `EMULATION`.
+- **DFlash-only (8 tokens/step; no-drafter/MTP ungraphed at `0it`).** *Impact:* single-token speedup is unmeasured here (`Capicua25x` claims 92.5 DFlash vs 60.5 plain on two cards, Appendix C).
+- **Concurrency 1.** *Impact:* batching narrows the decode gap; measure target load.
+- **Three depths only (10k, 50k, 100k).** *Impact:* four depths are required to fit a curve, so nothing is projected toward 200k-token sessions (`triton_unfused` drops 110.2 → 67.3).
+- **Cold unique prompts, 256-token replies.** *Impact:* prefix-cached turns amortize prefill over new tokens only; longer replies approach the decode ratio vs 1.2–3.9×.
+- **Three requests/depth, one boot, shared desktop, one model/build/GPU.** *Impact:* temp 1.0 spread remains in two cells (Appendix A); at least 1,027 MiB stayed free with zero GPU faults while GTT (279 / 180 vs 48 MiB closed-desktop 27B) is untraced; check logs on other checkpoints or builds.
 
-1. **Check the MoE backend log.** `Using 'EMULATION' Mxfp4 MoE backend` means every step dequantizes all experts.
-2. **Set `--moe-backend triton_unfused` if replies exceed about 90 tokens.** Expect 110.2 instead of 16.6 tok/s decode at 10k and 67.3 instead of 15.8 at 100k (with DFlash), slower prefill and a larger KV pool; cold prompts with replies under about 7 tokens at 10k or 88 at 100k lose on total time (`INFERRED`). If running **without** DFlash, make sure `cudagraph_capture_sizes` includes `1` (do not start at `8`) and do not expect the DFlash-multiplied `110.2 tok/s`.
-3. **Verify output before production use.** Activations switch from 4-bit to BF16; run greedy token-agreement checks against `EMULATION` on your prompts.
-4. **Measure multi-user concurrency directly;** batching should narrow the decode gap.
-5. **Do not count on ~200 tok/s (`CLAIMED`) from this stack as tested** (best measured: 110.2 tok/s at 10k, unoptimized further). Only Ornith 1.5 w4a8 on native Radiance 1.16.0 reached that range here (219.8 and 205.0 tok/s at 10k and 50k, 174.5 at 100k, `INFERRED`, quality untested); if you run native Radiance alongside a desktop, raise `--gpu-headroom-mib` above its default of 96 (which left only 113 MiB free at peak before Chrome and GNOME Shell crashed; higher headroom is unmeasured and reduces KV capacity).
+## Methodology, Hardware & Disclosures
 
-## Reproduce
+Every number was directly measured on our R9700 unless noted in plain English as derived, estimated, or press-listed/vendor-claimed, and maps to committed campaign logs and the repository's number ledger.
 
-The full benchmark repository is public at [dp-craft/r9700](https://github.com/dp-craft/r9700); stack details, recorded commands and flags (Appendix B), and all per-request values with row labels (Appendix A) are also inline. Campaign [`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly) holds the raw files under `results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-k7/results.jsonl` and `.../dflash-unfused/results.jsonl`.
+| Layer | Specification |
+|---|---|
+| **GPU & Host** | Self-purchased AMD Radeon AI PRO R9700 (`gfx1201`), 32,624 MiB VRAM (32 GB class), 210 W cap (vs 300 W default), Ubuntu 24.04, kernel 7.0.0-38-generic, ROCm 10.1, `powersave`, PCIe 8 GT/s x16 |
+| **Engine** | `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (`sha256:9744caf31e96…`, vLLM 0.32.0), `--max-model-len 262000`, `--gpu-memory-utilization 0.93`, `fp8` KV, `HIP_FORCE_DEV_KERNARG` unset (0 faults; workaround forthcoming) |
+| **Models & Probe** | `amd/Qwen3.5-35B-A3B-MXFP4@2e19c657` + `z-lab/Qwen3.5-35B-A3B-DFlash@52cb554b` (6-layer drafter, 7 draft tokens, Cactus δ 0), chat template, thinking on, temp 1.0, 256 gen tokens, concurrency 1 |
 
-Measurement rules and the GPU memory-fault workaround (`HIP_FORCE_DEV_KERNARG`) will be covered in forthcoming articles in this series.
+One boot per backend, one warm-up before 10k, 3 cold sequential requests/depth (0 cached tokens), 1 s VRAM/GTT sampling, and client-clock definitions (`TTFT`, `Prefill = prompt ÷ TTFT`, `Decode = (generated − 1) ÷ (total − TTFT)`); draft length 7 (from 27B profile), 210 W cap, governor, and PCIe stayed fixed, and three ungraphed runs (`Capturing CUDA graphs (FULL): 0it`) were excluded.
+
+**Disclosure:** Self-purchased hardware by Peter Dajka (`dp-craft`), zero affiliation with AMD, vLLM, Sly, or model publishers. Independent harnesses, analysis, and conclusions; LLM-assisted drafting used committed reports in [dp-craft/r9700](https://github.com/dp-craft/r9700), with full human verification, editing, and ownership by Peter Dajka.
 
 ## Corrections
 
 None yet.
+
+## Reproduce
+
+Public repo: [dp-craft/r9700](https://github.com/dp-craft/r9700). Campaign [`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly) holds `results/2026-11-04-1557-35b-perf-10k-50k-100k/dflash-k7/results.jsonl` and `.../dflash-unfused/results.jsonl`; Appendices A–B list every request and exact commands/flags. Measurement rules and `HIP_FORCE_DEV_KERNARG` are covered in forthcoming articles.
 
 ---
 
@@ -372,9 +292,3 @@ All `CLAIMED`; different setup, not comparable one-to-one with ours.
 - **CUDA graph:** a recorded sequence of GPU kernel launches replayed as one, which removes per-launch overhead (the
   name is kept on AMD GPUs).
 - **GTT:** system memory the GPU can map; use above the idle baseline signals VRAM pressure.
-
----
-
-*Provenance.* Campaign `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly` (runs 2026-11-04 15:57 and 17:30) and
-its write-up of 2026-11-04 17:46; diagnosis and follow-up research reports of 2026-11-04. Engine image
-`ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (vLLM 0.32.0).

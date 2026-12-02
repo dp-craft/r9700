@@ -2,17 +2,17 @@
 
 One vLLM flag took a 35B-A3B MXFP4 MoE model from 16.6 to 110.2 tok/s decode at 10k context on a single AMD Radeon AI PRO R9700.
 
-The card was the same in both runs. vLLM's default MoE backend for this MXFP4 checkpoint, EMULATION, expands every expert of every layer to BF16 on every step, so a model that routes each token to a few experts paid for all of them each time. Adding --moe-backend triton_unfused avoids that path, cutting decode step time about 6.5× (6.6× decode tok/s at 10k with the drafter). The mechanism comes from reading the code; the speed-up is measured.
+vLLM's default MoE backend for this MXFP4 checkpoint, EMULATION, expands every expert of every layer to BF16 on every step, so routing a few experts still paid for all of them. Adding --moe-backend triton_unfused avoids that path, cutting 10k decode step time about 6.5× (6.6× decode tok/s with the drafter). Mechanism comes from reading the code; speed-up is measured.
 
-To see whether you are on that path, search the server log for: Using 'EMULATION' Mxfp4 MoE backend
+Check your server log for: Using 'EMULATION' Mxfp4 MoE backend
 
-The gain narrows with context, and prefill gets slower with the flag, so it is not a free switch. We print all three depths in the article, every request, and the reply length at which the flag starts to pay.
+The gain narrows with context and prefill slows with the flag, so it is not a free switch. We print all three depths, every request, and the break-even reply length.
 
-Caveat: the faster backend runs BF16 activations instead of the checkpoint's quantized ones, and its single sanity prompt hit the 300-token limit mid-thought with no final answer. Treat it as a speed result until a greedy token-agreement check against the default is done; the article says what that check is.
+Caveat: the faster backend runs BF16 activations instead of the checkpoint's quantized ones, and its single sanity prompt hit the 300-token cap mid-thought with no final answer. Treat it as a speed result until greedy token-agreement parity is checked.
 
-The article also notes a different 35B setup on native Radiance that cleared our decode target on this card at 10k and 50k context (different model, engine, quant and drafter; coding quality untested).
+The article also notes a different 35B setup on native Radiance that cleared our decode target at 10k and 50k context (different model, engine, quant, drafter; quality untested).
 
-Setup: a community vLLM build for RDNA4 (Sly 1.9.1, vLLM 0.32.0), amd/Qwen3.5-35B-A3B-MXFP4 with a speculative-decoding drafter (DFlash), one request at a time, power cap 210 W, cold prompts, mean of 3 requests per depth.
+Setup: Sly 1.9.1 (vLLM 0.32.0), amd/Qwen3.5-35B-A3B-MXFP4 with DFlash, one request at a time, 210 W cap, cold prompts, mean of 3 requests per depth.
 
 Full stack, commands, and per-request JSONL data: https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/
 

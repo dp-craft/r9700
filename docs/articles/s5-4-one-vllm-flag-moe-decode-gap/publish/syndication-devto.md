@@ -1,5 +1,5 @@
 ---
-title: "One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode on one AMD R9700 (6.6× at 10k context)"
+title: "One vLLM Flag Took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s on One AMD R9700"
 published: false
 description: "On one AMD Radeon AI PRO R9700 (32 GB), vLLM's default EMULATION MoE backend expands all 256 experts to BF16 on every step. Setting --moe-backend triton_unfused lifted decode from 16.6 to 110.2 tok/s at 10k (6.6×) and 15.8 to 67.3 tok/s at 100k (4.2×), at a 13.7–21.5% prefill cost."
 tags: vllm, rocm, amd, localllm
@@ -11,7 +11,7 @@ cover_image: https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-
 
 **On this setup vLLM's default MoE backend for an MXFP4 checkpoint expands every expert to BF16 on every step, and that was the limit. The speed result is measured with a speculative-decoding drafter, one request at a time; whether the faster backend's output is correct is not yet checked.**
 
-*Dajka Péter (dp-craft) · measurements taken 2026-11-04*
+*Peter Dajka (dp-craft) · measurements taken 2026-11-04*
 
 **Stack:** AMD Radeon AI PRO R9700 (RDNA4, gfx1201, 32 GB; 32,624 MiB reported), board power cap 210 W, PCIe 8 GT/s x16, CPU governor `powersave` · Ubuntu 24.04, kernel 7.0.0-38-generic, ROCm 10.1 · image `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (`sha256:9744caf31e96…`, vLLM 0.32.0) · `amd/Qwen3.5-35B-A3B-MXFP4@2e19c657` + drafter `z-lab/Qwen3.5-35B-A3B-DFlash@52cb554b` (7 draft tokens, lossless acceptance) · `--max-model-len 262000`, `--gpu-memory-utilization 0.93`, fp8 KV cache, concurrency 1, cold prompts, 256 generated tokens, mean of 3 requests per depth.
 
@@ -46,4 +46,4 @@ For all 5 figures, break-even curves, per-request Appendix A rows, and exact lau
 
 ---
 
-*© 2026 Dajka Péter (dp-craft). All rights reserved. Links and brief attributed quotes are permitted; reproducing, republishing, or commercial use without prior written permission is prohibited.*
+*© 2026 Peter Dajka (dp-craft). All rights reserved. Links and brief attributed quotes are permitted; reproducing, republishing, or commercial use without prior written permission is prohibited.*

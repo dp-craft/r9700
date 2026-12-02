@@ -1,4 +1,4 @@
-# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01)
+# Notes — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01; v2 human-first rewrite 2026-12-02)
 
 ## Gate
 
@@ -12,8 +12,7 @@ is a publishing decision per plan §7 ("not a visual dependency"), so the draft 
 - **Data access while the repo is private:** private variant of plan §2.4. The article prints the stack line,
   launcher and probe commands, row labels, campaign stamp and every request's values (Appendix A), and says the data
   is not public yet. No "every number links to its row".
-- **Drafting workflow and disclosure:** a disclosure block under the stack line with the §2.8 elements; hardware
-  source and editor are `[OWNER: …]` placeholders; it states that an LLM agent drafted from the owner's reports.
+- **Drafting workflow and disclosure:** originally drafted with owner-identity placeholders in the screen-1 disclosure block; resolved in final publication prep (`Peter Dajka / dp-craft`, self-purchased hardware, zero affiliation, public `https://github.com/dp-craft/r9700`) and moved to `## Methodology, Hardware & Disclosures` in v2.
 - **`MEASURED` declared once per section (§2.4):** used in Results ("All figures in this section are `MEASURED` …
   unless tagged") and in the key-table lead-in. Pending owner approval (exception to iron rule 1 for articles).
 - **G10:** not needed for this post; its image is a chart (F1p). Since the figures.json pass (2026-11-24) F1p is the
@@ -417,8 +416,16 @@ article's `img/` was not written and is stale against the spec until the main se
   - Tightened `"Why it matters"` overlap with Appendix D, MTP bullet (`three boots` + source comment), Method's `"What was discarded"` paragraph, prose across Setup/Method/Results/Why-it-happens/Limits/Recommendation/Reproduce, shrunk Corrections to `"None yet."`, trimmed Appendix C to `Capicua25x` only, and tightened Appendix D to 6 terms not already defined inline (`Hybrid model` dropped).
   - Removed `2026-09-12` and `16:30`/`17:02` from the Provenance footer.
 - **Owner-approved edits applied:**
-  - **Decision 2 (speed-only):** removed `[OWNER: run it before publishing, or keep ...]` near the correctness limit while retaining the speed-only correctness caveats in subtitle, Summary, Limits, Recommendation, and `post.md`.
+  - **Decision 2 (speed-only):** removed the earlier draft placeholder near the correctness limit while retaining the speed-only correctness caveats in subtitle, Summary, Limits, Recommendation, and `post.md`.
   - **Missing S1.1 / S5.2 links:** replaced `[METHOD-ARTICLE-LINK]` and the next-article references in Reproduce and the stack line with plain `"forthcoming"` text (no placeholder brackets or planning IDs).
-  - Kept the 3 personal-identity `[OWNER: ...]` markers (byline name, hardware/affiliation disclosure, editor line) and `<ARTICLE-LINK>` in `post.md` untouched.
+  - Kept the 3 personal-identity placeholders (byline name, hardware/affiliation disclosure, editor line) until publication prep resolved them (`Dajka Péter / dp-craft`, `Peter Dajka`).
 - **Ledger (`sources.md`):** removed rows `#34`, `#74`, `#82`–`#86`, `#88`, `#90`–`#93`, `#99`, `#102`, `#111`–`#112`, `R11` (and `0912` abbreviation); removed `32,511 of 32,624 MiB` from `#89` (leaving `113 MiB free at peak`); copied `#34`'s source/provenance into `#114` (`32`, Appendix D). No remaining number's value, rounding, or provenance changed.
 - **Checks:** `python3 docs/articles.py check docs/articles/s5-4-one-vllm-flag-moe-decode-gap` → `OK: 0 errors, 0 warnings` (`OWNER markers 3`); `python3 bench/core/figures.py check --spec docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json` → `OK (nothing written)`.
+
+## Version 2 rewrite (2026-12-02 — human-first essay pass)
+
+- **Metadata:** `version: 2`, `updated: 2026-12-02`, `published: none`.
+- **Structure & Screen 1:** Replaced the screen-1 stack wall, top disclosure blockquote, `## Summary`, `> Where we started`, `## Why it matters`, `## Setup`, and `## Method` telemetry blocks with: `# One vLLM Flag Took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s on One AMD R9700`, subtitle, byline `*Peter Dajka · 2026-12-02 · independent, self-purchased hardware*`, 3 short narrative paragraphs, and ONE 6-row Unified Key Results Table naming `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` with uniform columns across `10k` / `50k` / `100k`.
+- **Body flow & readability:** Followed cause-and-effect order (`Decode Jumped 6.6× at 10k and 4.2× at 100k` + `F1` → `Prefill Slowed at Every Depth, Moving Break-Even to 7–88 Tokens` + `F2`/`F3` → `KV Capacity Grew by Nearly Half with Over 1 GiB VRAM Free` → `Why It Happens: EMULATION Expands All 256 Experts Every Step` + `F4` → `When a Different 35B Stack Reached ~200 tok/s (and Corrected Our Verdict)` + `F5` → `Where the Flag Loses — and What to Run`), preserving all 5 rendered SVG figures (`img/F1.svg`–`img/F5.svg`), verbatim alt texts, exact log grep strings, and the non-DFlash `cudagraph_capture_sizes` (`1`, not `8`) warning.
+- **Provenance & clutter cleanup:** Stripped all inline uppercase `MEASURED` / `INFERRED` / `CLAIMED` tags and ordinary-number backticks from body prose, using plain-English qualifiers (`derived from unrounded means`, `estimated`, `press-listed`). Moved provenance policy (`"the repository's number ledger"`, never literal `sources.md`), compact hardware/stack table, workload/discarded-runs method note, and full Disclosure into bottom `## Methodology, Hardware & Disclosures`, followed by `## Corrections`, `## Reproduce`, and verbatim `## Appendix A`–`D`.
+- **Ledger & manifest sync:** Added `V1` (`2026-12-02`) and `V2` (`~143k` / `~1.5 GiB` KV footprint derivation) to `sources.md`; synced `figures.md` section pointers and `post.md` (`1,450` chars / `226` words, 0 backticks, 0 `INFERRED` tags, 2 hashtags, canonical URL `https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/`). Zero owner-identity placeholders and zero link placeholders remain (`article.md` body: `2,687` words, appendices: `1,301` words, numbers checked: `356`; `articles.py check --publish`: `OK: 0 errors, 0 warnings`).

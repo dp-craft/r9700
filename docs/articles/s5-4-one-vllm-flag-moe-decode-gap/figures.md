@@ -1,4 +1,4 @@
-# Figures — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; figure-review pass 2026-11-24; tool-fix pass 2026-11-24)
+# Figures — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; v2 rewrite sync 2026-12-02)
 
 Revise pass: walked every Results subsection, the method and "Why it happens" under the no-quota rule. Added F3
 (break-even reply length) and F4 (step time per depth); the Ornith verdict figure moved from F3 to F5 because the
@@ -36,6 +36,8 @@ texts and captions with the new drawing: F2 gained three annotations (+0.28 / +2
 and F5 lost "dashed line"; F1's `expect` uses the true minus. `figures.py check` exit 0 (F1 18, F2 9, F3 9, F4 6, F5 3
 expect matches); re-rendered into `img/` on 2026-12-01 (`figures.py render --png`, exit 0, all `expect` matched); all five are `ready` and current.
 
+**Version 2 sync (2026-12-02):** `article.md` rewritten to the human-first essay format (`version: 2`). All five rendered SVG figures (`img/F1.svg`–`img/F5.svg`) and the post image (`img/F1-feed-1080x1080.png`) remain untouched and `ready` with their verbatim alt texts preserved; figure captions in `article.md` use plain-English qualifiers (`derived from unrounded means`, `analytical estimate`) with section references updated below.
+
 Rules checked against plan §3 (C1–C20). All paths below were checked with `ls` on 2026-11-24.
 
 Common data root: `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1557-35b-perf-10k-50k-100k/`
@@ -51,8 +53,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F1 — hero: the flag A/B at three depths, with the prefill cost
 
-- **Used in:** article.md, Results § "Decode rose 6.6× at 10k and 4.2× at 100k with one flag" (and referenced from the
-  key table); the post uses the phone variant F1p.
+- **Used in:** article.md, § "Decode Jumped 6.6× at 10k and 4.2× at 100k" (and referenced from the Unified Key Results Table); the post uses the phone variant F1p.
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F1.svg`; embedded in article.md. Spec: form `paired_bars` (two panels: decode, prefill cost; rep dots; ratio annotation derived
   with `ratio`, `expect` 6.6×), feed variant `feed-1x1` (10k, decode panel only) for the post image, `article_png`.
   Command: `python3 bench/core/figures.py render --spec docs/articles/s5-4-one-vllm-flag-moe-decode-gap/figures.json --png` (run by the main session 2026-11-24; this writer did not run it). Spec `figures.json` F1; statistic `mean` of `kind=request` rows, `rounding: half_up` (3678.5 →
@@ -93,7 +94,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F2 — where a request's time goes: prompt vs generation
 
-- **Used in:** article.md, Results § "Prefill slowed at every depth, shrinking the whole-request gain from 3.9× to 1.2×".
+- **Used in:** article.md, § "Prefill Slowed at Every Depth, Moving Break-Even to 7–88 Tokens".
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F2.svg`; embedded in article.md. Spec: form `stacked_split`: segments `ttft_s` (mean, grey) and derived `gen_time` (mean of
   total_s − ttft_s per row, INFERRED, drawn lighter); measured `total` = mean `total_s` (the tool checks that the
   segments add up to it), totals printed with `expect`. Segment values are not printed. Since the tool-fix pass three
@@ -122,8 +123,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F3 — when the flag pays: total request time against reply length
 
-- **Used in:** article.md, Results § "The flag won total time at every depth once a reply passed about 7, 53 or 88
-  tokens". Added in the revise pass (the reader review asked for the break-even; it is a crossing point, so a figure).
+- **Used in:** article.md, § "Prefill Slowed at Every Depth, Moving Break-Even to 7–88 Tokens" (break-even crossing). Added in the revise pass (the reader review asked for the break-even; it is a crossing point, so a figure).
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F3.svg`; embedded in article.md. Spec: form `crossing`: panel 0 derived `rate_model` (mean `ttft_s`, mean `client_decode`,
   n 1–256), panel 1 measured mean `total_s` drawn at n = 256 with `expect`; three `crossing` annotations with
   `expect` 7 / 53 / 88 (computed 6.56 / 53.47 / 88.39). The model's T(256) values (17.1 / 27.0 / 42.7, 4.4 / 16.0 /
@@ -155,7 +155,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F4 — time per decode step, per depth
 
-- **Used in:** article.md, "Why it happens", after the arithmetic table. Added in the revise pass: the flat `EMULATION`
+- **Used in:** article.md, § "Why It Happens: EMULATION Expands All 256 Experts Every Step", after the arithmetic table. Added in the revise pass: the flat `EMULATION`
   step against the growing `triton_unfused` step is the pattern behind both "a fixed per-pass cost" and "the gain
   narrows with depth", and it was only in a key-table column.
 - **Status:** `ready` — rendered 2026-11-24 by the main session (`figures.py render --png`, exit 0, every `expect` matched) as `img/F4.svg`; embedded in article.md. Spec: form `paired_bars` (one panel), derived `step_ms` = 1000 × tokens per step ÷ mean
@@ -182,7 +182,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## F5 — the fallen verdict: Ornith 1.5 w4a8 on native Radiance against the ~200 tok/s target
 
-- **Used in:** article.md, § "A correction to our own verdict: a different 35B did reach ~200 tok/s on this card"
+- **Used in:** article.md, § "When a Different 35B Stack Reached ~200 tok/s (and Corrected Our Verdict)"
   (moved after "Why it happens" in the revise pass; was F3).
 - **Status:** `ready` — re-rendered 2026-11-24 by the main session after owner decision 11 (reference label now
   "~200 tok/s target"; alt now ends "a dashed line at the 200 tokens-per-second target"; `figures.py render --png`,
@@ -229,7 +229,7 @@ beside 15.8. Every figure must compute the mean of `kind=request` rows (C20, G11
 
 ## Stays a table (C17)
 
-- Key table (arms × depths, provenance column).
+- Unified Key Results Table (6 rows: backends × depths; provenance policy in Methodology, Hardware & Disclosures and sources.md).
 - KV pool and memory per backend (two values per backend, per run).
 - The traffic arithmetic in "Why it happens" (`INFERRED` estimates; a chart of an estimate would read as a
   measurement). Its one comparable value, the ~150 ms floor, appears only as a labelled reference line on F4.

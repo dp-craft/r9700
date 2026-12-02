@@ -1,4 +1,4 @@
-# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01)
+# Number ledger — s5-4 "One vLLM flag" (draft 2026-11-24, revised 2026-11-24, pass 2; owner decisions 10–11 applied 2026-11-24; figure-review pass 2026-11-24; tool-fix pass 2026-11-24; condensed 2026-12-01; v2 human-first rewrite 2026-12-02)
 
 **Abbreviations.**
 `1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` ·
@@ -233,3 +233,10 @@ values for the prefill changes are now written with a true minus (same numbers).
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
 | T1 | +0.28 s / +2.85 s / +4.22 s (F2 annotations, "… prompt time with the flag (INFERRED)"); +0.28, +2.85 and +4.22 seconds (F2 alt text in article.md and `figures.json`) | the flag's extra prompt time at 10k / 50k / 100k, printed under each `triton_unfused` bar | INFERRED (difference of MEASURED means) | as R4: mean `ttft_s` of `kind=request` rows, `dflash-unfused-{10000,50000,100000}` minus `dflash-k7-{10000,50000,100000}`: 2.0538 − 1.7701 = 0.2837; 13.2546 − 10.4056 = 2.8490; 30.8467 − 26.6287 = 4.2180 | — | `figures.py check` exit 0, F2 annotations[0–2] derived `difference` match `expect` "+0.28 s", "+2.85 s", "+4.22 s"; means taken from the F3 rate_model lines of the same check (TTFT 1.77007 / 10.4056 / 26.6287 and 2.05377 / 13.2546 / 30.8467) |
+
+## Version 2 rewrite (2026-12-02) — synced metadata and ledger entries
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| V1 | 2026-12-02 | v2 rewrite date in meta block and byline | repo date | `docs/articles/s5-4-one-vllm-flag-moe-decode-gap/article.md` | — | checked on rewrite |
+| V2 | ~143k extra tokens inside ~1.5 GiB | KV capacity difference (`448,702 − 305,666 = 143,036` tokens) and approximate hybrid KV footprint | INFERRED | #20 (`448,702 − 305,666 = 143,036` tokens); hybrid fp8 KV footprint estimate from Qwen3.5 full-attention layers vs #68 (`~1.61 GB` transient BF16 expansion per layer) | — | recomputed `448,702 − 305,666 = 143,036` |
