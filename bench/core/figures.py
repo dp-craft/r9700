@@ -12,9 +12,11 @@ article folder's `img/` (or `--out`):
 
     <id>.svg            the figure on its preset (article: 640 px, theme-aware light/dark)
     <id>-feed.svg       the phone variant when the spec has `feed` (540x540 / 540x675, light only)
-    <id>-table.md       the table twin (x rows × series columns, printed values; derived items), to embed
+    <id>-table.md       the table twin (x rows × series columns, printed values; derived items), to embed; it
+                        prints the plain provenance words (PROVENANCE WORDS below)
     values.md           every printed value: text, unit, raw value, statistic or formula, n, per-row values, row
-                        labels, source file, provenance, expect result; plus each figure's alt text
+                        labels, source file, provenance, expect result; plus each figure's alt text (strict:
+                        the upper-case tags, as the spec writes them)
     sources.json        sha256 of the spec and of every input, the input's git state, the tool's git rev,
                         the outputs' sha256, preset and font; `png`: one svg2png record per PNG
     with --png:         <id>-feed-1080x1080.png / <id>-feed-1080x1350.png (each feed variant at its preset
@@ -87,7 +89,7 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                 "color": "grey",                       # stacked_split: the segment colour
                 "y_title": "request time (s)",         # crossing, panel 0 only: y-axis title (default "<label> (<unit>)"),
                 "n_title": "generated tokens n",       #   x-axis title (default "generated tokens n"; no formula added),
-                "line_label": "estimate",              #   legend "<series> (<line_label>, INFERRED)" (default "estimate")
+                "line_label": "estimate",              #   legend "<series> (<line_label>, derived)" (default "estimate")
                 "values": "ends",                      # lines: printed values ends (default) | all | none
                 "y_scale": "log",                      # lines: log | linear (default linear, zero-based)
                 "fit": {"fn": "power_law", "series": ["…"], "project_to": 163840,   # lines: see FORMS
@@ -108,10 +110,12 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                      "text": "lines cross ~{value}", "expect": "38k"}],   # lines: no x, the crossing x is computed
                                                        # derive: the value is COMPUTED (pair series of DERIVED),
                                                        # {value} {a} {b} are filled in, the tag INFERRED is added
-                                                       # if the text lacks it, `expect` is checked (exit 5).
-                                                       # Without derive the text is printed as written and needs
-                                                       # a provenance (key or tag in the text); a number in it
-                                                       # draws a warning.
+                                                       # if the text names it in neither spelling (the figure
+                                                       # prints "(derived)"), `expect` is checked (exit 5).
+                                                       # Without derive the text is printed as written (tags as
+                                                       # their plain words) and needs a provenance (key, or a tag
+                                                       # or its plain word in the text); a number in it draws a
+                                                       # warning.
     "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target", "provenance": "CLAIMED"},
              {"panel": 0, "series": "…", "x": 10000, "value": 150, "label": "floor (CLAIMED)"},
              {"panel": 0, "x": 32768, "label": "32k window", "provenance": "CLAIMED"}],
@@ -120,9 +124,10 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                                                        # with series + x: a short tick across that bar; lines: x
                                                        # without series or value = a vertical x marker. All
                                                        # thin solid --ink2 (never the INFERRED style); the label
-                                                       # gets " (<provenance>)" unless it names its tag already.
-                                                       # A tag counts as a whole word; a text naming a tag other
-                                                       # than the key, or two tags without a key: exit 2.
+                                                       # gets " (<plain word>)" unless it names its tag already
+                                                       # (either spelling). A tag or plain word counts as a whole
+                                                       # word; a text naming a tag other than the key, or two
+                                                       # tags without a key (either spelling): exit 2.
                                                        # Allowed keys (else exit 2): ITEM_KEYS — written annotation
                                                        # panel series x text provenance; derived + derive fmt
                                                        # expect; line crossing annotation panel derive fmt text
@@ -177,10 +182,10 @@ margin or on top of another label, and lists every value it prints for values.md
                  other texts, markers, reference lines and x markers; exit 6 when no spot is free). "fit":
                  {"fn": "power_law"}: y = a·x^b by least squares on (ln x, ln y) over the per-x values of each
                  fitted series ("series", default all), drawn thin and dashed over the fit range only, with a
-                 caption under the panel "<series>: exponent … · R² … (INFERRED)" (template "text" with {series}
+                 caption under the panel "<series>: exponent … · R² … (derived)" (template "text" with {series}
                  {exponent} {r2} {n} {range}); fewer than 4 x values is exit 2 (iron rule 16). "project_to": x
                  extends the fit line past the data (dashed, hollow end marker, the projected value in the end
-                 label with "(INFERRED)") and the footer gets "power-law fit over <lo>–<hi>, projected to <x>"
+                 label with "(derived)") and the footer gets "power-law fit over <lo>–<hi>, projected to <x>"
                  unless it names the range "<lo>–<hi>" already. A fit (a crossing) is drawn in a variant only when
                  the variant shows every x of its range (the two x around it). A line_crossing annotation draws a
                  dotted vertical line, a ring at the crossing and its label at the top of the plot. refs: horizontal
@@ -193,17 +198,28 @@ reference line of the panel: an outlying dot never sits between a value and its 
 is pushed across a reference line. Other panels print each value at its bar end. In a column panel a reference
 tick's label goes left of its tick when the previous row's value in the column is in its way. The overlap and
 rule-crossing checks still run on every text.
+PROVENANCE WORDS (owner 2026-12-03): one mapping, PLAIN: MEASURED -> measured, INFERRED -> derived, CLAIMED -> claimed.
+What a reader sees prints the plain word: every text drawn into the SVG/PNG (title, subtitle, labels, values,
+annotations, legend, axis titles, reference labels, footer and its key, tooltips) and <id>-table.md. A spec text
+that carries an upper-case tag as a whole word is printed with the plain word in its place. The strict tags stay
+where the fact-checker reads them: values.md, sources.json, data-provenance attributes, error messages and the
+check listing, and the spec vocabulary ("provenance": "CLAIMED"). The alt text (<desc>) is printed as written.
+Wherever a text counts as naming its tag (a label that names its tag gets no second one; one mark, one provenance:
+exit 2), either spelling counts, as a whole lower-case word for the plain one ("unmeasured" names none). An
+`expect` is compared as the reader sees it, so one written with the upper-case tag still matches.
 ONE INFERRED CONVENTION (every form): INFERRED (derived) values are drawn lighter with a dashed outline (bars,
 segments), dashed (lines) or hollow (dots); mean ticks are always solid, and measured rep dots are always solid.
-Their axis title carries "· INFERRED", and the footer gets the one key "dashed or hollow marks = INFERRED (computed,
-not measured)" when a derived panel is drawn, unless the footer already names INFERRED. Reference lines and ticks are
-written values, drawn thin and solid in --ink2, so the key never describes them; their label prints their provenance.
-Two documented exceptions (open design questions): (1) dumbbell_pair's hollow "from" / solid "to" markers encode
-the state, not the provenance: on a derived panel both stay hollow / solid although both are INFERRED (tagged
-data-provenance="INFERRED"; connector dashed, rep dots hollow, axis title "· INFERRED"), so the automatic key does
-not cover the solid "to" marker; a derived dumbbell needs a footer that names INFERRED and says every marker is
-computed. (2) crossing's y-axis title carries "· INFERRED" only when no measured panel is drawn; with measured dots
-the axis is shared and the legend tags each estimate line "(…, INFERRED)".
+Their axis title carries "· derived", and the footer gets the one key "dashed or hollow marks = derived (computed,
+not measured)" when a derived panel is drawn, unless the footer already names the upper-case tag INFERRED (the
+author's own key; the plain word alone does not count, "derived" is ordinary prose in a footer). Reference lines and
+ticks are written values, drawn thin and solid in --ink2, so the key never describes them; their label prints their
+provenance. Two documented exceptions (open design questions): (1) dumbbell_pair's hollow "from" / solid "to"
+markers encode the state, not the provenance: on a derived panel both stay hollow / solid although both are
+INFERRED (tagged data-provenance="INFERRED"; connector dashed, rep dots hollow, axis title "· derived"), so the
+automatic key does not cover the solid "to" marker; a derived dumbbell needs a footer that names INFERRED (printed
+"derived") and says every marker is computed. (2) crossing's y-axis title carries "· derived" only when no
+measured panel is drawn; with measured dots the axis is shared and the legend tags each estimate line
+"(…, derived)".
 NEGATIVE VALUES print a true minus "−" (U+2212), as the articles print them: every computed value, x text and tick.
 A literal "+" before a negative value goes ("+{:.2f}" prints "−0.50"; "{:+.2f}" is the fmt that signs both ways);
 a short_labels key may write the minus either way.
@@ -264,10 +280,15 @@ import svgkit as SK  # noqa: E402
 import svg2png  # noqa: E402  (stdlib at import time; PIL only when rasterising)
 
 PROVENANCE = ("MEASURED", "INFERRED", "CLAIMED")
+# THE one mapping: the strict tag (spec keys, values.md, sources.json, data-provenance, errors) -> the plain word a
+# reader sees on the figure and in the table twin (owner 2026-12-03: upper-case tags read as written for a machine)
+PLAIN = {"MEASURED": "measured", "INFERRED": "derived", "CLAIMED": "claimed"}
 TAG_RE = re.compile(r"\b(MEASURED|INFERRED|CLAIMED)\b")   # a provenance tag in a text counts as a whole word
+PLAIN_RE = re.compile(r"\b(" + "|".join(PLAIN.values()) + r")\b")   # its plain word (lower case, whole word)
+TAG_OF = {w: t for t, w in PLAIN.items()}
 ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 NUM_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
-INFERRED_NOTE = "dashed or hollow marks = INFERRED (computed, not measured)"   # one key for every form
+INFERRED_NOTE = f"dashed or hollow marks = {PLAIN['INFERRED']} (computed, not measured)"   # one key, every form
 MINUS = "\u2212"                                     # a printed negative number gets a true minus
 _SIGN_RE = re.compile(r"(?<![0-9A-Za-z.])-(?=[0-9.])")   # a sign hyphen, not the one in an exponent (1e-05)
 
@@ -379,8 +400,12 @@ def true_minus(text):
 def same_printed(want, got):
     """`expect` comparison: either minus sign (hyphen-minus or U+2212) is accepted in the spec. Only the spec side is
     folded (by the printer's own rule, or every hyphen to a minus), so a hyphen still in the printed text never
-    matches a true minus in the expect."""
-    return want is not None and got is not None and (true_minus(want) == got or want.replace("-", MINUS) == got)
+    matches a true minus in the expect. A provenance tag is compared as its plain word on both sides (reader()), so
+    an expect written with the upper-case tag matches what the figure prints."""
+    if want is None or got is None:
+        return False
+    want, got = reader(want), reader(got)
+    return true_minus(want) == got or want.replace("-", MINUS) == got
 
 
 # ============================================================ K5: derived series registry
@@ -759,8 +784,15 @@ def _fmt_ok(fmt, where):
 
 
 def tags_in(s):
-    """The provenance tags a text names, as whole words (\"unCLAIMED\" names none)."""
-    return set(TAG_RE.findall(str(s)))
+    """The provenance tags a text names, as whole words, in either spelling: the upper-case tag or its plain
+    lower-case word (PLAIN); \"unCLAIMED\" and \"unmeasured\" name none."""
+    s = str(s)
+    return set(TAG_RE.findall(s)) | {TAG_OF[w] for w in PLAIN_RE.findall(s)}
+
+
+def reader(s):
+    """A text as a reader sees it: every upper-case provenance tag (a whole word) becomes its plain word (PLAIN)."""
+    return TAG_RE.sub(lambda m: PLAIN[m.group(1)], str(s))
 
 
 def _has_provenance(item, where):
@@ -774,16 +806,17 @@ def _has_provenance(item, where):
             raise SpecError(f"{where}: provenance {p!r} must be one of {PROVENANCE}")
         if named - {p}:
             raise SpecError(f"{where}: provenance {p!r}, but its text names {sorted(named - {p})}; a mark has one "
-                            f"provenance (iron rule 1): drop the other tag from the text or fix the key")
+                            f"provenance (iron rule 1): drop the other tag (or its plain word "
+                            f"{', '.join(PLAIN[t] for t in sorted(named - {p}))}) from the text or fix the key")
         return p
     if len(named) > 1:
         raise SpecError(f"{where}: its text names {sorted(named)}; a mark has one provenance (iron rule 1): give "
-                        f"it as a `provenance` key and drop the other tags from the text (write 'measured' "
-                        f"in lower case when the text describes the inputs)")
+                        f"it as a `provenance` key and drop the other tags from the text (the plain words "
+                        f"{', '.join(PLAIN.values())} count as tags too: rephrase a text that describes its inputs)")
     if named:
         return named.pop()
     raise SpecError(f"{where}: a printed annotation needs its provenance (MEASURED|INFERRED|CLAIMED), "
-                    f"as a `provenance` key or a tag in its text (iron rule 1)")
+                    f"as a `provenance` key or a tag (or its plain word) in its text (iron rule 1)")
 
 
 def parse_x_key(k):
@@ -1380,7 +1413,7 @@ def _fill(text, value, ops):
     t = text.replace("{value}", value)
     if ops:
         t = t.replace("{a}", ops[0]["printed"]).replace("{b}", ops[1]["printed"])
-    if "INFERRED" not in t:
+    if "INFERRED" not in tags_in(t):                   # either spelling; the figure prints the plain word
         t += " (INFERRED)"
     return t
 
@@ -1512,6 +1545,47 @@ def check_expect(F):
 
 
 # ============================================================ variants and drawing helpers
+class Canvas(SK.Canvas):
+    """The reader's canvas: every text it draws or measures (title, subtitle, labels, values, legend, axis titles,
+    reference labels, footer, tooltips) prints a provenance tag as its plain word (reader(), PLAIN). The strict tags
+    stay in data-provenance attributes, values.md and sources.json; the alt text (<desc>) is printed as written."""
+
+    def text(self, x, y, s, *a, **k):
+        return super().text(x, y, reader(s), *a, **k)
+
+    def el(self, tag, attrs, title=None):
+        return super().el(tag, attrs, None if title is None else reader(title))
+
+    def block(self, y, s, *a, **k):
+        return super().block(y, reader(s), *a, **k)
+
+    def header(self, title, subtitle=""):
+        return super().header(reader(title), reader(subtitle))
+
+    def footer_height(self, footer):
+        return super().footer_height(reader(footer))
+
+    def legend(self, y, items):
+        return super().legend(y, [(kind, col, reader(t)) for kind, col, t in items])
+
+    def x_axis(self, scale, ticks, y_top, y_bot, label=None, **k):
+        return super().x_axis(scale, ticks, y_top, y_bot, label=None if label is None else reader(label), **k)
+
+    def ref_line(self, x, y0, y1, label, tip=None, **k):
+        return super().ref_line(x, y0, y1, reader(label), tip, **k)
+
+    def ref_hline(self, y, x0, x1, label, tip=None, **k):
+        return super().ref_hline(y, x0, x1, reader(label), tip, **k)
+
+    def ref_tick(self, x, cy, half, label, tip=None, **k):
+        return super().ref_tick(x, cy, half, reader(label), tip, **k)
+
+
+def text_w(s, fs):
+    """Width of a text as the reader's canvas prints it (plain provenance words)."""
+    return SK.text_w(reader(s), fs)
+
+
 def variants(F):
     """The main figure and its feed variant as resolved drawing inputs."""
     fig = F["fig"]
@@ -1570,9 +1644,11 @@ def draw(F, var):
     SK.check_palette(var["preset"], [s.get("color", "accent1") for s in series]
                      + [fig["panels"][i].get("color") for i in var["panels"] if fig["panels"][i].get("color")])
     # the note explains the mark styles, so it goes only where INFERRED marks are drawn (a derived panel);
-    # derived TEXT (annotation, delta, total) carries its own INFERRED tag
+    # derived TEXT (annotation, delta, total) carries its own INFERRED tag (printed as "derived"). A footer that
+    # names the upper-case tag INFERRED is the author's own key; the plain word alone does not count here, because
+    # "derived" is ordinary prose in a footer
     inferred = any("derived" in fig["panels"][i] for i in var["panels"])
-    if inferred and "INFERRED" not in var["footer"]:
+    if inferred and "INFERRED" not in var["footer"] and INFERRED_NOTE not in var["footer"]:
         var["footer"] = (var["footer"] + " · " if var["footer"] else "") + INFERRED_NOTE
     return FORMS[fig["form"]].fn(F, var, series)
 
@@ -1667,7 +1743,7 @@ def _ref_crosses_bar_end(F, col, refs, texts, vs):
     sc = col["sc"]
     for (sn, x), t in texts.items():
         end = sc(F["cells"][(col["pi"], sn, x)]["value"])
-        x1 = end + 6 + SK.text_w(t, vs)
+        x1 = end + 6 + text_w(t, vs)
         for r in refs:
             if "x" in r and (r["series"] != sn or xk(F["fig"], r["x"]) != x):
                 continue
@@ -1684,7 +1760,7 @@ def form_paired_bars(F, var, series):
     fig = F["fig"]
     pis = var["panels"]
     pans = [fig["panels"][i] for i in pis]
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
     one = len(pis) == 1
@@ -1703,10 +1779,10 @@ def form_paired_bars(F, var, series):
         dots = pan.get("reps") == "dots"
         vals = [c["value"] for c in drawn] + [v for c in drawn if dots for _, v in c["dots"]]
         ticks = axis_ticks(pan, vals, var["preset"], [r["value"] for r in refs[pi]])
-        right = max(SK.text_w(value_text(c, pan, one), vs) for c in drawn) + p["dot_r"] + 8
-        right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+        right = max(text_w(value_text(c, pan, one), vs) for c in drawn) + p["dot_r"] + 8
+        right = max(right, text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
         cols.append({"pi": pi, "pan": pan, "ticks": ticks, "right": right, "dots": dots})
-    longest = max(labels.values(), key=lambda t: SK.text_w(t, ls))
+    longest = max(labels.values(), key=lambda t: text_w(t, ls))
     G = SK.gutter(list(labels.values()), ls, pad=0)
     x0 = m + G + 8
     gap = 0 if one else 18
@@ -1725,7 +1801,7 @@ def form_paired_bars(F, var, series):
         texts = {(s["name"], x): value_text(cl, c["pan"], one) for x in var["xs"] for s in series
                  for cl in [F["cells"].get((c["pi"], s["name"], x))] if cl}
         c["column"] = c["dots"] or _ref_crosses_bar_end(F, c, refs[c["pi"]], texts, vs)
-        c["col_end"] = c["x0"] + plot_w + 6 + max(SK.text_w(t, vs) for t in texts.values())
+        c["col_end"] = c["x0"] + plot_w + 6 + max(text_w(t, vs) for t in texts.values())
     bh, rg, gg = p["bar_h"], p["row_gap"], p["group_gap"]
     head_h, note_h = ls + 6, ns + 6
     n_notes = sum(len(v) for (sn, x), v in notes.items())
@@ -1783,7 +1859,7 @@ def form_paired_bars(F, var, series):
                 if col["column"]:
                     cv.text(col["col_end"], cy + vs * 0.35, vt, "value", "end", what="printed value")
                 else:
-                    cv.text(cv.clear_x(end + 6, SK.text_w(vt, vs), cy - vs * 0.45, cy + vs * 0.6), cy + vs * 0.35, vt,
+                    cv.text(cv.clear_x(end + 6, text_w(vt, vs), cy - vs * 0.45, cy + vs * 0.6), cy + vs * 0.35, vt,
                             "value", what="printed value")
                 printed.append(printed_value(cl, vt))
             yy += bh
@@ -1818,7 +1894,7 @@ def form_dumbbell_pair(F, var, series):
     fig = F["fig"]
     pi = var["panels"][0]
     pan = fig["panels"][pi]
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
     sa, sb = series
@@ -1848,14 +1924,14 @@ def form_dumbbell_pair(F, var, series):
     G = SK.gutter(xts, ls, pad=0)
     x0 = m + G + 10
     r_pt = p["dot_r"] * 1.3
-    tick_half = SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2
+    tick_half = text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2
 
     def plot_width(inline):
         if inline:
-            r = max(SK.text_w(main, vs) + (12 + SK.text_w(d["text"], ns) if d else 0) for _, _, _, main, d in rows)
+            r = max(text_w(main, vs) + (12 + text_w(d["text"], ns) if d else 0) for _, _, _, main, d in rows)
         else:                                         # the delta on its own line under the values
-            r = max([SK.text_w(main, vs) for _, _, _, main, _ in rows]
-                    + [SK.text_w(d["text"], ns) for _, _, _, _, d in rows if d])
+            r = max([text_w(main, vs) for _, _, _, main, _ in rows]
+                    + [text_w(d["text"], ns) for _, _, _, _, d in rows if d])
         return W - m - max(r + r_pt + 10, tick_half) - x0
     inline = True
     plot_w = plot_width(True)
@@ -1932,7 +2008,7 @@ def form_dot_strip(F, var, series):
     fig = F["fig"]
     pi = var["panels"][0]
     pan = fig["panels"][pi]
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
     one = len(series) == 1
@@ -1947,14 +2023,14 @@ def form_dot_strip(F, var, series):
     row_labels = [x_label(fig, var, x) for x in var["xs"]] if one else list(labels.values())
     G = SK.gutter(row_labels, ls, pad=0)
     x0 = m + G + 10
-    right = max(SK.text_w(value_text(c, pan), vs) for c in drawn) + p["dot_r"] + 10
-    right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+    right = max(text_w(value_text(c, pan), vs) for c in drawn) + p["dot_r"] + 10
+    right = max(right, text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
     plot_w = W - m - right - x0
     if plot_w < p["min_plot"]:
         raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): labels and printed values leave "
                              f"{plot_w:.0f} px for the plot, the minimum is {p['min_plot']}; use short_labels")
     sc = SK.Linear(ticks[0], ticks[-1], x0, x0 + plot_w)
-    col_end = x0 + plot_w + 6 + max(SK.text_w(value_text(c, pan), vs) for c in drawn)   # right of every dot and line
+    col_end = x0 + plot_w + 6 + max(text_w(value_text(c, pan), vs) for c in drawn)   # right of every dot and line
     pitch = p["bar_h"] + p["row_gap"]
     head_h = 0 if one else ls + 6
     rows_h = len(var["xs"]) * (head_h + len(series) * pitch) + (0 if one else (len(var["xs"]) - 1) * p["group_gap"])
@@ -2026,7 +2102,7 @@ def form_stacked_split(F, var, series):
     fig = F["fig"]
     pis = var["panels"]
     pans = [fig["panels"][i] for i in pis]
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns = cv.size("label"), cv.size("value"), cv.size("note")
     labels = {s["name"]: var["short"].get(s["name"], s["name"]) for s in series}
@@ -2039,8 +2115,8 @@ def form_stacked_split(F, var, series):
     ticks = axis_ticks(pans[0], [it["value"] for it in totals.values()], var["preset"])
     G = SK.gutter(list(labels.values()), ls, pad=0)
     x0 = m + G + 8
-    right = max(SK.text_w(it["text"], vs) for it in totals.values()) + 10
-    right = max(right, SK.text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
+    right = max(text_w(it["text"], vs) for it in totals.values()) + 10
+    right = max(right, text_w(SK.fmt_tick(ticks[-1]), cv.size("tick")) / 2 + 2)
     plot_w = W - m - right - x0
     if plot_w < p["min_plot"]:
         raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): labels and totals leave {plot_w:.0f} px "
@@ -2121,15 +2197,15 @@ def form_crossing(F, var, series):
     """One small plot per x, stacked: y = request time, x = generated tokens n; one dashed (INFERRED) estimate line
     per series, the measured panel's means as solid dots at n = "at"; the crossing annotation as a dotted
     vertical line with its computed text. Each small plot has its own y range, stated in its label. The texts come
-    from panel 0: y_title (once, above the first plot; default "<label> (<unit>)"; " · INFERRED" appended when the
-    variant draws no measured panel, so only estimate lines share the axis), n_title (the shared x axis;
-    default "generated tokens n", no formula), line_label (legend "<series> (<line_label>, INFERRED)"; default
-    "estimate", never "model", which a reader takes for the LLM)."""
+    from panel 0: y_title (once, above the first plot; default "<label> (<unit>)"; " · INFERRED", printed
+    "· derived", appended when the variant draws no measured panel, so only estimate lines share the axis), n_title
+    (the shared x axis; default "generated tokens n", no formula), line_label (legend "<series> (<line_label>,
+    INFERRED)", printed "derived"; default "estimate", never "model", which a reader takes for the LLM)."""
     fig = F["fig"]
     pm = fig["panels"][0]
     meas_pi = 1 if (1 in var["panels"] and len(fig["panels"]) == 2) else None
     pmeas = fig["panels"][meas_pi] if meas_pi is not None else None
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns, ts = cv.size("label"), cv.size("value"), cv.size("note"), cv.size("tick")
     n0, n1 = pm["n"]
@@ -2146,13 +2222,13 @@ def form_crossing(F, var, series):
         ys = [c["model"]["a"] + (n - 1) / c["model"]["b"] for c in cl.values() if c for n in (n0, n1)]
         ys += [c["value"] for c in meas.values() if c]
         subs.append({"x": x, "cells": cl, "meas": meas, "ticks": SK.linear_ticks(0.0, max(ys), 3)})
-    ytw = max(SK.text_w(SK.fmt_tick(t), ts) for sub in subs for t in sub["ticks"])
+    ytw = max(text_w(SK.fmt_tick(t), ts) for sub in subs for t in sub["ticks"])
     x0 = m + ytw + 10
     right = 10 + p["dot_r"] * 1.3
     if pmeas:
-        right += max([SK.text_w(value_text(c, pmeas), vs) for sub in subs for c in sub["meas"].values() if c] + [0]) + 8
+        right += max([text_w(value_text(c, pmeas), vs) for sub in subs for c in sub["meas"].values() if c] + [0]) + 8
     nt = SK.linear_ticks(0, n1, 4 if var["preset"].startswith("feed") else 5)
-    right = max(right, SK.text_w(SK.fmt_tick(nt[-1]), ts) / 2 + 2)
+    right = max(right, text_w(SK.fmt_tick(nt[-1]), ts) / 2 + 2)
     plot_w = W - m - right - x0
     if plot_w < p["min_plot"]:
         raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): tick labels and printed values leave "
@@ -2209,7 +2285,7 @@ def form_crossing(F, var, series):
             if n0 <= ci["value"] <= n1:
                 cx = sx(ci["value"])
                 cv.vline(cx, top, bot, f"{ci['text']} — {ci['formula']}", kind="crossing")
-                w = SK.text_w(ci["text"], ns)
+                w = text_w(ci["text"], ns)
                 lx, anc = (cx + 6, "start") if cx + 6 + w <= x0 + plot_w else (cx - 6, "end")
                 cv.text(lx, top + ns, ci["text"], "note", anc, what="crossing label")
             else:
@@ -2307,12 +2383,12 @@ def form_lines(F, var, series):
     in a right gutter at each line's end ("<series> <value at the end>"), moved apart when they collide (a muted
     leader joins a moved label to its line end). Printed values per panel ("values": ends | all | none) sit above or
     below their marker. Optional power-law fit per panel (thin dashed line over the fit range, a caption row
-    "<series>: exponent … · R² … (INFERRED)" under the panel) and its projection (dashed, ending in a hollow marker
+    "<series>: exponent … · R² … (derived)" under the panel) and its projection (dashed, ending in a hollow marker
     whose value is the end label). A line_crossing annotation is a dotted vertical line with a ring where the two
     lines cross and its label at the top of the plot. refs: horizontal value lines and vertical x markers."""
     fig = F["fig"]
     pis = var["panels"]
-    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    cv = Canvas(var["preset"], uid=var["uid"])
     p, m, W = cv.p, cv.m, cv.W
     ls, vs, ns, ts, asz = (cv.size(r) for r in ("label", "value", "note", "tick", "axis"))
     logx = fig["x_scale"] == "log"
@@ -2336,7 +2412,7 @@ def form_lines(F, var, series):
             (marks if "x" in r else hrefs).setdefault(pi, []).append(r)
     # ---- footer: the INFERRED key for fits and crossings; the fit range whenever a projection is drawn
     foot = var["footer"]
-    if (fits or cross) and "INFERRED" not in foot:
+    if (fits or cross) and "INFERRED" not in foot and INFERRED_NOTE not in foot:
         foot = (foot + " · " if foot else "") + INFERRED_NOTE
     for f in fits.values():
         if "projected" in f:
@@ -2397,14 +2473,14 @@ def form_lines(F, var, series):
             ends.append({"sn": sn, "x": ex, "y": ey, "text": labels[sn] + (f" {vt}" if vt else ""), "proj": pr,
                          "cell": last, "own": own})
         P.append({"pi": pi, "pan": pan, "cells": cells, "dots": dots, "yt": yt, "logy": logy, "ends": ends})
-    ytw = max(SK.text_w(SK.fmt_tick(t), ts) for c in P for t in c["yt"])
+    ytw = max(text_w(SK.fmt_tick(t), ts) for c in P for t in c["yt"])
     x0 = m + ytw + 8
     sw = 14                                            # the series swatch before an end label
-    right = max(SK.text_w(e["text"], ls) for c in P for e in c["ends"]) + sw + 4 + 10
-    right = max(right, SK.text_w(x_label(fig, var, xticks[-1]), ts) / 2 + 2)
+    right = max(text_w(e["text"], ls) for c in P for e in c["ends"]) + sw + 4 + 10
+    right = max(right, text_w(x_label(fig, var, xticks[-1]), ts) / 2 + 2)
     plot_w = W - m - right - x0
     if plot_w < p["min_plot"]:
-        longest = max((e["text"] for c in P for e in c["ends"]), key=lambda t: SK.text_w(t, ls))
+        longest = max((e["text"] for c in P for e in c["ends"]), key=lambda t: text_w(t, ls))
         raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the end label {longest!r} and the tick "
                              f"labels leave {plot_w:.0f} px for the plot, the minimum is {p['min_plot']}; shorten the "
                              f"series name via short_labels, or set the panel's values to 'none'")
@@ -2514,7 +2590,7 @@ def form_lines(F, var, series):
             cv.dot(cx_, cy_, "var(--ink2)", it["text"], kind="crossing-point", hollow=True, r=r_pt * 0.9,
                    data={"panel": panel_key(pan), "provenance": "INFERRED"})
             obstacles.append((cx_ - r_pt, cx_ + r_pt, cy_ - r_pt, cy_ + r_pt))
-            w_ = SK.text_w(it["text"], ns)
+            w_ = text_w(it["text"], ns)
             ty_ = top + ns + 2
             cands = [(cx_ + 6, cx_ + 6 + w_, ty_ - ns * 0.8, ty_ + ns * 0.25, "start", cx_ + 6, ty_),
                      (cx_ - 6 - w_, cx_ - 6, ty_ - ns * 0.8, ty_ + ns * 0.25, "end", cx_ - 6, ty_)]
@@ -2524,7 +2600,7 @@ def form_lines(F, var, series):
             cv.text(ok[5], ok[6], it["text"], "note", ok[4], what="crossing label", halo=True)
             printed.append(printed_item(it))
         for r in hrefs.get(pi, []):                    # reference labels: above the line at its right end, else
-            ry, w_ = sy(r["value"]), SK.text_w(r["_label"], ns)   # left end, else below (right, left)
+            ry, w_ = sy(r["value"]), text_w(r["_label"], ns)   # left end, else below (right, left)
             cands = [(xa, xa + w_, yb - ns * 0.8, yb + ns * 0.25, xa, yb)
                      for yb in (ry - 5, ry + 5 + ns * 0.8) for xa in (x0 + plot_w - 2 - w_, x0 + 4)]
             ok = _place(cv, cands, obstacles, block_top, bot)
@@ -2571,7 +2647,7 @@ def form_lines(F, var, series):
                     continue                           # the last value is in the end label
                 cl = cells[(sn, x)]
                 vt = cl["printed"]
-                w_ = SK.text_w(vt, vs)
+                w_ = text_w(vt, vs)
                 tx = min(max(sx(x), x0 + w_ / 2 + 2), x0 + plot_w - w_ / 2 - 2)
                 above = (tx - w_ / 2, tx + w_ / 2, py_ - r_pt - 5 - vs * 0.8, py_ - r_pt - 5 + vs * 0.25, py_ - r_pt - 5)
                 below = (tx - w_ / 2, tx + w_ / 2, py_ + r_pt + 4, py_ + r_pt + 4 + vs * 1.05,
@@ -2590,11 +2666,11 @@ def form_lines(F, var, series):
                 printed.append(printed_value(cl, vt))
         y = bot + xtick_h
         if k == len(P) - 1 and xname:                  # the x-axis title under the last plot's ticks
-            half = SK.text_w(xname, asz) / 2
+            half = text_w(xname, asz) / 2
             mid = min(max(x0 + plot_w / 2, m + half), W - m - half)
             cv.text(mid, y + asz - 4, xname, "axis", "middle", what="axis title")
             y += xtitle_h
-        # fit captions: a dashed swatch in the series colour, then "<series>: exponent … · R² … (INFERRED)"
+        # fit captions: a dashed swatch in the series colour, then "<series>: exponent … · R² … (derived)"
         for sn in names:
             f = fits.get((pi, sn))
             if not f:
@@ -2604,7 +2680,7 @@ def form_lines(F, var, series):
                  .replace("{series}", labels[sn]).replace("{exponent}", f["exponent"]["printed"])
                  .replace("{r2}", f["r2"]["printed"]).replace("{n}", str(md["n"]))
                  .replace("{range}", f"{x_label(fig, var, md['lo'])}–{x_label(fig, var, md['hi'])}"))
-            if "INFERRED" not in t:
+            if "INFERRED" not in tags_in(t):           # either spelling; printed as the plain word
                 t += " (INFERRED)"
             cy_ = y + ns * 0.7
             cv.el("line", dict(x1=f"{m:.1f}", y1=f"{cy_:.1f}", x2=f"{m + 18:.1f}", y2=f"{cy_:.1f}", stroke=colour[sn],
@@ -2779,7 +2855,7 @@ def write(D, rendered, out_dir, png=None):
                 f.write(b)
             outputs.append({"path": v["file"], "sha256": hashlib.sha256(b).hexdigest(), "preset": v["preset"],
                             "font": SK.PRESETS[v["preset"]]["font"]})
-        tw = table_twin(F).encode("utf-8")
+        tw = reader(table_twin(F)).encode("utf-8")     # embedded for readers: plain words (values.md keeps the tags)
         name = f"{F['fig']['id']}-table.md"
         with open(os.path.join(out_dir, name), "wb") as f:
             f.write(tw)

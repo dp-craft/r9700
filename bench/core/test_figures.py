@@ -8,6 +8,7 @@ import io
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -232,9 +233,11 @@ class FiguresTest(unittest.TestCase):
                 self.assertIn("MEASURED", row[0])
                 self.assertIn("mean of 3 rows (kind=request)", row[0])
                 self.assertIn(f"ok ({printed})", row[0])
-        for t in ("7.0× (INFERRED: 110.2 / 15.8)", "target 100 (CLAIMED)"):
-            self.assertIn(t, joined)
+        for t in ("7.0× (INFERRED: 110.2 / 15.8)", "target 100 (CLAIMED)"):   # values.md: the strict tags
+            self.assertIn(FG.reader(t), joined)                                # the figure: the plain words
             self.assertTrue(any(l.startswith(f"| {t} |") and ("INFERRED" in l or "CLAIMED" in l) for l in lines), t)
+        self.assertIn("7.0× (derived: 110.2 / 15.8)", joined)
+        self.assertIn("target 100 (claimed)", joined)
         _, ftx = svg_texts(os.path.join(self.out, "F1-feed.svg"))
         self.assertIn("15.8 tok/s", ftx)
         self.assertIn("110.2 tok/s", ftx)
@@ -661,16 +664,18 @@ class FormsTest(unittest.TestCase):
         return kinds, tx
 
     def coverage(self, sp):
-        """Every printed text of every variant is in values.md and in an SVG text element."""
+        """Every printed text of every variant is in values.md (strict tags) and in an SVG text element (plain words);
+        no upper-case provenance tag reaches an SVG text."""
         D, rendered = FG.build(sp)
         md = FG.values_md(D, rendered)
         for F, outs in rendered:
             for v, _, printed in outs:
                 tx = " | ".join(v["texts"])
                 self.assertTrue(printed)
+                self.assertIsNone(FG.TAG_RE.search(tx), (v["uid"], tx))
                 for p in printed:
                     self.assertIn(p["text"], md, (v["uid"], p))
-                    self.assertIn(p["text"], tx, (v["uid"], p))
+                    self.assertIn(FG.reader(p["text"]), tx, (v["uid"], p))
         return md
 
     # ---------------------------------------------------------------- paired_bars
@@ -681,8 +686,8 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(len(k["rep-dot"]), 24)                              # one per request row
         self.assertEqual(len(k["ref-tick"]), 1)
         joined = " | ".join(tx)
-        for t in ("10.0", "8.0", "50.0", "25.0", "1,000", "900", "800", "700", "floor 8 (CLAIMED)",
-                  "5.0× (INFERRED: 50.0 / 10.0)", "decode (tok/s)", "prefill (tok/s)"):
+        for t in ("10.0", "8.0", "50.0", "25.0", "1,000", "900", "800", "700", "floor 8 (claimed)",
+                  "5.0× (derived: 50.0 / 10.0)", "decode (tok/s)", "prefill (tok/s)"):
             self.assertIn(t, joined)
         md = self.coverage(sp)
         row = [l for l in md.splitlines() if l.startswith("| 5.0× (INFERRED: 50.0 / 10.0) |")]
@@ -741,7 +746,7 @@ class FormsTest(unittest.TestCase):
         dots = [d for d in k["rep-dot"] if d.get("data-provenance") == "INFERRED"]
         self.assertEqual(len(dots), 12)                                      # per-row derived values: hollow
         joined = " | ".join(tx)
-        self.assertIn("time per step (ms) · INFERRED", joined)
+        self.assertIn("time per step (ms) · derived", joined)
         self.assertIn("INFERRED", rt(os.path.join(out, "values.md")))
         md = rt(os.path.join(out, "values.md"))
         self.assertIn("1000 × 2 (INFERRED, doc §3)", md)
@@ -763,7 +768,7 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(len(k["connector"]), 1)
         self.assertEqual(len(k["rep-dot"]), 3 + 3 + 4)                     # q8 label excluded by `labels`
         joined = " | ".join(tx)
-        for t in ("10.00 → 1.00 s", "10.0× (INFERRED)", "20.00 s", "cold only", "cold", "warm"):
+        for t in ("10.00 → 1.00 s", "10.0× (derived)", "20.00 s", "cold only", "cold", "warm"):
             self.assertIn(t, joined)
         self.assertNotIn("5.00", joined)
         self.coverage(sp)
@@ -792,7 +797,7 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(len(k["point-to"]), 2)
         self.assertEqual(len(k["rep-dot"]), 8)                               # per-rep means, 2 reps x 2 states x 2
         joined = " | ".join(tx)
-        for t in ("cfg-a", "cfg-b", "27.5 → 75.0", "20.0 → 65.0", "+47.5 pts (INFERRED)", "+45.0 pts (INFERRED)",
+        for t in ("cfg-a", "cfg-b", "27.5 → 75.0", "20.0 → 65.0", "+47.5 pts (derived)", "+45.0 pts (derived)",
                   "100", "score (0–100)"):
             self.assertIn(t, joined)
         md = self.coverage(sp)
@@ -808,7 +813,7 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(len(k["mean-tick"]), 2)
         self.assertEqual(len(k["ref-line"]), 1)
         joined = " | ".join(tx)
-        for t in ("10.07 tok/s", "8.00 tok/s", "target 9 tok/s (CLAIMED)", "1k", "2k"):
+        for t in ("10.07 tok/s", "8.00 tok/s", "target 9 tok/s (claimed)", "1k", "2k"):
             self.assertIn(t, joined)
         md = self.coverage(sp)
         self.assertIn("(gen_tokens − 1) / (total_s − ttft_s)", md)
@@ -844,7 +849,7 @@ class FormsTest(unittest.TestCase):
         self.assertEqual(len(k["crossing"]), 2)
         self.assertEqual(len(k["point"]), 4)                                 # measured means at n = 101
         joined = " | ".join(tx)
-        for t in ("pays after ~7 tokens (INFERRED)", "pays after ~10 tokens (INFERRED)", "11.0 s", "3.5 s",
+        for t in ("pays after ~7 tokens (derived)", "pays after ~10 tokens (derived)", "11.0 s", "3.5 s",
                   "14.7 s", "7.0 s"):
             self.assertIn(t, joined)
         md = self.coverage(sp)
@@ -1232,26 +1237,27 @@ class FigureToolFixesTest(unittest.TestCase):
         k, tx = self.kinds(os.path.join(out, "S1.svg"))
         self.assertIsNone(k["ref-line"][0].get("stroke-dasharray"))          # not the INFERRED (dashed) style
         self.assertEqual(k["ref-line"][0].get("stroke"), "var(--ink2)")
-        self.assertIn("target 9 tok/s (CLAIMED)", tx)                         # provenance printed on the figure
+        self.assertIn("target 9 tok/s (claimed)", tx)                         # provenance printed, as a plain word
         md = rt(os.path.join(out, "values.md"))
         self.assertTrue(any(l.startswith("| target 9 tok/s (CLAIMED) |") for l in md.splitlines()), md)
         # a label that already carries its tag is printed as written (no second tag)
         _, out = self.render(fig_strip(), "ref-tagged")
         _, tx = self.kinds(os.path.join(out, "S1.svg"))
-        self.assertIn("target 9 tok/s (CLAIMED)", tx)
-        self.assertFalse(any("(CLAIMED) (CLAIMED)" in t for t in tx))
+        self.assertIn("target 9 tok/s (claimed)", tx)
+        self.assertFalse(any("(claimed) (claimed)" in t for t in tx))
         # an INFERRED ref is no longer drawn in the INFERRED style, so its label carries the tag too
         g = fig_paired(refs=[{"panel": 0, "series": "base", "x": 1000, "value": 8, "label": "floor 8",
                               "provenance": "INFERRED"}])
         _, out = self.render(g, "ref-inf")
         k, tx = self.kinds(os.path.join(out, "P1.svg"))
-        self.assertIn("floor 8 (INFERRED)", tx)
+        self.assertIn("floor 8 (derived)", tx)
         self.assertIsNone(k["ref-tick"][0].get("stroke-dasharray"))
         self.assertEqual(k["ref-tick"][0].get("stroke"), "var(--ink2)")
 
     def test_1_one_inferred_key_for_every_form(self):
         note = FG.INFERRED_NOTE
-        for word in ("dashed", "hollow", "INFERRED"):
+        self.assertEqual(note, "dashed or hollow marks = derived (computed, not measured)")
+        for word in ("dashed", "hollow", "derived"):
             self.assertIn(word, note)
         self.assertNotIn("dashed/lighter =", note)                           # the old key covered dashed refs
         inf = fig_paired()
@@ -1353,8 +1359,8 @@ class FigureToolFixesTest(unittest.TestCase):
         f = fig_split(annotations=[self.split_note(), written])
         sp, out = self.render(f, "split-note")
         joined = " | ".join(self.kinds(os.path.join(out, "T1.svg"))[1])
-        self.assertIn("+0.50 s prompt (INFERRED)", joined)
-        self.assertIn("slowest prompt (MEASURED)", joined)
+        self.assertIn("+0.50 s prompt (derived)", joined)
+        self.assertIn("slowest prompt (measured)", joined)
         md = rt(os.path.join(out, "values.md"))
         row = [l for l in md.splitlines() if l.startswith("| +0.50 s prompt (INFERRED) |")]
         self.assertEqual(len(row), 1, md)
@@ -1362,7 +1368,7 @@ class FigureToolFixesTest(unittest.TestCase):
         self.assertIn("difference", row[0])
         assert_inside_preset(self, os.path.join(out, "T1-feed.svg"))
         _, ftx = self.kinds(os.path.join(out, "T1-feed.svg"))
-        self.assertIn("+0.50 s prompt (INFERRED)", " | ".join(ftx))
+        self.assertIn("+0.50 s prompt (derived)", " | ".join(ftx))
         rc, err = self.rc_of(fig_split(annotations=[self.split_note(expect="+0.40 s")]), "split-bad")
         self.assertEqual(rc, 5, err)
         self.assertIn("expected '+0.40 s', computed '+0.50 s'", err)
@@ -1386,14 +1392,14 @@ class FigureToolFixesTest(unittest.TestCase):
         self.assertIn("request time (s)", tx)                                 # y title, default from label + unit
         self.assertIn("generated tokens n", tx)                               # x title, no formula hardcoded
         self.assertFalse(any("T(n) =" in t for t in tx), tx)
-        self.assertIn("base (estimate, INFERRED)", tx)
-        self.assertIn("flag (estimate, INFERRED)", tx)
+        self.assertIn("base (estimate, derived)", tx)
+        self.assertIn("flag (estimate, derived)", tx)
         self.assertFalse(any("model" in t for t in tx), tx)
         f = fig_cross()
         f["panels"][0].update(y_title="time per request (s)", n_title="reply length (tokens)", line_label="fitted line")
         _, out = self.render(f, "cross-spec")
         tx = self.kinds(os.path.join(out, "X1.svg"))[1]
-        for t in ("time per request (s)", "reply length (tokens)", "base (fitted line, INFERRED)"):
+        for t in ("time per request (s)", "reply length (tokens)", "base (fitted line, derived)"):
             self.assertIn(t, tx)
         self.assertNotIn("request time (s)", tx)
         g = fig_cross()
@@ -1420,7 +1426,7 @@ class FigureToolFixesTest(unittest.TestCase):
             f = fig_paired(annotations=[dict(pct, expect=want)])
             sp, out = self.render(f, "minus")
             tx = self.kinds(os.path.join(out, "P1.svg"))[1]
-            self.assertIn("−20.0% (INFERRED)", tx)
+            self.assertIn("−20.0% (derived)", tx)
             self.assertFalse(any("-20.0" in t for t in tx))
         rc, err = self.rc_of(fig_paired(annotations=[dict(pct, expect="-21.0%")]), "minus-bad")
         self.assertEqual(rc, 5, err)
@@ -1443,7 +1449,7 @@ class FigureToolFixesTest(unittest.TestCase):
         k, _ = self.kinds(p)
         b = {t[0]: t for t in text_boxes(p)}
         tick_x = float(k["ref-tick"][0].get("x1"))
-        lab = b["floor 48 (CLAIMED)"]
+        lab = b["floor 48 (claimed)"]
         self.assertEqual(lab[4], "end")                # placed left of its tick, not into the column
         self.assertLess(lab[2], tick_x)
         col_left = min(b[t][1] for t in ("10.0", "8.0", "50.0", "25.0"))
@@ -1462,14 +1468,97 @@ class FigureToolFixesTest(unittest.TestCase):
         rc, err = self.rc_of(fig_paired(annotations=[note]), "tag-note")
         self.assertEqual(rc, 2, err)
         self.assertIn("one provenance", err)
-        _, out = self.render(fig_strip(refs=[{"panel": 0, "value": 9, "label": "INFERRED from measured rows: 9"}]),
+        _, out = self.render(fig_strip(refs=[{"panel": 0, "value": 9, "label": "INFERRED from the counters: 9"}]),
                              "tag-one")
         tx = self.kinds(os.path.join(out, "S1.svg"))[1]
-        self.assertIn("INFERRED from measured rows: 9", tx)    # one tag, named: printed as written
+        self.assertIn("derived from the counters: 9", tx)       # one tag, named: printed with its plain word
+        self.assertFalse(any("(derived)" in t or "INFERRED" in t for t in tx), tx)
         md = rt(os.path.join(out, "values.md"))
-        row = [l for l in md.splitlines() if l.startswith("| INFERRED from measured rows: 9 |")]
+        row = [l for l in md.splitlines() if l.startswith("| INFERRED from the counters: 9 |")]
         self.assertEqual(len(row), 1, md)
         self.assertIn("INFERRED", row[0].split("|", 2)[2])
+        # the plain words count as tags too: the one-provenance rule fires for a mismatching plain word
+        for name, ref in (("plain-clash", {"label": "target 9 (claimed)", "provenance": "MEASURED"}),
+                          ("plain-two", {"label": "derived from measured rows: 9"}),
+                          ("mixed-two", {"label": "INFERRED from measured rows: 9"})):
+            rc, err = self.rc_of(fig_strip(refs=[dict(ref, panel=0, value=9)]), f"tag-{name}")
+            self.assertEqual(rc, 2, (name, err))
+            self.assertIn("one provenance", err, name)
+        note = {"panel": 0, "series": "base", "x": 1000, "text": "floor (measured)", "provenance": "CLAIMED"}
+        rc, err = self.rc_of(fig_paired(annotations=[note]), "tag-plain-note")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("one provenance", err)
+        self.assertIn("plain word measured", err)
+        # a label naming its tag by the plain word gets no second tag; a whole word only ("unmeasured" names none)
+        _, out = self.render(fig_strip(refs=[{"panel": 0, "value": 9, "label": "target 9 (claimed)",
+                                              "provenance": "CLAIMED"}]), "tag-plain-ok")
+        tx = self.kinds(os.path.join(out, "S1.svg"))[1]
+        self.assertIn("target 9 (claimed)", tx)
+        self.assertFalse(any("(claimed) (claimed)" in t for t in tx), tx)
+        rc, err = self.rc_of(fig_strip(refs=[{"panel": 0, "value": 9, "label": "unmeasured target"}]), "tag-plain-word")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("needs its provenance", err)
+
+    # ---- plain provenance words for readers (owner 2026-12-03); the strict tags stay in values.md and attributes
+    def test_plain_words_on_the_figure_strict_tags_in_values_md(self):
+        self.assertEqual(FG.PLAIN, {"MEASURED": "measured", "INFERRED": "derived", "CLAIMED": "claimed"})
+        self.assertEqual(FG.reader("x (INFERRED: a / b) · CLAIMED, MEASURED; unCLAIMED"),
+                         "x (derived: a / b) · claimed, measured; unCLAIMED")
+        f = fig_paired(title="Decode with the flag (MEASURED)", subtitle="bars MEASURED, ratio INFERRED",
+                       footer="synthetic campaign c1 · ratios are INFERRED",
+                       alt="Paired bars, MEASURED: base 10.0 and 8.0, flag 50.0 and 25.0 tokens per second.")
+        sp, out = self.render(f, "plain")
+        for name in ("P1.svg", "P1-feed.svg"):
+            raw = rt(os.path.join(out, name))
+            # what a reader sees: no upper-case tag outside data-provenance attributes and the author's alt (<desc>)
+            seen = re.sub(r'data-provenance="[A-Z]+"', "", re.sub(r"<desc[^>]*>.*?</desc>", "", raw, flags=re.S))
+            self.assertIsNone(FG.TAG_RE.search(seen), (name, FG.TAG_RE.findall(seen)))
+        root, tx = svg_texts(os.path.join(out, "P1.svg"))
+        joined = " | ".join(tx)
+        self.assertIn("5.0× (derived: 50.0 / 10.0)", joined)              # a derived annotation: (derived)
+        self.assertIn("floor 8 (claimed)", joined)                       # a CLAIMED reference: (claimed)
+        self.assertIn("Decode with the flag (measured)", joined)         # spec texts: the plain word in place
+        self.assertIn("bars measured, ratio derived", joined)
+        self.assertIn("ratios are derived", " ".join(tx))
+        self.assertEqual(root.find(SVG_NS + "title").text, "Decode with the flag (measured)")
+        self.assertIn("MEASURED:", root.find(SVG_NS + "desc").text)      # the alt text stays as written
+        tips = " ".join(t.text or "" for t in root.iter(SVG_NS + "title"))
+        self.assertIn("measured", tips)                                  # tooltips print the plain word too
+        self.assertIsNone(FG.TAG_RE.search(tips.replace(root.find(SVG_NS + "title").text, "")), tips)
+        md = rt(os.path.join(out, "values.md"))                          # strict: the upper-case tags
+        for t in ("| 5.0× (INFERRED: 50.0 / 10.0) |", "| floor 8 (CLAIMED) |", "| MEASURED |", "| INFERRED |"):
+            self.assertIn(t, md)
+        self.assertNotIn("(derived", md)
+        twin = rt(os.path.join(out, "P1-table.md"))                      # embedded for readers: plain words
+        self.assertIn("5.0× (derived: 50.0 / 10.0) | derived |", twin)
+        self.assertIsNone(FG.TAG_RE.search(twin), twin)
+        self.assertIn("| 5.0× (INFERRED: 50.0 / 10.0) | INFERRED |", md)  # values.md keeps its own twin strict
+        src = rt(os.path.join(out, "sources.json"))
+        self.assertNotIn("derived", src.replace('"derived"', ""))        # sources.json: nothing folded
+
+    def test_plain_words_expect_and_appended_tags(self):
+        # an expect written with the upper-case tag still matches (both sides compared as the reader sees them)
+        self.assertTrue(FG.same_printed("5.0× INFERRED", "5.0× INFERRED"))
+        self.assertTrue(FG.same_printed("5.0× INFERRED", "5.0× derived"))
+        self.assertTrue(FG.same_printed("-1.0 (CLAIMED)", "−1.0 (claimed)"))
+        self.assertFalse(FG.same_printed("5.0× CLAIMED", "5.0× derived"))
+        ann = {"panel": 0, "series": "flag", "x": 1000, "derive": {"fn": "ratio", "of": ["flag", "base"]},
+               "fmt": "{:.1f}× INFERRED", "text": "{value}"}
+        for want in ("5.0× INFERRED", "5.0× derived"):
+            rc, err = self.rc_of(fig_paired(annotations=[dict(ann, expect=want)]), "plain-expect")
+            self.assertEqual(rc, 0, (want, err))
+        rc, err = self.rc_of(fig_paired(annotations=[dict(ann, expect="5.1× INFERRED")]), "plain-expect-bad")
+        self.assertEqual(rc, 5, err)
+        _, out = self.render(fig_paired(annotations=[dict(ann, expect="5.0× INFERRED")]), "plain-expect-r")
+        tx = self.kinds(os.path.join(out, "P1.svg"))[1]
+        self.assertIn("5.0× derived", tx)                                # named once: no " (derived)" appended
+        # a derived text naming its tag by either spelling gets no second tag; without one, " (derived)" is added
+        for text, shown in (("{value} derived from {a} / {b}", "5.0× derived from 50.0 / 10.0"),
+                            ("{value} faster", "5.0× faster (derived)")):
+            a = {"panel": 0, "series": "flag", "x": 1000, "derive": {"fn": "ratio", "of": ["flag", "base"]},
+                 "fmt": "{:.1f}×", "text": text, "expect": "5.0×"}
+            _, out = self.render(fig_paired(annotations=[a]), "plain-append")
+            self.assertIn(shown, self.kinds(os.path.join(out, "P1.svg"))[1])
 
     def dumbbell_derived(self):
         f = fig_dumbbell(series=copy.deepcopy(TWO_ARMS), x=dict(XK),
@@ -1488,7 +1577,7 @@ class FigureToolFixesTest(unittest.TestCase):
         self.assertEqual(k["point-from"][0].get("fill"), "var(--surface)")    # the state encoding is kept
         self.assertNotEqual(k["point-to"][0].get("fill"), "var(--surface)")
         self.assertTrue(all(d.get("fill") == "var(--surface)" for d in k["rep-dot"]))
-        self.assertTrue(any(t.endswith("· INFERRED") for t in tx), tx)
+        self.assertTrue(any(t.endswith("· derived") for t in tx), tx)
         _, out = self.render(fig_dumbbell(), "dumb-meas")
         k, _ = self.kinds(os.path.join(out, "D1.svg"))
         for kind in ("point-from", "point-to"):
@@ -1525,7 +1614,7 @@ class FigureToolFixesTest(unittest.TestCase):
         note = self.split_note(derive={"fn": "difference", "of": ["base", "flag"]}, series="base", expect="-0.50 s")
         _, out = self.render(fig_split(annotations=[note]), "plus-minus")
         tx = self.kinds(os.path.join(out, "T1.svg"))[1]
-        self.assertIn("−0.50 s prompt (INFERRED)", tx)
+        self.assertIn("−0.50 s prompt (derived)", tx)
 
     def test_r7_crossing_without_a_measured_panel_tags_its_y_title(self):
         f = fig_cross(footer="synthetic campaign c1")
@@ -1533,14 +1622,14 @@ class FigureToolFixesTest(unittest.TestCase):
         f.pop("expect")
         _, out = self.render(f, "cross-only")
         tx = self.kinds(os.path.join(out, "X1.svg"))[1]
-        self.assertIn("request time (s) · INFERRED", tx)
+        self.assertIn("request time (s) · derived", tx)
         f["panels"][0]["y_title"] = "time per request (s)"
         _, out = self.render(f, "cross-only-title")
-        self.assertIn("time per request (s) · INFERRED", self.kinds(os.path.join(out, "X1.svg"))[1])
+        self.assertIn("time per request (s) · derived", self.kinds(os.path.join(out, "X1.svg"))[1])
         _, out = self.render(fig_cross(), "cross-meas")          # measured dots share the axis: no tag
         tx = self.kinds(os.path.join(out, "X1.svg"))[1]
         self.assertIn("request time (s)", tx)
-        self.assertFalse(any("· INFERRED" in t for t in tx), tx)
+        self.assertFalse(any("· derived" in t for t in tx), tx)
 
     def test_r8_short_labels_of_a_negative_x(self):
         f = fig_paired(short_labels={"-1k": "neg1", "-2k": "neg2"})
@@ -1650,9 +1739,10 @@ class LinesTest(unittest.TestCase):
         for F, outs in rendered:
             for v, _, printed in outs:
                 tx = " | ".join(v["texts"])
+                self.assertIsNone(FG.TAG_RE.search(tx), (v["uid"], tx))
                 for p in printed:
                     self.assertIn(p["text"], md, (v["uid"], p))
-                    self.assertIn(p["text"], tx, (v["uid"], p))
+                    self.assertIn(FG.reader(p["text"]), tx, (v["uid"], p))
         return D, md
 
     # ---------------------------------------------------------------- validation
@@ -1723,8 +1813,8 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(len(k["crossing"]), 1)
         self.assertEqual(len(k["crossing-point"]), 1)
         joined = " | ".join(tx)
-        for t in ("P 37.2", "Q 60.0", "105.1", "40.0", "cross ~3.4k (INFERRED)",
-                  "P: exponent −0.50 · R² 0.98 (INFERRED)", "decode (tok/s)", "context (tokens) · log scale",
+        for t in ("P 37.2", "Q 60.0", "105.1", "40.0", "cross ~3.4k (derived)",
+                  "P: exponent −0.50 · R² 0.98 (derived)", "decode (tok/s)", "context (tokens) · log scale",
                   "1k", "2k", "4k", "8k"):
             self.assertIn(t, joined)
         self.assertIn(FG.INFERRED_NOTE, " ".join(tx))                                 # the footer key (wrapped)
@@ -1824,7 +1914,7 @@ class LinesTest(unittest.TestCase):
         self.assertEqual(k["projection-line"][0].get("data-provenance"), "INFERRED")
         self.assertEqual(k["projected-point"][0].get("fill"), "var(--surface)")         # hollow
         joined = " | ".join(tx)
-        self.assertIn("P 25.0 (INFERRED)", joined)                    # the end label carries the projected value
+        self.assertIn("P 25.0 (derived)", joined)                    # the end label carries the projected value
         self.assertIn("37.2", tx)                                     # the last measured value beside its marker
         self.assertIn("16k", tx)
         self.assertIn("power-law fit over 1k–8k, projected to 16k", joined)    # footer forced to state the range
@@ -1894,8 +1984,8 @@ class LinesTest(unittest.TestCase):
         for e in k["ref-line"] + k["ref-hline"]:
             self.assertEqual(e.get("stroke"), "var(--ink2)")
             self.assertIsNone(e.get("stroke-dasharray"))              # never the INFERRED style
-        self.assertIn("3k window (CLAIMED)", tx)
-        self.assertIn("floor 30 tok/s (CLAIMED)", tx)
+        self.assertIn("3k window (claimed)", tx)
+        self.assertIn("floor 30 tok/s (claimed)", tx)
         _, md = self.coverage(sp)
         self.assertTrue(any(l.startswith("| 3k window (CLAIMED) |") and "CLAIMED" in l for l in md.splitlines()))
         self.assertTrue(any(l.startswith("| floor 30 tok/s (CLAIMED) |") for l in md.splitlines()))

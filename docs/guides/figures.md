@@ -132,7 +132,8 @@ RGB with a marker flush with the bottom edge intact, 540×540 → 1080×1080, da
 `bench/core/figures.py` draws an article's figures from a spec, `docs/articles/<id>-<slug>/figures.json`, over
 **committed** campaign rows only. Every printed number is computed from the rows with a named statistic (or a named
 derived formula), compared with the number the article prints (`expect`), and listed in `values.md` with its rows,
-source file and provenance tag. The full key reference is the module docstring (`python3 bench/core/figures.py -h`
+source file and provenance tag (`MEASURED`, `INFERRED`, `CLAIMED`; the figure itself prints them as plain words, see
+**Provenance words** below). The full key reference is the module docstring (`python3 bench/core/figures.py -h`
 points to it); this section is the working summary.
 
 ```bash
@@ -204,32 +205,52 @@ Every form honours the preset's minimum sizes and safe margin, raises a layout e
 outside the margin, on top of another label or across a reference line, and lists every value it prints for
 `values.md`.
 
+**Provenance words.** The spec, `values.md`, `sources.json`, the SVG's `data-provenance` attributes, the `check`
+listing and the error messages use the strict tags. Everything a reader sees uses one mapping of plain words
+(`figures.PLAIN`, owner 2026-12-03: upper-case tags on a figure read as written for a machine):
+
+| strict tag (spec, values.md) | printed on the figure and in `<id>-table.md` |
+|---|---|
+| `MEASURED` | `measured` |
+| `INFERRED` | `derived` |
+| `CLAIMED` | `claimed` |
+
+That covers every text drawn into the SVG/PNG (title, subtitle, labels, values, annotations, legend, axis titles,
+reference labels, the footer and its key, tooltips) and the table twin. A spec text that carries an upper-case tag as a
+whole word is printed with the plain word in its place: `"text": "{value} (INFERRED: {a} / {b})"` prints
+`6.6× (derived: 110.2 / 16.6)`, `"label": "floor (CLAIMED)"` prints `floor (claimed)`, so existing specs keep working.
+The alt text is printed as written. Wherever the tool asks whether a text names its tag, either spelling counts (the
+plain word as a whole lower-case word: `unmeasured` names none).
+
 **One INFERRED convention, one key.** In every form an INFERRED (derived) value is drawn lighter with a dashed outline
 (bars, segments), dashed (lines) or hollow (dots). Mean ticks are always solid (in `dot_strip` the hollow dots alone
-carry INFERRED), and measured rep dots are always solid. The axis title of a derived panel carries `· INFERRED`, and
-when a derived panel is drawn the footer gets the one key `dashed or hollow marks = INFERRED (computed, not measured)`,
-unless the footer already names INFERRED.
+carry INFERRED), and measured rep dots are always solid. The axis title of a derived panel carries `· derived`, and
+when a derived panel is drawn the footer gets the one key `dashed or hollow marks = derived (computed, not measured)`,
+unless the footer already names the upper-case tag INFERRED (then it is the author's own key, printed with
+`derived`). The plain word alone does not suppress the key: `derived` is ordinary prose in a footer.
 
 Two exceptions, both open design questions (not yet decided):
 - **`dumbbell_pair` state markers.** The hollow "from" / solid "to" markers encode the state, which the legend
   explains, not the provenance. On a derived panel both markers stay hollow / solid although both are INFERRED (they
   carry `data-provenance="INFERRED"` in the SVG; the connector is dashed, the rep dots hollow, the axis title says
-  `· INFERRED`). The automatic key then reads true for the connector, the rep dots and the hollow marker, but does
+  `· derived`). The automatic key then reads true for the connector, the rep dots and the hollow marker, but does
   not cover the solid "to" marker, and a measured dumbbell elsewhere also has a hollow "from". So for a derived
-  dumbbell write a footer that names INFERRED and says every marker is computed (it replaces the automatic key).
+  dumbbell write a footer that names INFERRED (printed `derived`) and says every marker is computed (it replaces the
+  automatic key).
   Unifying this needs a marker shape for "from" other than hollow.
 - **`crossing` y-axis title.** With a measured panel the axis is shared by the measured dots and the estimate lines,
-  so the title carries no `· INFERRED`; the legend tags each line `(…, INFERRED)`. Without a measured panel (or in a
-  feed variant that hides it) only estimate lines are drawn, and the title gets `· INFERRED` (unless it names
-  INFERRED already).
+  so the title carries no `· derived`; the legend tags each line `(…, derived)`. Without a measured panel (or in a
+  feed variant that hides it) only estimate lines are drawn, and the title gets `· derived` (unless it names INFERRED
+  or `derived` already).
 
 **Reference marks are not data.** `refs` lines and ticks are drawn thin and solid in `--ink2`, never in the INFERRED
 style, so the key never describes them. Their label is the only carrier of their provenance: a label that does not
-name its tag gets ` (<provenance>)` appended (`"label": "~200 tok/s target", "provenance": "CLAIMED"` prints
-`~200 tok/s target (CLAIMED)`; a label that already says `(CLAIMED)` is printed as written). A mark has one
-provenance: a tag counts only as a whole word (`unCLAIMED` names none), a label (or a written annotation's text) that
-names a tag other than its `provenance` key, or two tags without a key, is exit 2. Write `measured` in lower case when
-a label describes its inputs (`"INFERRED from measured rows: 9"`).
+name its tag gets ` (<plain word>)` appended (`"label": "~200 tok/s target", "provenance": "CLAIMED"` prints
+`~200 tok/s target (claimed)`; a label that already says `(CLAIMED)` or `(claimed)` gets no second tag, and prints
+`(claimed)`). A mark has one provenance: a tag counts only as a whole word (`unCLAIMED`, `unmeasured` name none), and a
+label (or a written annotation's text) that names a tag other than its `provenance` key, or two tags without a key, is
+exit 2, in either spelling. The plain words count: `"INFERRED from measured rows: 9"` names two (exit 2), so a label
+that describes its inputs avoids them (`"INFERRED from the counters: 9"` prints `derived from the counters: 9`).
 
 **Value column.** In `paired_bars` and `dot_strip`, a panel that draws rep dots (`dot_strip` always), or whose
 bar-end value would be crossed by a reference line or tick, prints its values right-aligned in one column right of
@@ -251,8 +272,8 @@ and other derived labels, totals), x texts and axis ticks. To sign a value both 
 | `dumbbell_pair` | 1 | exactly 2 series (from → to) per x row: hollow "from", solid "to", `from → to unit`, optional computed `delta`, `missing_text` where one state has no rows | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "reps": "dots"}], "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)", "expect": {"32000": "13.7×"}}, "missing_text": "cold only"` |
 | `dot_strip` | 1 | one dot per rep, a solid mean tick, the printed mean (in the value column), labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
 | `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end; annotations (written, or derived from one segment, e.g. the flag's extra prompt time) on their own line under the bar | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
-| `lines` | 1–2, stacked on one x | numeric x on the axis the figure names (`"x_scale": "log"` or `"linear"`, no default), one line per series with a solid marker at every measured x, optional rep dots, direct end labels `<series> <last value>` (moved apart when they collide), printed values per panel (`"values": "ends"` default, `"all"`, `"none"`), optional power-law `fit` (dashed over the fit range, caption `exponent … · R² … (INFERRED)`) and `project_to`, `line_crossing` annotations, horizontal value refs and vertical x markers | `"x_scale": "log", "panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "values": "ends", "fit": {"fn": "power_law", "expect": {"llama.cpp": {"exponent": "−0.25", "r2": "0.96"}}}}], "annotations": [{"panel": 0, "derive": {"fn": "line_crossing", "of": ["llama.cpp", "vLLM"]}, "fmt": "{:.0f}k", "text": "lines cross ~{value}", "expect": "38k"}]` |
-| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed estimate lines T(n), the crossing marked and labelled, measured dots at the model's last n; y-axis title, x-axis title and legend wording from panel 0 (`y_title`, default `<label> (<unit>)`; `n_title`, default `generated tokens n`, no formula; `line_label`, default `estimate`, printed as `<series> (estimate, INFERRED)`) | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
+| `lines` | 1–2, stacked on one x | numeric x on the axis the figure names (`"x_scale": "log"` or `"linear"`, no default), one line per series with a solid marker at every measured x, optional rep dots, direct end labels `<series> <last value>` (moved apart when they collide), printed values per panel (`"values": "ends"` default, `"all"`, `"none"`), optional power-law `fit` (dashed over the fit range, caption `exponent … · R² … (derived)`) and `project_to`, `line_crossing` annotations, horizontal value refs and vertical x markers | `"x_scale": "log", "panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "values": "ends", "fit": {"fn": "power_law", "expect": {"llama.cpp": {"exponent": "−0.25", "r2": "0.96"}}}}], "annotations": [{"panel": 0, "derive": {"fn": "line_crossing", "of": ["llama.cpp", "vLLM"]}, "fmt": "{:.0f}k", "text": "lines cross ~{value}", "expect": "38k"}]` |
+| `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed estimate lines T(n), the crossing marked and labelled, measured dots at the model's last n; y-axis title, x-axis title and legend wording from panel 0 (`y_title`, default `<label> (<unit>)`; `n_title`, default `generated tokens n`, no formula; `line_label`, default `estimate`, printed as `<series> (estimate, derived)`) | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
 
 **`lines`** draws the repo's depth curves (iron rule 16): a rate against context depth, several engines, ≥4 depths.
 x comes from `x.from_label` or `x.field` (a categorical `x.group` is exit 2); `x_scale` is required (`log` puts ticks
@@ -262,11 +283,11 @@ in the right gutter; the other printed values sit above, below or beside their m
 reference line or x marker (exit 6 when no spot is free; set `values` to `ends` or `none`, or shorten labels).
 `fit: {"fn": "power_law"}` fits y = a·x^b by least squares on (ln x, ln y) over each fitted series' per-x values
 (`series`, default all; the same math as `report.loglog_fit`, unrounded) and prints the exponent and R² (`exponent_fmt`,
-`r2_fmt`, default `{:.2f}`) in a caption under the panel, tagged INFERRED, with `fit.expect` = series → `exponent` /
+`r2_fmt`, default `{:.2f}`) in a caption under the panel, tagged `(derived)`, with `fit.expect` = series → `exponent` /
 `r2` / `projected` → printed text. Fewer than 4 x values is exit 2 (take ≥4 depths). `project_to: <x>` extends the
 dashed fit line past the data to a hollow marker; the projected value (`fmt`, default the panel's) is the end label,
-`<value> (INFERRED)`, values.md lists it as INFERRED beyond the fit range, and the footer gets `power-law fit over
-<lo>–<hi>, projected to <x>` unless it already names `<lo>–<hi>`. A fit or crossing adds the one INFERRED footer key.
+`<value> (derived)`, values.md lists it as INFERRED beyond the fit range, and the footer gets `power-law fit over
+<lo>–<hi>, projected to <x>` unless it already names `<lo>–<hi>`. A fit or crossing adds the one footer key.
 A variant draws a fit only when it shows every x of the fit range, and a crossing only when it shows the two x around
 it. A `line_crossing` annotation (no `x`; the tool computes it) gives the x where two measured lines cross,
 interpolated linearly in the drawn scales (so a log y moves it); no crossing, or more than one, inside the measured
@@ -280,8 +301,8 @@ the segment sum, tagged INFERRED. Its annotations take `panel` (the segment a `d
 `x`, and are checked like annotations in `paired_bars`: an unknown series, panel or x, or a written text without a
 provenance, is exit 2; a derived value that differs from its `expect` is exit 5. For example
 `{"panel": 0, "series": "triton_unfused", "x": 10000, "derive": {"fn": "difference", "of": ["triton_unfused", "EMULATION (default)"]}, "fmt": "{:+.2f} s", "text": "{value} prompt time with the flag", "expect": "+0.28 s"}`
-prints `+0.28 s prompt time with the flag (INFERRED)` under the triton_unfused bar at 10k. Reference marks (`refs`)
-are written values: each needs a provenance (key or tag in its label). A line without `series`/`x` crosses the plot;
+prints `+0.28 s prompt time with the flag (derived)` under the triton_unfused bar at 10k. Reference marks (`refs`)
+are written values: each needs a provenance (key, or a tag or its plain word in its label). A line without `series`/`x` crosses the plot;
 with them it is a tick across that one bar.
 
 **Allowed keys.** An annotation, its `derive` and a reference take only these keys; any other key (a misspelt
@@ -320,8 +341,8 @@ rows go to `values.md`.
 
 A panel series replaces `metric` (`"derived": "client_decode"`); the panel's statistic applies to the per-row values.
 A pair series fills an annotation's `derive` or a dumbbell `delta`: `"of": [A, B]` at the annotation's x and panel.
-The text may use `{value}`, `{a}` and `{b}`; `INFERRED` is appended when the text does not carry it. A written
-annotation (no `derive`) is printed as written and needs a provenance; a number in it draws the warning "as written in
+The text may use `{value}`, `{a}` and `{b}`; the tag is appended when the text names it in neither spelling, printed
+` (derived)`. A written annotation (no `derive`) is printed as written (a tag as its plain word) and needs a provenance; a number in it draws the warning "as written in
 the spec (not computed); use "derive"".
 
 ### expect
@@ -332,16 +353,18 @@ exit 5 on the first table of mismatches, e.g.
 `F3 annotations[0] (crossing) 'default (EMULATION)' x 10000: expected '6', computed '7' (…formula…, raw 6.56)`.
 A negative value prints with a true minus (`−13.8%`); its `expect` may be written with either sign, `"-13.8%"` or
 `"−13.8%"`, so specs written before 2026-11-24 still match. Only the `expect` side is folded: a hyphen that is still
-in the printed text (e.g. after a letter, `x-5.0`) does not match a true minus in the `expect`.
+in the printed text (e.g. after a letter, `x-5.0`) does not match a true minus in the `expect`. A provenance tag in
+an `expect` (from a `fmt` that prints one) is compared as the reader sees it, on both sides: `"5.0× INFERRED"` and
+`"5.0× derived"` both match the printed `5.0× derived`.
 A printed value or a derived label with no `expect` is a warning, not an error, so a draft can be looked at before the
 ledger exists; a published figure should have none.
 
 ### Outputs and exit codes
 
 `render` writes into the article folder's `img/` (or `--out`): `<id>.svg` (article preset, theme-aware), `<id>-feed.svg`
-(the phone variant), `<id>-table.md` (the table twin, with the derived items), `values.md` (every printed value: text,
-raw value, statistic or formula, n, per-row values, row labels, source, provenance, expect result; each figure's alt
-text) and `sources.json` (sha256 of spec, inputs and outputs, the inputs' git state, the tool rev). With `--png`:
+(the phone variant), `<id>-table.md` (the table twin, with the derived items; plain provenance words, for readers),
+`values.md` (every printed value: text, raw value, statistic or formula, n, per-row values, row labels, source,
+provenance, expect result; each figure's alt text; the strict upper-case tags, for the fact-checker) and `sources.json` (sha256 of spec, inputs and outputs, the inputs' git state, the tool rev). With `--png`:
 `<id>-feed-1080x1080.png` / `<id>-feed-1080x1350.png` for each feed variant at its preset target, and `<id>-2x.png`
 for the article SVG when the figure sets `"article_png": true`; the svg2png records go to `sources.json["png"]`.
 
