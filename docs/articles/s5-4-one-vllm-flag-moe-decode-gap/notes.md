@@ -336,3 +336,10 @@ images (about 300 words), so the prose a reader sees is inside the standard's 2,
   measured".
 - Appendix C's break-even figure could return to the story if short-reply workloads matter to the audience.
 - The sentence on the three failed MTP boots in "What I did not measure".
+
+## Resolved 2026-12-03 (main session)
+
+- OWNER items 8 and 13: the owner left the figure tags to the main session. `figures.py` now prints plain words
+  on everything a reader sees (`derived`, `claimed`, `measured`); the strict tags stay in `img/values.md`,
+  `img/sources.json` and the spec keys. All figures re-rendered; the sentence in "How I measured" that explained the
+  upper-case marks was rewritten.

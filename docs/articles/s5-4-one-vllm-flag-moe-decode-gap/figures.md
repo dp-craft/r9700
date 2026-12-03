@@ -8,9 +8,9 @@ manifest with its review history is in git (`git show ae2896e:docs/articles/s5-4
 Rendered 2026-12-03: `python3 bench/core/figures.py check --spec <folder>/figures.json` exit 0 (45 `expect` values
 match, no "no expect" warning), then `render --png` exit 0. Every PNG was opened and looked at. No data, statistic or
 `expect` value changed against version 2; the series names ("default backend", "with the flag"), titles, subtitles,
-footers, annotation texts, the reference labels and the alt texts were rewritten for readers. The tool still appends
-`(INFERRED)` or `(CLAIMED)` to derived annotations and reference labels and adds its own footer key; that is the
-tool's convention and was not changed (notes, OWNER item 8).
+footers, annotation texts, the reference labels and the alt texts were rewritten for readers. From 2026-12-03 the tool prints
+`(derived)` or `(claimed)` on derived annotations and reference labels and in its footer key (owner decision; the
+strict tags stay in `img/values.md` and `img/sources.json`); the figures were re-rendered with it.
 
 Revise pass, 2026-12-03: Figure 2 and Figure 3 (Mermaid) were redrawn, see their blocks. In `figures.json` only F6
 changed (reference label "my 200 tok/s goal" and the alt text, "goal" for "target", the article's word); `check` exit 0
@@ -105,7 +105,7 @@ Statistic everywhere: the mean of the three `kind=request` rows of a label, neve
   175.2).
 - **Form:** `dot_strip`, axis 140 to 240 (not zero-based, said in the caption), reference line at 200.
 - **Seen in the PNG:** nine hollow dots, three mean ticks, means in a value column, the 200 line labelled "my 200
-  tok/s goal (CLAIMED)". Legible; at 100k one dot sits close to the mean tick. The dots are hollow because the rate
+  tok/s goal (claimed)". Legible; at 100k one dot sits close to the mean tick. The dots are hollow because the rate
   is computed; the caption now says why (reader issue 2: the vLLM dots in Figure 1 are solid, since those rows
   store the client-clock rate).
 - **Misreading risk:** read as Radiance against vLLM. Caption and footer say model, engine, weight format and drafter

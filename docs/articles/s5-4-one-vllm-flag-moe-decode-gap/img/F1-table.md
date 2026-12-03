@@ -16,9 +16,9 @@ Statistic: mean of 3 rows (kind=request).
 
 | derived / annotated | series | x | printed | provenance |
 |---|---|---|---|---|
-| annotation (ratio) | with the flag | 10k | 6.6× faster (INFERRED) | INFERRED |
-| annotation (ratio) | with the flag | 50k | 6.0× faster (INFERRED) | INFERRED |
-| annotation (ratio) | with the flag | 100k | 4.2× faster (INFERRED) | INFERRED |
-| annotation (pct_change) | with the flag | 10k | −13.8% (INFERRED) | INFERRED |
-| annotation (pct_change) | with the flag | 50k | −21.5% (INFERRED) | INFERRED |
-| annotation (pct_change) | with the flag | 100k | −13.7% (INFERRED) | INFERRED |
+| annotation (ratio) | with the flag | 10k | 6.6× faster (derived) | derived |
+| annotation (ratio) | with the flag | 50k | 6.0× faster (derived) | derived |
+| annotation (ratio) | with the flag | 100k | 4.2× faster (derived) | derived |
+| annotation (pct_change) | with the flag | 10k | −13.8% (derived) | derived |
+| annotation (pct_change) | with the flag | 50k | −21.5% (derived) | derived |
+| annotation (pct_change) | with the flag | 100k | −13.7% (derived) | derived |

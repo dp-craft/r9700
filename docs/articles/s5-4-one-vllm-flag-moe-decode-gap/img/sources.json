@@ -1,7 +1,7 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "ae2896e963aa134bcb0b7d90da96a1d2449e8bbf",
+  "git_rev": "f60ec442d57f28954ca4ed7e7158d2792d078c80",
   "dirty": true,
   "python": "3.14.4"
  },
@@ -33,59 +33,59 @@
  "outputs": [
   {
    "path": "F1.svg",
-   "sha256": "14512e356d9aae82cf23be14f40d49d52bc4c427de26054355b028df5fcf0a55",
+   "sha256": "a9f9b982aaf6bafaaa936a2f9070ec897b6dd2c7c7bc1fc22484be5eca3fe8b5",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F1-feed.svg",
-   "sha256": "07ac512ac430777c0c99af83ead9f305b30c3b956eb99e75f2ebee0d23b2134c",
+   "sha256": "9cae45a9b6bb39d83e0a023ffcd344bb9dfb1748354d0bc965a373369c54d603",
    "preset": "feed-1x1",
    "font": "'Noto Sans',sans-serif"
   },
   {
    "path": "F1-table.md",
-   "sha256": "5f3798a4196d8ffa81f8d50b35f440b8c760fb3c1b339a3e47eee8c01c31be96"
+   "sha256": "af78a22a1e5b0be51701efaf1c5440d48f7044894f2b7522542f3778de2fb6af"
   },
   {
    "path": "F4.svg",
-   "sha256": "fac7cbffa338735ead9b904709a81a7632da77d76975a21007f350096a213049",
+   "sha256": "b349544a36b51ca01e5e98058d446bc236314f7d97523e688967033906565ff1",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F4-table.md",
-   "sha256": "f29976555742e761b45d541224f5630dfbac792a0ac58d5d1c7baed5d5f9e796"
+   "sha256": "160ecb95c25dbc387f63fa357e3957c916f54cf0104f0a7cb82292ad91159bdb"
   },
   {
    "path": "F5.svg",
-   "sha256": "73be907fbe3afe08451278143d7d40e7a617b22e86b2bd8dc67936d5a43ef8be",
+   "sha256": "a74e5dbca72fc66225b39a2eef4a58aaf80086a398996ba8ea9c467077355ce8",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F5-table.md",
-   "sha256": "d64195006205cbe697da864a347dab7d7571ef34b747f77b02f05686ffb2833e"
+   "sha256": "714df07291d357785ffbf17656e9ec18b187f780987def5b0c44837706d601a6"
   },
   {
    "path": "F6.svg",
-   "sha256": "5d18065752160cfeebe4a98dbfb2c37d32a558d520a69c7d78873688a6f5606b",
+   "sha256": "a6ae226b3c14cdb1e421b2f35d8184fe48000d10cdce9c97f2a74948309abc07",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F6-table.md",
-   "sha256": "c7088108c8ace7929dea19a41f8ccdf91be8d504086caab2f40facc5a7b59b1e"
+   "sha256": "df4825e3f74ac256b25fb62a3a414e97f6a3d66fc998aa31d76cd6428bd68b2e"
   },
   {
    "path": "F7.svg",
-   "sha256": "0cccf4e0dbedfffa6bda093e3d708944b3970050991fa6623e4b32529c312917",
+   "sha256": "aeee9c2fddd128ac4ea4fd990c1995d5f0549f3fbe482a27ba0e943ab4afbd3c",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F7-table.md",
-   "sha256": "3fc800bb40d16d55150a0e0e08329cbe914d34172296bbc40f7498972e75c615"
+   "sha256": "fce250a12378455b3181a8284d1264cde61736d15622841575c63576a81a5816"
   }
  ],
  "png": [
@@ -93,9 +93,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1.svg",
    "png": "F1-2x.png",
-   "svg_sha256": "14512e356d9aae82cf23be14f40d49d52bc4c427de26054355b028df5fcf0a55",
-   "png_sha256": "155042a544408c12126b757b2f73664c6470e8c491dec236efc7e7fd4aec7a4b",
-   "png_bytes": 194030,
+   "svg_sha256": "a9f9b982aaf6bafaaa936a2f9070ec897b6dd2c7c7bc1fc22484be5eca3fe8b5",
+   "png_sha256": "b71b2a0b1efc910cd2964685da8ade9acd84c8b7fa7b79b93300565c15a77f66",
+   "png_bytes": 192655,
    "svg_size": [
     640,
     626
@@ -121,9 +121,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1-feed.svg",
    "png": "F1-feed-1080x1080.png",
-   "svg_sha256": "07ac512ac430777c0c99af83ead9f305b30c3b956eb99e75f2ebee0d23b2134c",
-   "png_sha256": "26b7aec5083b6b96b1f76acf63e0b4d7a227a37dfe171801d14f9c40741f3e3f",
-   "png_bytes": 118799,
+   "svg_sha256": "9cae45a9b6bb39d83e0a023ffcd344bb9dfb1748354d0bc965a373369c54d603",
+   "png_sha256": "02c75599ef3988dec6574e3ed12f8b1e77bd3805bac210a19b7122ed4aa448d3",
+   "png_bytes": 118820,
    "svg_size": [
     540,
     540
@@ -149,9 +149,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F4.svg",
    "png": "F4-2x.png",
-   "svg_sha256": "fac7cbffa338735ead9b904709a81a7632da77d76975a21007f350096a213049",
-   "png_sha256": "ffa6e65e03d6310ebac5ea3c5a293d61a3d85182412e96a54d935c8b30fed5bd",
-   "png_bytes": 161574,
+   "svg_sha256": "b349544a36b51ca01e5e98058d446bc236314f7d97523e688967033906565ff1",
+   "png_sha256": "9934dd2cedb56e58c9ddc7ef9e2b4e67c777dff4855d439cd32b5a55ca2a9456",
+   "png_bytes": 160045,
    "svg_size": [
     640,
     526
@@ -177,9 +177,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F5.svg",
    "png": "F5-2x.png",
-   "svg_sha256": "73be907fbe3afe08451278143d7d40e7a617b22e86b2bd8dc67936d5a43ef8be",
-   "png_sha256": "59de11e60eadbec2ebf7280316f75e1560f559fe956a33c5aa1e047bdee131fc",
-   "png_bytes": 171543,
+   "svg_sha256": "a74e5dbca72fc66225b39a2eef4a58aaf80086a398996ba8ea9c467077355ce8",
+   "png_sha256": "e095732adeaf7c5754bd40cd34dc12ae16ac72b646b9f0ef7aaaf67e096b88db",
+   "png_bytes": 169400,
    "svg_size": [
     640,
     566
@@ -205,9 +205,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F6.svg",
    "png": "F6-2x.png",
-   "svg_sha256": "5d18065752160cfeebe4a98dbfb2c37d32a558d520a69c7d78873688a6f5606b",
-   "png_sha256": "c05e860f558341c203a9caa82003be671cd19ee37f29a893cc90680c5ad02591",
-   "png_bytes": 123270,
+   "svg_sha256": "a6ae226b3c14cdb1e421b2f35d8184fe48000d10cdce9c97f2a74948309abc07",
+   "png_sha256": "eaed8d678765744bec481c104539b6b86e65f5334775a0a6127da183ff8f8231",
+   "png_bytes": 122418,
    "svg_size": [
     640,
     358
@@ -233,9 +233,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F7.svg",
    "png": "F7-2x.png",
-   "svg_sha256": "0cccf4e0dbedfffa6bda093e3d708944b3970050991fa6623e4b32529c312917",
-   "png_sha256": "357d64340adb683ddbf4f5e12c0aef7c4d59d2638d668a5b605a2b23baa3ba70",
-   "png_bytes": 210660,
+   "svg_sha256": "aeee9c2fddd128ac4ea4fd990c1995d5f0549f3fbe482a27ba0e943ab4afbd3c",
+   "png_sha256": "3f40edcde7729d514748d7cafebf30c3694444e3e1e9ca171749708989fabcdb",
+   "png_bytes": 205243,
    "svg_size": [
     640,
     718
