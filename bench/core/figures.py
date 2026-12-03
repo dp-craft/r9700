@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""figures.py — article figures from a spec over COMMITTED campaign rows (K3–K5 of the figure tooling plan,
+"""figures.py — article figures from a spec over COMMITTED campaign rows (K3–K6 of the figure tooling plan,
 docs/analysis/2026-11-24-1300-article-figure-tooling-plan.md §4; the kld_charts.py pattern, generalised).
 
     figures.py check  --spec docs/articles/<id>-<slug>/figures.json [--only F1,F2] [--draft] [--repo DIR]
@@ -34,9 +34,10 @@ a figure id: <id>.svg, <id>-feed.svg, <id>-feed-WxH.png, <id>-2x.png, <id>-table
 
 NOTHING IS DROPPED SILENTLY: an annotation or reference the form does not draw, an annotation or reference tick at an
 x the figure does not have (or a tick on a series without a value there), a form-specific panel key the form does
-not use (reps, domain, color, at), `missing_text` outside dumbbell_pair, `x.labels` on a numeric x, a series that
-matches no row, two x values printing the same text, a negative value in a bar form, a cell pooling rows of more
-than one `kind`, and a wrong JSON type are all spec errors (exit 2). A feed variant may hide an x, panel or series.
+not use (reps, domain, color, at, values, fit, y_scale), `x_scale` outside lines, `missing_text` outside
+dumbbell_pair, `x.labels` on a numeric x, a series that matches no row, two x values printing the same text, a
+negative value in a bar form, a cell pooling rows of more than one `kind`, and a wrong JSON type are all spec errors
+(exit 2). A feed variant may hide an x, panel or series.
 
 INPUTS (decision O5): repo-relative paths. Refused: a `tmp/` or `var/` path segment, a `..` escape, a symlink
 that resolves outside the repo or into a tmp/ or var/ dir, and a file that is not committed (untracked, or
@@ -67,6 +68,7 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
           "name": "context (tokens)", "fmt": "{:,.0f}k", "scale": 0.001,   # printed x = fmt(x * scale)
           "labels": {"cfg-a": "a"},                    # categorical only: display text per x
           "values": [10000, 50000, 100000]},           # optional: which x, in this order (default: all)
+    "x_scale": "log",                                  # lines only, REQUIRED there: log | linear (no default)
     "series": [{"name": "default (EMULATION)", "source": "k7", "label_prefix": "dflash-k7-", "color": "grey"},
                {"name": "warm", "source": "w", "labels": ["warm-cr32000"], "color": "accent1"}],
                                                        # label_prefix (optional) or labels (exact list) select
@@ -86,15 +88,24 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                 "y_title": "request time (s)",         # crossing, panel 0 only: y-axis title (default "<label> (<unit>)"),
                 "n_title": "generated tokens n",       #   x-axis title (default "generated tokens n"; no formula added),
                 "line_label": "estimate",              #   legend "<series> (<line_label>, INFERRED)" (default "estimate")
+                "values": "ends",                      # lines: printed values ends (default) | all | none
+                "y_scale": "log",                      # lines: log | linear (default linear, zero-based)
+                "fit": {"fn": "power_law", "series": ["…"], "project_to": 163840,   # lines: see FORMS
+                        "exponent_fmt": "{:.2f}", "r2_fmt": "{:.2f}", "fmt": "{:.1f}",
+                        "text": "{series}: exponent {exponent} · R² {r2}",
+                        "expect": {"<series>": {"exponent": "−0.25", "r2": "0.96", "projected": "33.0"}}},
                 "id": "decode"}],                      # optional expect key
     "expect": {"decode_tok_s": {"triton_unfused": {"10000": "110.2", "50000": "92.9"}}},
-                                                       # panel key -> series -> x (raw value) -> printed text; a
+                                                       # panel key -> series -> x (raw value) -> printed text (a
+                                                       # lines fit: panels[].fit.expect, series -> role); a
                                                        # minus may be written "-" or "−" (both match the printed "−";
                                                        # only the expect side is folded)
     "annotations": [{"panel": 0, "series": "triton_unfused", "x": 10000,
                      "derive": {"fn": "ratio", "of": ["triton_unfused", "default (EMULATION)"]},
                      "fmt": "{:.1f}×", "text": "{value} (INFERRED: {a} / {b})", "expect": "6.6×"},
-                    {"panel": 0, "series": "…", "x": 10000, "text": "…", "provenance": "CLAIMED"}],
+                    {"panel": 0, "series": "…", "x": 10000, "text": "…", "provenance": "CLAIMED"},
+                    {"panel": 0, "derive": {"fn": "line_crossing", "of": ["A", "B"]}, "fmt": "{:.0f}k",
+                     "text": "lines cross ~{value}", "expect": "38k"}],   # lines: no x, the crossing x is computed
                                                        # derive: the value is COMPUTED (pair series of DERIVED),
                                                        # {value} {a} {b} are filled in, the tag INFERRED is added
                                                        # if the text lacks it, `expect` is checked (exit 5).
@@ -102,17 +113,23 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                                                        # a provenance (key or tag in the text); a number in it
                                                        # draws a warning.
     "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target", "provenance": "CLAIMED"},
-             {"panel": 0, "series": "…", "x": 10000, "value": 150, "label": "floor (CLAIMED)"}],
-                                                       # without series/x: a vertical reference line across the
-                                                       # plot; with series + x: a short tick across that bar. Both
+             {"panel": 0, "series": "…", "x": 10000, "value": 150, "label": "floor (CLAIMED)"},
+             {"panel": 0, "x": 32768, "label": "32k window", "provenance": "CLAIMED"}],
+                                                       # without series/x: a reference line across the plot at
+                                                       # the value (vertical in the bar forms, horizontal in lines);
+                                                       # with series + x: a short tick across that bar; lines: x
+                                                       # without series or value = a vertical x marker. All
                                                        # thin solid --ink2 (never the INFERRED style); the label
                                                        # gets " (<provenance>)" unless it names its tag already.
                                                        # A tag counts as a whole word; a text naming a tag other
                                                        # than the key, or two tags without a key: exit 2.
                                                        # Allowed keys (else exit 2): ITEM_KEYS — written annotation
                                                        # panel series x text provenance; derived + derive fmt
-                                                       # expect; derive fn of panel; ref panel value label
-                                                       # provenance source series x
+                                                       # expect; line crossing annotation panel derive fmt text
+                                                       # expect provenance (no x, no series); derive fn of panel;
+                                                       # ref panel value label provenance source series x; x
+                                                       # marker panel x label provenance source; fit fn series
+                                                       # project_to exponent_fmt r2_fmt fmt text expect
     "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)",
               "expect": {"32000": "13.7×"}},          # dumbbell_pair: a computed label per row
     "missing_text": "cold only",                       # dumbbell_pair: shown when the second state has no rows
@@ -126,7 +143,7 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
   }]
 }
 
-FORMS (K4; every form honours the presets' minimum sizes, raises a layout error instead of drawing outside the
+FORMS (K4, lines K6; every form honours the presets' minimum sizes, raises a layout error instead of drawing outside the
 margin or on top of another label, and lists every value it prints for values.md):
   paired_bars    1–2 panels. Rows = x groups, one bar per series, zero-based (values >= 0, domain[0] <= 0), printed
                  value at each bar end or in the panel's VALUE COLUMN (below), rep dots, ref lines and ref ticks,
@@ -149,6 +166,26 @@ margin or on top of another label, and lists every value it prints for values.md
                  title and the legend wording come from panel 0's y_title / n_title / line_label (defaults above;
                  the formula is no longer printed on the axis: put it in a title or the footer). Panel keys: at
                  (panel 1); y_title, n_title, line_label (panel 0).
+  lines          1–2 panels stacked on one shared numeric x (x.from_label or x.field; never x.group) on the axis
+                 the figure names, "x_scale": "log" (ticks at the measured x, plus a projection's x) or "linear"
+                 (nice ticks); no default. Each panel: one metric or one derived panel series, its stat, fmt, unit,
+                 label, optional domain, "y_scale": "log" (else linear, zero-based); one line per series with a
+                 solid marker at every measured x, optional rep dots. Direct labels in a right gutter at each line's
+                 end, "<series> <value at the end>", moved apart when they collide (a muted leader joins them to the
+                 line end); short_labels apply. "values": ends (first and last point, default) | all | none: the
+                 last value is in the end label, the others sit above, below or beside their marker (moved off
+                 other texts, markers, reference lines and x markers; exit 6 when no spot is free). "fit":
+                 {"fn": "power_law"}: y = a·x^b by least squares on (ln x, ln y) over the per-x values of each
+                 fitted series ("series", default all), drawn thin and dashed over the fit range only, with a
+                 caption under the panel "<series>: exponent … · R² … (INFERRED)" (template "text" with {series}
+                 {exponent} {r2} {n} {range}); fewer than 4 x values is exit 2 (iron rule 16). "project_to": x
+                 extends the fit line past the data (dashed, hollow end marker, the projected value in the end
+                 label with "(INFERRED)") and the footer gets "power-law fit over <lo>–<hi>, projected to <x>"
+                 unless it names the range "<lo>–<hi>" already. A fit (a crossing) is drawn in a variant only when
+                 the variant shows every x of its range (the two x around it). A line_crossing annotation draws a
+                 dotted vertical line, a ring at the crossing and its label at the top of the plot. refs: horizontal
+                 value lines and vertical x markers (labels placed off the data marks). Fits and crossings add the
+                 INFERRED footer key. Panel keys: reps, domain, values, fit, y_scale.
 VALUE COLUMN (paired_bars, dot_strip): a panel that draws rep dots (dot_strip always), or whose bar-end value would
 be crossed by a reference line or tick (from the bar end on, so a mark in the gap before the text counts), prints its
 values right-aligned in one column right of the plot, past the axis maximum and so past every dot, bar, tick and
@@ -198,6 +235,12 @@ formula goes to values.md):
     difference      A − B
     pct_change      (A − B) / B × 100 (a drop prints "−13.8%", true minus)
     crossing        n where the rate_model lines of A and B cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B)
+    line_crossing   lines only, an annotation without x: the x where the measured lines A and B cross, by linear
+                    interpolation in the drawn x and y scales between the two neighbouring x where A − B changes
+                    sign; no crossing, or more than one, inside the measured range is exit 2. Printed like the x
+                    axis: fmt(x × x.scale), fmt defaults to x.fmt
+  fit (a lines panel's "fit", not a series): power_law — exponent b and R² of the log-log least-squares fit (the
+    report.loglog_fit math, unrounded), each an INFERRED item with its own expect; project_to adds a third.
 
 Stdlib only for SVG; --png needs bench/core/svg2png.py's prerequisites (google-chrome, Noto Sans, python3-pil).
 Guide: docs/guides/figures.md.
@@ -496,6 +539,131 @@ def d_crossing(F, pi, of, x):
                        f"(rate_model, {pan['stat']} of the rows; T(n) = TTFT + (n − 1) / decode)"}
 
 
+def _tr(scale):
+    """(forward, inverse) of a drawn axis scale: log10 for "log", identity for "linear"."""
+    if scale == "log":
+        return math.log10, lambda v: 10 ** v
+    return (lambda v: v), (lambda v: v)
+
+
+@derived("line_crossing", "pair", "x where the measured lines A and B cross: A − B changes sign between two "
+                                  "neighbouring x; linear interpolation in the drawn x and y scales")
+def d_line_crossing(F, pi, of, x=None):
+    fig = F["fig"]
+    w = f"figure {fig['id']} line_crossing"
+    if fig["form"] != "lines":
+        raise SpecError(f"{w}: belongs to the lines form")
+    pan = fig["panels"][pi]
+    xsc, ysc = fig["x_scale"], pan.get("y_scale", "linear")
+    fx, ix = _tr(xsc)
+    fy, iy = _tr(ysc)
+    pts = [(xv, F["cells"][(pi, of[0], xv)], F["cells"][(pi, of[1], xv)]) for xv in sorted(F["xs"])
+           if (pi, of[0], xv) in F["cells"] and (pi, of[1], xv) in F["cells"]]
+    if len(pts) < 2:
+        raise SpecError(f"{w}: {of[0]!r} and {of[1]!r} share {len(pts)} x value(s) in panel {panel_key(pan)}; "
+                        f"a crossing needs two lines over at least 2 common x")
+    diff = [fy(a["value"]) - fy(b["value"]) for _, a, b in pts]
+    found = []
+    for i in range(len(pts)):
+        if diff[i] == 0:
+            found.append((i, i, 0.0))
+        elif i + 1 < len(pts) and diff[i] * diff[i + 1] < 0:
+            found.append((i, i + 1, diff[i] / (diff[i] - diff[i + 1])))
+    rng = f"{x_text(fig, pts[0][0])}–{x_text(fig, pts[-1][0])}"
+    if not found:
+        raise SpecError(f"{w}: {of[0]!r} and {of[1]!r} do not cross inside the measured range x {rng} (panel "
+                        f"{panel_key(pan)}: {of[0]} − {of[1]} keeps its sign); drop the annotation")
+    if len(found) > 1:
+        at = ", ".join(f"{x_text(fig, pts[i][0])}–{x_text(fig, pts[k][0])}" for i, k, _ in found)
+        raise SpecError(f"{w}: {of[0]!r} and {of[1]!r} cross {len(found)} times inside x {rng} (between {at}); "
+                        f"line_crossing marks exactly one crossing (restrict x.values to the range you mean)")
+    i, k, t = found[0]
+    (x0, a0, b0), (x1, a1, b1) = pts[i], pts[k]
+    xv = ix(fx(x0) + t * (fx(x1) - fx(x0)))
+    yv = iy(fy(a0["value"]) + t * (fy(a1["value"]) - fy(a0["value"])))
+    return {"value": xv, "operands": [], "of": list(of), "bracket": (x0, x1), "y": yv,
+            "source": ", ".join(sorted({c["source"] for _, a, b in (pts[i], pts[k]) for c in (a, b)})),
+            "formula": f"line_crossing = x where {of[0]} − {of[1]} changes sign between x {x0:g} and {x1:g}: "
+                       f"{of[0]} {a0['value']:.6g} → {a1['value']:.6g}, {of[1]} {b0['value']:.6g} → {b1['value']:.6g}; "
+                       f"t = {t:.6g} by linear interpolation in {xsc} x and {ysc} y ({panel_key(pan)}: "
+                       f"{a0['stat_text']})"}
+
+
+def power_law_fit(pts):
+    """Least squares on (ln x, ln y): y = a·x^b. Returns (a, b, R²) with R² of the log-log regression (the
+    report.loglog_fit math, unrounded)."""
+    lx = [math.log(x) for x, _ in pts]
+    ly = [math.log(y) for _, y in pts]
+    mx, my = statistics.fmean(lx), statistics.fmean(ly)
+    sxx = sum((v - mx) ** 2 for v in lx)
+    b = sum((u - mx) * (v - my) for u, v in zip(lx, ly)) / sxx
+    ss_tot = sum((v - my) ** 2 for v in ly)
+    if ss_tot == 0:
+        raise SpecError("power-law fit: every value is the same, so R² is undefined (exponent 0); drop the fit")
+    ss_res = sum((v - (my + b * (u - mx))) ** 2 for u, v in zip(lx, ly))
+    return math.exp(my - b * mx), b, 1 - ss_res / ss_tot
+
+
+def compute_fits(F, D):
+    """lines: refuse values a log axis cannot draw, then each panel's power-law fit per series: exponent, R² and the
+    optional projection, as INFERRED items (expect-checked like any derived label)."""
+    fig, w = F["fig"], f"figure {F['fig']['id']}"
+    xs = sorted(F["xs"])
+    if fig["x_scale"] == "log" and xs[0] <= 0:
+        raise SpecError(f"{w}: x {xs[0]:g} cannot be drawn on a log x axis (x must be > 0); use \"x_scale\": \"linear\"")
+    for (pi, sn, x), c in F["cells"].items():
+        if fig["panels"][pi].get("y_scale") == "log" and (c["value"] <= 0 or any(v <= 0 for _, v in c["dots"])):
+            raise SpecError(f"{w}: {sn!r} at x {x:g} ({panel_key(fig['panels'][pi])}) has a value <= 0, which a log "
+                            f"y axis cannot draw")
+    for pi, pan in enumerate(fig["panels"]):
+        fit = pan.get("fit")
+        if not fit:
+            continue
+        fw = f"{w} panels[{pi}].fit"
+        exp = fit.get("expect") or {}
+        for sn in fit.get("series") or [s["name"] for s in fig["series"]]:
+            pts = [(x, F["cells"][(pi, sn, x)]) for x in xs if (pi, sn, x) in F["cells"]]
+            if len(pts) < 4:
+                raise SpecError(f"{fw}: {sn!r} has {len(pts)} x value(s) with rows; a power-law fit needs at least 4 "
+                                f"(iron rule 16: take >= 4 depths, fit log-log, quote exponent and R²)")
+            bad = [x for x, c in pts if x <= 0 or c["value"] <= 0]
+            if bad:
+                raise SpecError(f"{fw}: {sn!r} has x or a value <= 0 at x {bad[0]:g}; a power law fits positive pairs")
+            try:
+                a, b, r2 = power_law_fit([(x, c["value"]) for x, c in pts])
+            except SpecError as e:
+                raise SpecError(f"{fw}: {sn!r}: {e}")
+            lo, hi = pts[0][0], pts[-1][0]
+            rng = f"{x_text(fig, lo)}–{x_text(fig, hi)}"
+            src = pts[0][1]["source"]
+            base = (f"power-law fit y = a·x^b, least squares on (ln x, ln y) over the {len(pts)} per-x values "
+                    f"({pts[0][1]['stat_text']}) at x {', '.join(f'{x:g}' for x, _ in pts)} (fit range {rng}); "
+                    f"a = {a:.6g}, b = {b:.6g}, R² = {r2:.6g} (of the log-log regression)")
+            model = {"a": a, "b": b, "r2": r2, "lo": lo, "hi": hi, "xs": [x for x, _ in pts], "n": len(pts),
+                     "range": rng}
+            want = exp.get(sn) or {}
+            common = {"kind": "fit", "panel": pi, "series": sn, "provenance": "INFERRED", "source": src,
+                      "model": model, "must_draw": True, "id": f"panels[{pi}].fit"}
+            ev = fmt_value(fit.get("exponent_fmt", "{:.2f}"), b, D["rounding"])
+            F["items"].append({**common, "fn": "power_law exponent", "role": "exponent", "x": hi, "value": b,
+                               "printed": ev, "text": ev, "formula": f"exponent b: {base}", "expect": want.get("exponent")})
+            rv = fmt_value(fit.get("r2_fmt", "{:.2f}"), r2, D["rounding"])
+            F["items"].append({**common, "fn": "power_law R²", "role": "r2", "x": hi, "value": r2, "printed": rv,
+                               "text": rv, "formula": f"R²: {base}", "expect": want.get("r2")})
+            if "project_to" in fit:
+                P = fit["project_to"]
+                if P <= hi:
+                    raise SpecError(f"{fw}: project_to {P:g} must lie beyond the fit range of {sn!r} ({rng}); inside "
+                                    f"the range the fit line is drawn already")
+                pv = a * P ** b
+                pt = fmt_value(fit.get("fmt", pan.get("fmt", "{:g}")), pv, D["rounding"])
+                F["items"].append({**common, "fn": "power_law projection", "role": "projected", "x": P, "value": pv,
+                                   "printed": pt, "text": f"{pt} (INFERRED)", "expect": want.get("projected"),
+                                   "formula": f"projection a·x^b at x {P:g} ({x_text(fig, P)}), "
+                                              f"{P / hi:.2g}× past the deepest fitted x {hi:g}; INFERRED beyond the "
+                                              f"fit range {rng}: {base}"})
+
+
 # ============================================================ paths, git, hashing
 def _parts(p):
     return [s for s in p.replace("\\", "/").split("/") if s not in ("", ".")]
@@ -653,13 +821,19 @@ def panel_index(fig, ref, where):
 
 
 ITEM_KINDS = ("written annotation", "derived annotation", "crossing annotation", "reference line", "reference tick")
-FORM_PANEL_KEYS = ("reps", "domain", "color", "at", "y_title", "n_title", "line_label")   # keys only some forms use
+LINES_ITEMS = ("line crossing annotation", "reference line", "x marker")   # what the lines form draws
+LINES_PANEL_KEYS = ("values", "fit", "y_scale")                # lines only
+FORM_PANEL_KEYS = ("reps", "domain", "color", "at", "y_title", "n_title", "line_label") + LINES_PANEL_KEYS
 CROSSING_TEXT_KEYS = ("y_title", "n_title", "line_label")     # crossing, panel 0 (the rate_model panel) only
 # the keys an item may carry; anything else (a misspelt "expext") is a spec error, never silently ignored
 ITEM_KEYS = {"written annotation": frozenset({"panel", "series", "x", "text", "provenance"}),
              "derived annotation": frozenset({"panel", "series", "x", "derive", "fmt", "text", "expect", "provenance"}),
+             "line crossing annotation": frozenset({"panel", "derive", "fmt", "text", "expect", "provenance"}),
              "derive": frozenset({"fn", "of", "panel"}),
-             "reference": frozenset({"panel", "value", "label", "provenance", "source", "series", "x"})}
+             "reference": frozenset({"panel", "value", "label", "provenance", "source", "series", "x"}),
+             "x marker": frozenset({"panel", "x", "label", "provenance", "source"}),
+             "fit": frozenset({"fn", "series", "project_to", "exponent_fmt", "r2_fmt", "fmt", "text", "expect"})}
+FIT_ROLES = ("exponent", "r2", "projected")                    # the keys of a fit's expect, per series
 INTERNAL_KEYS = frozenset({"_prov", "_label"})                 # set by validate_figure itself
 
 
@@ -720,6 +894,8 @@ def _validate_pair(fig, d, names, where, allow_crossing=True):
                         f"{sorted(k for k, v in DERIVED.items() if v.kind == 'pair')}")
     if fn == "crossing" and not allow_crossing:
         raise SpecError(f"{where}: crossing belongs to an annotation on a rate_model panel")
+    if fn == "line_crossing" and not allow_crossing:
+        raise SpecError(f"{where}: line_crossing belongs to an annotation of a lines figure")
     of = _need(d, "of", where)
     if not (isinstance(of, list) and len(of) == 2 and all(s in names for s in of)):
         raise SpecError(f"{where}: 'of' must name two series of the figure, got {of!r}; series: {names}")
@@ -763,8 +939,10 @@ def validate_figure(fig, i, sources):
     validate_types(fig, w)
     fm = _need(fig, "form", w)
     if not isinstance(fm, str) or fm not in FORMS:
-        raise SpecError(f"{w}: unknown form {fm!r}; implemented: {sorted(FORMS)} (lines, heatmap, table are later "
-                        f"work items K6–K8)")
+        raise SpecError(f"{w}: unknown form {fm!r}; implemented: {sorted(FORMS)} (heatmap, table are later work "
+                        f"items K7–K8)")
+    if "x_scale" in fig and fm != "lines":
+        raise SpecError(f"{w}: 'x_scale' belongs to the lines form ({fm} would ignore it)")
     pre = fig.get("preset", "article")
     if pre not in SK.PRESETS:
         raise SpecError(f"{w}: unknown preset {pre!r}; known: {sorted(SK.PRESETS)}")
@@ -886,9 +1064,20 @@ def validate_figure(fig, i, sources):
                             f"{', '.join(sorted(drawn)) if drawn else 'no annotations or references'}")
     for j, a in enumerate(fig.get("annotations") or []):
         aw = f"{w} annotations[{j}]"
-        _known_keys(a, "written annotation" if "derive" not in a else "derived annotation", aw)
+        lc = isinstance(a.get("derive"), dict) and a["derive"].get("fn") == "line_crossing"
+        _known_keys(a, "line crossing annotation" if lc else "written annotation" if "derive" not in a
+                    else "derived annotation", aw)
         if isinstance(a.get("derive"), dict):
             _known_keys(a["derive"], "derive", f"{aw} derive")
+        if lc:                                         # lines: the x is computed (where the two lines cross)
+            drawable("line crossing annotation", aw)
+            _validate_pair(fig, a["derive"], names, f"{aw} derive")
+            pi = panel_index(fig, a["derive"].get("panel", a.get("panel", 0)), aw)
+            if "panel" in a and "panel" in a["derive"] and panel_index(fig, a["panel"], aw) != pi:
+                raise SpecError(f"{aw}: 'panel' and 'derive.panel' name different panels")
+            _validate_value_text(a, aw)
+            a["_prov"] = "INFERRED"
+            continue
         _need(a, "x", aw)
         xk(fig, a["x"])
         d = a.get("derive")
@@ -916,14 +1105,21 @@ def validate_figure(fig, i, sources):
         a["_prov"] = _has_provenance(a, aw)
     for j, r in enumerate(fig.get("refs") or []):
         rw = f"{w} refs[{j}]"
-        _known_keys(r, "reference", rw)
-        for k in ("value", "label"):
-            _need(r, k, rw)
-        if not _num(r["value"]):
-            raise SpecError(f"{rw}: value must be a number")
-        if ("series" in r) != ("x" in r):
-            raise SpecError(f"{rw}: a reference tick needs both 'series' and 'x' (a line needs neither)")
-        drawable("reference tick" if "x" in r else "reference line", rw)
+        if fm == "lines" and "x" in r and "series" not in r:   # lines: a vertical marker at an x
+            _known_keys(r, "x marker", rw)
+            _need(r, "label", rw)
+            if not _num(r["x"]) or (fig.get("x_scale") == "log" and r["x"] <= 0):
+                raise SpecError(f"{rw}: an x marker's x must be a number (> 0 on a log x axis)")
+            drawable("x marker", rw)
+        else:
+            _known_keys(r, "reference", rw)
+            for k in ("value", "label"):
+                _need(r, k, rw)
+            if not _num(r["value"]):
+                raise SpecError(f"{rw}: value must be a number")
+            if ("series" in r) != ("x" in r):
+                raise SpecError(f"{rw}: a reference tick needs both 'series' and 'x' (a line needs neither)")
+            drawable("reference tick" if "x" in r else "reference line", rw)
         if "series" in r and r["series"] not in names:
             raise SpecError(f"{rw}: unknown series {r['series']!r}")
         panel_index(fig, r.get("panel", 0), rw)
@@ -1152,11 +1348,11 @@ def compute_figure(fig, D):
                             f"x.labels); a reader could not tell the rows apart")
         xs_text[t] = x
     for j, a in enumerate(fig.get("annotations") or []):   # review #2: an item at an x the figure has not
-        if xk(fig, a["x"]) not in xs:
+        if "x" in a and xk(fig, a["x"]) not in xs:          # (a line_crossing has no x: it computes one)
             raise SpecError(f"{w} annotations[{j}]: x {a['x']} is not an x of the figure "
                             f"({', '.join(map(str, xs))}); the annotation would not be drawn")
     for j, r in enumerate(fig.get("refs") or []):
-        if "x" not in r:
+        if "x" not in r or "series" not in r:          # a line, or a lines x marker (any x on the axis)
             continue
         x = xk(fig, r["x"])
         if x not in xs:
@@ -1193,19 +1389,28 @@ def compute_items(F, D):
     """Derived and as-written items printed beside the cells: annotations, the dumbbell delta, stacked totals."""
     fig, w = F["fig"], f"figure {F['fig']['id']}"
     items = F["items"]
+    if fig["form"] == "lines":                         # log-axis domain check, then the power-law fits
+        compute_fits(F, D)
     for j, a in enumerate(fig.get("annotations") or []):
-        x = xk(fig, a["x"])
+        x = xk(fig, a["x"]) if "x" in a else None      # a line_crossing computes its x
         if "derive" in a:
             d = a["derive"]
             pi = panel_index(fig, d.get("panel", a.get("panel", 0)), w)
             r = DERIVED[d["fn"]].fn(F, pi, d["of"], x)
-            vt = fmt_value(a.get("fmt", "{:g}"), r["value"], D["rounding"])
+            if d["fn"] == "line_crossing":             # the value is an x: printed like the x axis, fmt(x × scale)
+                x = r["value"]
+                vt = fmt_value(a.get("fmt", fig["x"].get("fmt", "{:g}")), r["value"] * fig["x"].get("scale", 1),
+                               D["rounding"])
+            else:
+                vt = fmt_value(a.get("fmt", "{:g}"), r["value"], D["rounding"])
             items.append({"kind": "annotation", "fn": d["fn"], "panel": pi, "series": a.get("series", d["of"][0]),
                           "x": x, "value": r["value"], "printed": vt, "text": _fill(a.get("text", "{value}"), vt, r["operands"]),
                           "formula": r["formula"], "expect": a.get("expect"), "provenance": "INFERRED",
                           "in_range": r.get("in_range", True),
-                          "source": ", ".join(sorted({c["source"] for c in r["operands"]})),
-                          "id": f"annotations[{j}]"})
+                          "source": r.get("source") or ", ".join(sorted({c["source"] for c in r["operands"]})),
+                          "id": f"annotations[{j}]",
+                          **({"of": r["of"], "bracket": r["bracket"], "y": r["y"], "must_draw": True}
+                             if d["fn"] == "line_crossing" else {})})
         else:
             if NUM_RE.search(a["text"]):
                 D["warnings"].append(f"{w} annotations[{j}]: {a['text']!r} prints numbers as written in the spec "
@@ -2029,6 +2234,390 @@ def form_crossing(F, var, series):
     return svg, alt, printed
 
 
+def _lines_check(fig, w):
+    if fig.get("x_scale") not in ("log", "linear"):
+        raise SpecError(f"{w}: lines needs \"x_scale\": \"log\" or \"linear\" (no default: say which axis the reader "
+                        f"gets; a rate against context depth is read on a log x, iron rule 16), got "
+                        f"{fig.get('x_scale')!r}")
+    if "group" in fig["x"]:
+        raise SpecError(f"{w}: lines draws a numeric x (x.from_label or x.field), not a categorical x.group")
+    names = [s["name"] for s in fig["series"]]
+    for j, pan in enumerate(fig["panels"]):
+        pw = f"{w} panels[{j}]"
+        if pan.get("values", "ends") not in ("ends", "all", "none"):
+            raise SpecError(f"{pw}: values must be 'ends' (first and last point per series), 'all' or 'none'")
+        if pan.get("y_scale", "linear") not in ("log", "linear"):
+            raise SpecError(f"{pw}: y_scale must be 'log' or 'linear'")
+        if pan.get("y_scale") == "log" and "domain" in pan and pan["domain"][0] <= 0:
+            raise SpecError(f"{pw}: a log y axis needs a domain above 0, got {pan['domain']}")
+        if "fit" not in pan:
+            continue
+        ft, fw = pan["fit"], f"{pw} fit"
+        if not isinstance(ft, dict):
+            raise SpecError(f"{fw}: must be an object {{\"fn\": \"power_law\", …}}")
+        _known_keys(ft, "fit", fw)
+        if ft.get("fn") != "power_law":
+            raise SpecError(f"{fw}: fn must be 'power_law' (the one fit implemented), got {ft.get('fn')!r}")
+        ser = ft.get("series", names)
+        if not isinstance(ser, list) or not ser or not all(s in names for s in ser) or len(set(ser)) != len(ser):
+            raise SpecError(f"{fw}: series must be a non-empty list of distinct series of the figure, got {ser!r}; "
+                            f"series: {names}")
+        if "project_to" in ft and (not _num(ft["project_to"]) or ft["project_to"] <= 0):
+            raise SpecError(f"{fw}: project_to must be a number > 0 (an x beyond the fit range)")
+        for k in ("exponent_fmt", "r2_fmt", "fmt"):
+            _typed(ft, k, str, fw, "a string")
+            if k in ft:
+                _fmt_ok(ft[k], f"{fw} {k}")
+        if "fmt" in ft and "project_to" not in ft:
+            raise SpecError(f"{fw}: 'fmt' formats the projected value; it needs project_to")
+        if "text" in ft:
+            t = ft["text"]
+            if not isinstance(t, str) or "{exponent}" not in t or "{r2}" not in t:
+                raise SpecError(f"{fw}: text must contain {{exponent}} and {{r2}} (the checked numbers go there; "
+                                f"{{series}}, {{n}} and {{range}} are optional), got {t!r}")
+        exp = ft.get("expect", {})
+        if not isinstance(exp, dict):
+            raise SpecError(f"{fw}: expect must be {{series: {{exponent|r2|projected: printed text}}}}")
+        for sn, by in exp.items():
+            if sn not in ser:
+                raise SpecError(f"{fw} expect: {sn!r} is not a fitted series ({ser})")
+            if not isinstance(by, dict) or not set(by) <= set(FIT_ROLES) or not all(isinstance(v, str) for v in by.values()):
+                raise SpecError(f"{fw} expect[{sn}]: must map exponent / r2 / projected to the printed text, got {by!r}")
+            if "projected" in by and "project_to" not in ft:
+                raise SpecError(f"{fw} expect[{sn}]: 'projected' needs project_to")
+
+
+def _place(cv, cands, obstacles, lo, hi):
+    """The first candidate text box (x0, x1, y0, y1, …) that stays inside the band lo..hi and touches no text drawn
+    so far and no obstacle box; None when every candidate collides."""
+    for c in cands:
+        x0_, x1_, y0_, y1_ = c[:4]
+        if y0_ < lo or y1_ > hi or cv.overlaps_text(x0_, x1_, y0_, y1_):
+            continue
+        if any(min(x1_, b[1]) - max(x0_, b[0]) > 0.5 and min(y1_, b[3]) - max(y0_, b[2]) > 0.5 for b in obstacles):
+            continue
+        return c
+    return None
+
+
+@form("lines", panels=(1, 2), check=_lines_check, items=LINES_ITEMS, keys=("reps", "domain") + LINES_PANEL_KEYS)
+def form_lines(F, var, series):
+    """Numeric x on a log or linear axis (x_scale), 1–2 panels stacked with a shared x scale, one line per series
+    with a solid marker at every measured x (hollow and dashed on a derived panel), optional rep dots. Direct labels
+    in a right gutter at each line's end ("<series> <value at the end>"), moved apart when they collide (a muted
+    leader joins a moved label to its line end). Printed values per panel ("values": ends | all | none) sit above or
+    below their marker. Optional power-law fit per panel (thin dashed line over the fit range, a caption row
+    "<series>: exponent … · R² … (INFERRED)" under the panel) and its projection (dashed, ending in a hollow marker
+    whose value is the end label). A line_crossing annotation is a dotted vertical line with a ring where the two
+    lines cross and its label at the top of the plot. refs: horizontal value lines and vertical x markers."""
+    fig = F["fig"]
+    pis = var["panels"]
+    cv = SK.Canvas(var["preset"], uid=var["uid"])
+    p, m, W = cv.p, cv.m, cv.W
+    ls, vs, ns, ts, asz = (cv.size(r) for r in ("label", "value", "note", "tick", "axis"))
+    logx = fig["x_scale"] == "log"
+    fx, ix = _tr(fig["x_scale"])
+    names = [s["name"] for s in series]
+    labels = {sn: var["short"].get(sn, sn) for sn in names}
+    colour = {s["name"]: SK.color(s.get("color", "accent1")) for s in series}
+    sobj = {s["name"]: s for s in series}
+    vx = sorted(var["xs"])
+    fits, cross, marks, hrefs = {}, {}, {}, {}
+    for it in F["items"]:
+        if it["panel"] not in pis:
+            continue
+        if it["kind"] == "fit" and it["series"] in names and set(it["model"]["xs"]) <= set(vx):
+            fits.setdefault((it["panel"], it["series"]), {})[it["role"]] = it      # a feed may hide a fit
+        elif it.get("fn") == "line_crossing" and set(it["of"]) <= set(names) and set(it["bracket"]) <= set(vx):
+            cross.setdefault(it["panel"], []).append(it)
+    for r in fig.get("refs") or []:
+        pi = panel_index(fig, r.get("panel", 0), "")
+        if pi in pis:
+            (marks if "x" in r else hrefs).setdefault(pi, []).append(r)
+    # ---- footer: the INFERRED key for fits and crossings; the fit range whenever a projection is drawn
+    foot = var["footer"]
+    if (fits or cross) and "INFERRED" not in foot:
+        foot = (foot + " · " if foot else "") + INFERRED_NOTE
+    for f in fits.values():
+        if "projected" in f:
+            md = f["exponent"]["model"]
+            rng = f"{x_label(fig, var, md['lo'])}–{x_label(fig, var, md['hi'])}"
+            if rng not in foot and rng.replace("–", "-") not in foot:
+                foot += (" · " if foot else "") + (f"power-law fit over {rng}, projected to "
+                                                   f"{x_label(fig, var, f['projected']['x'])}")
+    var["footer"] = foot
+    # ---- x scale (shared by the panels)
+    proj = [f["projected"]["x"] for f in fits.values() if "projected" in f]
+    mxs = [r["x"] for rs in marks.values() for r in rs]
+    xlo, xhi = min(vx + mxs), max(vx + proj + mxs)
+    if logx:
+        l0, l1 = fx(xlo), fx(xhi)
+        pad = 0.05 * ((l1 - l0) or 1.0)
+        xdom = (ix(l0 - pad), ix(l1 + pad))
+        xticks = sorted(set(vx + proj))
+    else:
+        xticks = SK.linear_ticks(xlo, xhi, 4 if var["preset"].startswith("feed") else 5)
+        xdom = (xticks[0], xticks[-1])
+    # ---- per panel: cells, y ticks, end labels
+    P = []
+    for pi in pis:
+        pan = fig["panels"][pi]
+        cells = {(sn, x): F["cells"][(pi, sn, x)] for sn in names for x in vx if (pi, sn, x) in F["cells"]}
+        if not cells:
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw in panel {panel_key(pan)}")
+        dots = pan.get("reps") == "dots"
+        vals = [c["value"] for c in cells.values()] + [v for c in cells.values() if dots for _, v in c["dots"]]
+        for (q, sn), f in fits.items():
+            if q == pi:
+                md = f["exponent"]["model"]
+                vals += [md["a"] * md["lo"] ** md["b"], md["a"] * md["hi"] ** md["b"]]
+                vals += [f["projected"]["value"]] if "projected" in f else []
+        rv = [r["value"] for r in hrefs.get(pi, [])]
+        logy = pan.get("y_scale") == "log"
+        if logy:
+            lo_, hi_ = pan.get("domain") or (min(vals + rv), max(vals + rv))
+            out = [v for v in vals + rv if v < lo_ - 1e-9 or v > hi_ + 1e-9]
+            if out:
+                raise SK.LayoutError(f"panel {panel_key(pan)}: value {out[0]:g} lies outside the fixed domain "
+                                     f"[{lo_:g}, {hi_:g}]")
+            yt = SK.log_ticks(lo_, hi_)
+        else:
+            yt = axis_ticks(pan, vals, var["preset"], rv)
+        ends = []
+        for sn in names:
+            own = sorted(x for (s_, x) in cells if s_ == sn)
+            if not own:
+                continue
+            pr = fits.get((pi, sn), {}).get("projected")
+            last = cells[(sn, own[-1])]
+            if pr:
+                ex, ey, vt = pr["x"], pr["value"], pr["text"]
+            else:
+                ex, ey, vt = own[-1], last["value"], last["printed"] if pan.get("values", "ends") != "none" else ""
+            ends.append({"sn": sn, "x": ex, "y": ey, "text": labels[sn] + (f" {vt}" if vt else ""), "proj": pr,
+                         "cell": last, "own": own})
+        P.append({"pi": pi, "pan": pan, "cells": cells, "dots": dots, "yt": yt, "logy": logy, "ends": ends})
+    ytw = max(SK.text_w(SK.fmt_tick(t), ts) for c in P for t in c["yt"])
+    x0 = m + ytw + 8
+    sw = 14                                            # the series swatch before an end label
+    right = max(SK.text_w(e["text"], ls) for c in P for e in c["ends"]) + sw + 4 + 10
+    right = max(right, SK.text_w(x_label(fig, var, xticks[-1]), ts) / 2 + 2)
+    plot_w = W - m - right - x0
+    if plot_w < p["min_plot"]:
+        longest = max((e["text"] for c in P for e in c["ends"]), key=lambda t: SK.text_w(t, ls))
+        raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the end label {longest!r} and the tick "
+                             f"labels leave {plot_w:.0f} px for the plot, the minimum is {p['min_plot']}; shorten the "
+                             f"series name via short_labels, or set the panel's values to 'none'")
+    sx = (SK.Log if logx else SK.Linear)(xdom[0], xdom[1], x0, x0 + plot_w)
+    # ---- vertical layout: per panel a title row, a marker-label row, the plot, x ticks, fit captions
+    title_h = asz * 1.3 + 10                         # clear of the top y tick label
+    xtick_h = ts + 6 + ts * 0.3 + 4                   # x tick labels clear of the lowest y tick label
+    cap_h = ns * 1.4
+    xname = fig["x"].get("name", "")
+    if xname and logx and "log" not in xname.lower():
+        xname += " · log scale"
+    xtitle_h = asz + 4 + asz * 0.3 if xname else 0
+    gap = p["group_gap"] + 10
+    fixed = sum(title_h + (ns + 8 if marks.get(c["pi"]) else 0) + xtick_h
+                + cap_h * sum(1 for (q, _) in fits if q == c["pi"]) for c in P) + gap * (len(P) - 1) + xtitle_h
+    y = cv.header(var["title"], var["subtitle"])
+    if cv.H is None:
+        ph = 240 if len(P) == 1 else 190
+    else:
+        ph = (cv.H - cv.m - cv.footer_height(var["footer"]) - y - fixed) / len(P)
+        if ph < p["min_panel_plot"]:
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): {ph:.0f} px per plot is left, the "
+                                 f"minimum is {p['min_panel_plot']}; show fewer panels in `feed` or shorten the title, "
+                                 f"subtitle or footer")
+    r_pt = p["dot_r"]
+    printed = []
+    gx = x0 + plot_w + 10                              # the end-label gutter
+    for k, c in enumerate(P):
+        pi, pan, cells = c["pi"], c["pan"], c["cells"]
+        block_top = y
+        cv.text(m, y + asz, axis_title(pan) + (" · log scale" if c["logy"] else ""), "axis", what="axis title")
+        y += title_h + (ns + 8 if marks.get(pi) else 0)
+        top, bot = y, y + ph
+        yt = c["yt"]
+        sy = (SK.Log if c["logy"] else SK.Linear)(yt[0], yt[-1], bot, top)
+        cv.y_axis(sy, yt, x0, x0 + plot_w)
+        for t in xticks:
+            cv.el("line", dict(x1=f"{sx(t):.1f}", y1=f"{top:.1f}", x2=f"{sx(t):.1f}", y2=f"{bot:.1f}",
+                               stroke="var(--grid)", stroke_width=1))
+            cv.text(sx(t), bot + ts + 6, x_label(fig, var, t), "tick", "middle", what="tick label")
+        for r in hrefs.get(pi, []):                    # the line now, its label once the data marks are known
+            cv.ref_hline(sy(r["value"]), x0, x0 + plot_w, r["_label"], tip=r["_label"], place=False)
+            printed.append({"text": r["_label"], "kind": "reference", "value": r["value"], "provenance": r["_prov"],
+                            "source": r.get("source", "as written in the spec"), "panel": pi, "ref": r})
+        for r in marks.get(pi, []):
+            cv.ref_line(sx(r["x"]), top, bot, r["_label"], tip=r["_label"])
+            printed.append({"text": r["_label"], "kind": "reference", "value": r["x"], "x": r["x"],
+                            "provenance": r["_prov"], "source": r.get("source", "as written in the spec"),
+                            "panel": pi, "ref": r})
+        # boxes no value or label may cover: reference lines and x markers (a haloed text would hide them), markers
+        obstacles = [(x0, x0 + plot_w, sy(r["value"]) - 1, sy(r["value"]) + 1) for r in hrefs.get(pi, [])]
+        obstacles += [(sx(r["x"]) - 1, sx(r["x"]) + 1, top, bot) for r in marks.get(pi, [])]
+        # fit lines and projections (under the measured lines)
+        for sn in names:
+            f = fits.get((pi, sn))
+            if not f:
+                continue
+            md = f["exponent"]["model"]
+            fl = f"{labels[sn]} fit: y = {md['a']:.4g}·x^{md['b']:.4g}, exponent {f['exponent']['printed']}, " \
+                 f"R² {f['r2']['printed']}, over {md['range']} (INFERRED)"
+            segs = [("fit-line", md["lo"], md["hi"])] + ([("projection-line", md["hi"], f["projected"]["x"])]
+                                                        if "projected" in f else [])
+            for kind, a_, b_ in segs:
+                pts = [ix(fx(a_) + (fx(b_) - fx(a_)) * i / 24) for i in range(25)]
+                cv.el("polyline", dict(points=" ".join(f"{sx(v):.1f},{sy(md['a'] * v ** md['b']):.1f}" for v in pts),
+                                       fill="none", stroke=colour[sn], stroke_width=max(1.0, p["stroke"] - 0.5),
+                                       stroke_dasharray="4 3", data_kind=kind, data_provenance="INFERRED",
+                                       data_series=sn, data_panel=panel_key(pan)), fl)
+            if "projected" in f:
+                pr = f["projected"]
+                px_, py_ = sx(pr["x"]), sy(pr["value"])
+                cv.dot(px_, py_, colour[sn], f"{sn} projected at {x_label(fig, var, pr['x'])}: {pr['text']} — "
+                                             f"{pr['formula']}", kind="projected-point", hollow=True, r=r_pt,
+                       data={"series": sn, "panel": panel_key(pan), "provenance": "INFERRED"})
+                obstacles.append((px_ - r_pt, px_ + r_pt, py_ - r_pt, py_ + r_pt))
+        # measured lines, rep dots, markers
+        for sn in names:
+            own = [x for x in vx if (sn, x) in cells]
+            if not own:
+                continue
+            inf = cells[(sn, own[0])]["provenance"] == "INFERRED"
+            pts = [(sx(x), sy(cells[(sn, x)]["value"])) for x in own]
+            cv.polyline(pts, colour[sn], f"{sn}, {pan.get('label', panel_key(pan))}: "
+                        + ", ".join(f"{x_label(fig, var, x)} {cells[(sn, x)]['printed']}" for x in own)
+                        + f" ({cells[(sn, own[0])]['provenance']})", kind="line", dashed=inf,
+                        data={"series": sn, "panel": panel_key(pan)})
+            for x in own:
+                cl = cells[(sn, x)]
+                xt = x_label(fig, var, x)
+                if c["dots"]:
+                    for t, v in cl["dots"]:
+                        a = dict(cx=f"{sx(x):.1f}", cy=f"{sy(v):.1f}", r=f"{r_pt * 0.6:.1f}", data_kind="rep-dot",
+                                 data_series=sn, data_x=x, data_panel=panel_key(pan))
+                        if inf:
+                            a.update(fill="var(--surface)", stroke=colour[sn], stroke_width=1, data_provenance="INFERRED")
+                        else:
+                            a.update(fill=colour[sn], fill_opacity=0.5)
+                        cv.el("circle", a, f"{sn} at {xt}, {t}: {v:g} {pan.get('unit', '')}".rstrip())
+                px_, py_ = sx(x), sy(cl["value"])
+                cv.dot(px_, py_, colour[sn], tip_of(sobj[sn], xt, cl, pan), kind="point", hollow=inf, r=r_pt,
+                       data={"series": sn, "x": x, "panel": panel_key(pan), **({"provenance": "INFERRED"} if inf else {})})
+                obstacles.append((px_ - r_pt, px_ + r_pt, py_ - r_pt, py_ + r_pt))
+        # crossings: dotted vertical line, a ring at the crossing, the label at the top of the plot
+        for it in cross.get(pi, []):
+            cx_, cy_ = sx(it["value"]), sy(it["y"])
+            cv.vline(cx_, top, bot, f"{it['text']} — {it['formula']}", kind="crossing")
+            cv.dot(cx_, cy_, "var(--ink2)", it["text"], kind="crossing-point", hollow=True, r=r_pt * 0.9,
+                   data={"panel": panel_key(pan), "provenance": "INFERRED"})
+            obstacles.append((cx_ - r_pt, cx_ + r_pt, cy_ - r_pt, cy_ + r_pt))
+            w_ = SK.text_w(it["text"], ns)
+            ty_ = top + ns + 2
+            cands = [(cx_ + 6, cx_ + 6 + w_, ty_ - ns * 0.8, ty_ + ns * 0.25, "start", cx_ + 6, ty_),
+                     (cx_ - 6 - w_, cx_ - 6, ty_ - ns * 0.8, ty_ + ns * 0.25, "end", cx_ - 6, ty_)]
+            cands = ([cd for cd in cands if x0 + 2 <= cd[0] and cd[1] <= x0 + plot_w - 2]
+                     or [cd for cd in cands if m <= cd[0] and cd[1] <= W - m] or cands[:1])
+            ok = _place(cv, cands, obstacles, top - 2, bot) or cands[0]
+            cv.text(ok[5], ok[6], it["text"], "note", ok[4], what="crossing label", halo=True)
+            printed.append(printed_item(it))
+        for r in hrefs.get(pi, []):                    # reference labels: above the line at its right end, else
+            ry, w_ = sy(r["value"]), SK.text_w(r["_label"], ns)   # left end, else below (right, left)
+            cands = [(xa, xa + w_, yb - ns * 0.8, yb + ns * 0.25, xa, yb)
+                     for yb in (ry - 5, ry + 5 + ns * 0.8) for xa in (x0 + plot_w - 2 - w_, x0 + 4)]
+            ok = _place(cv, cands, obstacles, block_top, bot)
+            if ok is None:
+                raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the reference label "
+                                     f"{r['_label']!r} collides with a mark at both ends, above and below its line; "
+                                     f"shorten it")
+            cv.text(ok[4], ok[5], r["_label"], "note", what="reference label", halo=True)
+        # end labels in the gutter, moved apart when they collide (a muted leader joins a moved one)
+        h = ls * 1.25
+        es = sorted(({**e, "py": sy(e["y"]), "px": sx(e["x"])} for e in c["ends"]), key=lambda e: e["py"])
+        for i, e in enumerate(es):
+            e["ly"] = e["py"] if i == 0 else max(e["py"], es[i - 1]["ly"] + h)
+        for i in range(len(es) - 1, -1, -1):
+            lim = bot if i == len(es) - 1 else es[i + 1]["ly"] - h
+            es[i]["ly"] = min(es[i]["ly"], lim)
+        if es and es[0]["ly"] < top - ls * 0.5:
+            raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the end labels of panel "
+                                 f"{panel_key(pan)} ({', '.join(repr(e['text']) for e in es)}) do not fit beside the "
+                                 f"plot; show fewer series in `feed`, or a taller plot")
+        for e in es:
+            sn = e["sn"]
+            if abs(e["ly"] - e["py"]) > 2 or gx - e["px"] > r_pt + 16:
+                cv.el("line", dict(x1=f"{e['px'] + r_pt + 2:.1f}", y1=f"{e['py']:.1f}", x2=f"{gx - 3:.1f}",
+                                   y2=f"{e['ly']:.1f}", stroke="var(--muted)", stroke_width=1, data_kind="leader"))
+            cv.el("line", dict(x1=f"{gx:.1f}", y1=f"{e['ly']:.1f}", x2=f"{gx + sw:.1f}", y2=f"{e['ly']:.1f}",
+                               stroke=colour[sn], stroke_width=p["stroke"] + 1.5,
+                               stroke_dasharray="4 3" if e["proj"] or "derived" in pan else None,
+                               data_kind="end-swatch"))
+            cv.text(gx + sw + 4, e["ly"] + ls * 0.35, e["text"], "label", what="end label")
+            if e["proj"]:
+                printed.append(printed_item(e["proj"]))
+            elif e["text"] != labels[sn]:
+                printed.append(printed_value(e["cell"], e["text"]))
+        # printed values beside their markers: the top series at an x above, the others below (else the other side)
+        policy = pan.get("values", "ends")
+        for x in vx:
+            here = sorted((sy(cells[(sn, x)]["value"]), sn) for sn in names if (sn, x) in cells)
+            for rank, (py_, sn) in enumerate(here):
+                e = next(e for e in c["ends"] if e["sn"] == sn)
+                own = e["own"]
+                want = policy == "all" or (policy == "ends" and x in (own[0], own[-1]))
+                if not want or (x == own[-1] and not e["proj"]):
+                    continue                           # the last value is in the end label
+                cl = cells[(sn, x)]
+                vt = cl["printed"]
+                w_ = SK.text_w(vt, vs)
+                tx = min(max(sx(x), x0 + w_ / 2 + 2), x0 + plot_w - w_ / 2 - 2)
+                above = (tx - w_ / 2, tx + w_ / 2, py_ - r_pt - 5 - vs * 0.8, py_ - r_pt - 5 + vs * 0.25, py_ - r_pt - 5)
+                below = (tx - w_ / 2, tx + w_ / 2, py_ + r_pt + 4, py_ + r_pt + 4 + vs * 1.05,
+                         py_ + r_pt + 4 + vs * 0.8)
+                px_, by = sx(x), py_ + vs * 0.35
+                left = (px_ - r_pt - 4 - w_, px_ - r_pt - 4, by - vs * 0.8, by + vs * 0.25, by, px_ - r_pt - 4 - w_ / 2)
+                right = (px_ + r_pt + 4, px_ + r_pt + 4 + w_, by - vs * 0.8, by + vs * 0.25, by, px_ + r_pt + 4 + w_ / 2)
+                cands = ([above, below] if rank == 0 else [below, above]) + [
+                    cd for cd in (left, right) if x0 + 2 <= cd[0] and cd[1] <= x0 + plot_w - 2]
+                ok = _place(cv, cands, obstacles, block_top, bot - 1)
+                if ok is None:
+                    raise SK.LayoutError(f"{fig['id']}{var['suffix']} ({var['preset']}): the value {vt!r} of {sn!r} at "
+                                         f"{x_label(fig, var, x)} ({panel_key(pan)}) collides above, below and beside "
+                                         f"its marker; set the panel's values to 'ends' or 'none', or show fewer series")
+                cv.text(ok[5] if len(ok) > 5 else tx, ok[4], vt, "value", "middle", what="printed value", halo=True)
+                printed.append(printed_value(cl, vt))
+        y = bot + xtick_h
+        if k == len(P) - 1 and xname:                  # the x-axis title under the last plot's ticks
+            half = SK.text_w(xname, asz) / 2
+            mid = min(max(x0 + plot_w / 2, m + half), W - m - half)
+            cv.text(mid, y + asz - 4, xname, "axis", "middle", what="axis title")
+            y += xtitle_h
+        # fit captions: a dashed swatch in the series colour, then "<series>: exponent … · R² … (INFERRED)"
+        for sn in names:
+            f = fits.get((pi, sn))
+            if not f:
+                continue
+            md = f["exponent"]["model"]
+            t = (pan["fit"].get("text", "{series}: exponent {exponent} · R² {r2}")
+                 .replace("{series}", labels[sn]).replace("{exponent}", f["exponent"]["printed"])
+                 .replace("{r2}", f["r2"]["printed"]).replace("{n}", str(md["n"]))
+                 .replace("{range}", f"{x_label(fig, var, md['lo'])}–{x_label(fig, var, md['hi'])}"))
+            if "INFERRED" not in t:
+                t += " (INFERRED)"
+            cy_ = y + ns * 0.7
+            cv.el("line", dict(x1=f"{m:.1f}", y1=f"{cy_:.1f}", x2=f"{m + 18:.1f}", y2=f"{cy_:.1f}", stroke=colour[sn],
+                               stroke_width=p["stroke"] + 0.5, stroke_dasharray="4 3", data_kind="fit-swatch"))
+            cv.text(m + 24, cy_ + ns * 0.35, t, "note", what="fit caption")
+            printed += [printed_item(f["exponent"]), printed_item(f["r2"])]
+            y += cap_h
+        if k < len(P) - 1:
+            y += gap
+    svg, alt = finish(cv, var, fig, y)
+    return svg, alt, printed
+
+
 # ============================================================ outputs
 def alt_warnings(fid, alt, texts):
     """Numbers in the alt text that appear in no text of the figure (a warning, not an error: the check is
@@ -2095,9 +2684,9 @@ def values_md(D, rendered):
         extra = {}
         for _, _, printed in outs:
             for pr in printed:
-                if pr["kind"] != "value":
-                    extra[(pr["kind"], pr["text"], str(pr.get("x")))] = pr
-        for (kind, text, _), pr in extra.items():
+                if pr["kind"] != "value":              # series + panel: two fits may print the same "0.99"
+                    extra[(pr["kind"], pr["text"], str(pr.get("x")), str(pr.get("series")), str(pr.get("panel")))] = pr
+        for (kind, text, *_), pr in extra.items():
             it = pr.get("item")
             if it is not None:
                 pk = it["panel"] if isinstance(it["panel"], str) else panel_key(fig["panels"][it["panel"]])
@@ -2140,7 +2729,7 @@ def not_drawn(F, main):
     got_items = {id(pr["item"]) for pr in printed if pr.get("item") is not None}
     got_refs = {id(pr["ref"]) for pr in printed if pr.get("ref") is not None}
     for it in F["items"]:
-        if it.get("printed") is not None and it["x"] in v["xs"] and id(it) not in got_items:
+        if it.get("printed") is not None and (it["x"] in v["xs"] or it.get("must_draw")) and id(it) not in got_items:
             raise SpecError(f"figure {fig['id']}: {it['kind']} {it['text']!r} ({it['id']}, x {it['x']}) is not drawn by "
                             f"the {fig['form']} form; it would be listed in values.md and the table twin only")
     for j, r in enumerate(fig.get("refs") or []):

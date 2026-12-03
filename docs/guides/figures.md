@@ -251,7 +251,29 @@ and other derived labels, totals), x texts and axis ticks. To sign a value both 
 | `dumbbell_pair` | 1 | exactly 2 series (from → to) per x row: hollow "from", solid "to", `from → to unit`, optional computed `delta`, `missing_text` where one state has no rows | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.2f}", "unit": "s", "reps": "dots"}], "delta": {"fn": "ratio", "of": ["cold", "warm"], "fmt": "{:.1f}×", "text": "{value} (INFERRED)", "expect": {"32000": "13.7×"}}, "missing_text": "cold only"` |
 | `dot_strip` | 1 | one dot per rep, a solid mean tick, the printed mean (in the value column), labelled reference lines | `"panels": [{"derived": "client_decode", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "reps": "dots"}], "refs": [{"panel": 0, "value": 200, "label": "~200 tok/s target (CLAIMED)"}]` |
 | `stacked_split` | 2–4 segments, one unit | time split per bar, legend, total at the bar end; annotations (written, or derived from one segment, e.g. the flag's extra prompt time) on their own line under the bar | `"panels": [{"metric": "ttft_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "color": "grey"}, {"derived": "gen_time", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "total": {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}` |
+| `lines` | 1–2, stacked on one x | numeric x on the axis the figure names (`"x_scale": "log"` or `"linear"`, no default), one line per series with a solid marker at every measured x, optional rep dots, direct end labels `<series> <last value>` (moved apart when they collide), printed values per panel (`"values": "ends"` default, `"all"`, `"none"`), optional power-law `fit` (dashed over the fit range, caption `exponent … · R² … (INFERRED)`) and `project_to`, `line_crossing` annotations, horizontal value refs and vertical x markers | `"x_scale": "log", "panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "values": "ends", "fit": {"fn": "power_law", "expect": {"llama.cpp": {"exponent": "−0.25", "r2": "0.96"}}}}], "annotations": [{"panel": 0, "derive": {"fn": "line_crossing", "of": ["llama.cpp", "vLLM"]}, "fmt": "{:.0f}k", "text": "lines cross ~{value}", "expect": "38k"}]` |
 | `crossing` | rate_model + optional measured | one small plot per x (own y range, stated in its label): dashed estimate lines T(n), the crossing marked and labelled, measured dots at the model's last n; y-axis title, x-axis title and legend wording from panel 0 (`y_title`, default `<label> (<unit>)`; `n_title`, default `generated tokens n`, no formula; `line_label`, default `estimate`, printed as `<series> (estimate, INFERRED)`) | `"panels": [{"id": "model", "derived": "rate_model", "stat": "mean", "n": [1, 256], "fmt": "{:.2f}", "unit": "s"}, {"metric": "total_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s"}], "annotations": [{"x": 10000, "derive": {"fn": "crossing", "panel": "model", "of": ["A", "B"]}, "fmt": "{:.0f}", "text": "pays after ~{value} tokens", "expect": "7"}]` |
+
+**`lines`** draws the repo's depth curves (iron rule 16): a rate against context depth, several engines, ≥4 depths.
+x comes from `x.from_label` or `x.field` (a categorical `x.group` is exit 2); `x_scale` is required (`log` puts ticks
+at the measured x, `linear` uses nice ticks printed through `x.fmt`). Panels stack and share the x scale; each has its
+own y (`y_scale: "log"`, else linear and zero-based, or a `domain`). The value at a line's end goes into the end label
+in the right gutter; the other printed values sit above, below or beside their marker, never on another text, marker,
+reference line or x marker (exit 6 when no spot is free; set `values` to `ends` or `none`, or shorten labels).
+`fit: {"fn": "power_law"}` fits y = a·x^b by least squares on (ln x, ln y) over each fitted series' per-x values
+(`series`, default all; the same math as `report.loglog_fit`, unrounded) and prints the exponent and R² (`exponent_fmt`,
+`r2_fmt`, default `{:.2f}`) in a caption under the panel, tagged INFERRED, with `fit.expect` = series → `exponent` /
+`r2` / `projected` → printed text. Fewer than 4 x values is exit 2 (take ≥4 depths). `project_to: <x>` extends the
+dashed fit line past the data to a hollow marker; the projected value (`fmt`, default the panel's) is the end label,
+`<value> (INFERRED)`, values.md lists it as INFERRED beyond the fit range, and the footer gets `power-law fit over
+<lo>–<hi>, projected to <x>` unless it already names `<lo>–<hi>`. A fit or crossing adds the one INFERRED footer key.
+A variant draws a fit only when it shows every x of the fit range, and a crossing only when it shows the two x around
+it. A `line_crossing` annotation (no `x`; the tool computes it) gives the x where two measured lines cross,
+interpolated linearly in the drawn scales (so a log y moves it); no crossing, or more than one, inside the measured
+range is exit 2. Its value prints like the x axis,
+`fmt(x × x.scale)`, `fmt` defaulting to `x.fmt`. A ref with `value` is a horizontal line; a ref with `x` and neither
+`series` nor `value` is a vertical x marker (any x, e.g. a 32,768-token window); both carry their provenance in the
+label.
 
 `stacked_split` with a measured `total` refuses segments that do not add up to it (exit 2); without one the total is
 the segment sum, tagged INFERRED. Its annotations take `panel` (the segment a `derive` reads, default 0), `series` and
@@ -269,8 +291,14 @@ with them it is a tick across that one bar.
 |---|---|
 | written annotation | `panel`, `series`, `x`, `text`, `provenance` |
 | derived annotation (incl. `crossing`) | `panel`, `series`, `x`, `derive`, `fmt`, `text`, `expect`, `provenance` (INFERRED only) |
+| `line_crossing` annotation (`lines`) | `panel`, `derive`, `fmt`, `text`, `expect`, `provenance` (INFERRED only); no `x`, no `series` |
 | `derive` | `fn`, `of`, `panel` |
 | reference (line or tick) | `panel`, `value`, `label`, `provenance`, `source`, `series` + `x` (tick only) |
+| x marker (`lines`) | `panel`, `x`, `label`, `provenance`, `source` |
+| `fit` (a `lines` panel key) | `fn`, `series`, `project_to`, `exponent_fmt`, `r2_fmt`, `fmt`, `text`, `expect` |
+
+The panel keys `values`, `fit` and `y_scale`, and the figure key `x_scale`, belong to `lines`; in another form they
+are exit 2.
 
 ### Derived series
 
@@ -287,6 +315,8 @@ rows go to `values.md`.
 | `difference` | pair | A − B |
 | `pct_change` | pair | (A − B) / B × 100; a drop prints with a true minus, `−13.8%` |
 | `crossing` | pair | the n where two rate_model lines cross: 1 + (TTFT_B − TTFT_A) / (1/decode_A − 1/decode_B) |
+| `line_crossing` | pair (`lines` only, no `x`) | the x where the measured lines A and B cross: linear interpolation in the drawn x and y scales between the two neighbouring x where A − B changes sign; none or more than one inside the measured range is exit 2; printed as `fmt(x × x.scale)` |
+| `power_law` | `lines` panel `fit` | y = a·x^b, least squares on (ln x, ln y): exponent b and R² of the log-log regression; `project_to` adds a·x^b at that x (INFERRED beyond the fit range) |
 
 A panel series replaces `metric` (`"derived": "client_decode"`); the panel's statistic applies to the per-row values.
 A pair series fills an annotation's `derive` or a dumbbell `delta`: `"of": [A, B]` at the annotation's x and panel.
@@ -346,6 +376,7 @@ removed. Files an earlier render wrote that this one does not (a dropped feed, a
 
 **Tests:** `python3 bench/core/test_figures.py` (spec validation, committed-only inputs, every statistic, each form
 and each derived series, expect mismatches including a derived ratio and a crossing, layout errors, byte-stable
-renders, `--png` prerequisite and render failures that leave no output, and an end-to-end `--png` render) and
+renders, `lines` on log and linear x with a hand-computed power-law fit, `project_to` and `line_crossing`, `--png`
+prerequisite and render failures that leave no output, and an end-to-end `--png` render) and
 `python3 bench/core/test_svgkit.py`. The end-to-end browser test is skipped only with `FIGURES_NO_BROWSER=1`.
 Scratch goes to `bench/core/tmp/unit-figures/`.

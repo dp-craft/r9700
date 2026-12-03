@@ -6,6 +6,7 @@ import copy
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -1550,6 +1551,385 @@ class FigureToolFixesTest(unittest.TestCase):
         self.assertIn("neg1", tx)
         self.assertIn("neg2", tx)
         self.assertIn("m1", self.kinds(os.path.join(out, "P1-feed.svg"))[1])
+
+
+# ---- K6 `lines`: a synthetic depth curve with a hand-computable power law
+SRC_L = f"{CAMP}/lines/results.jsonl"
+LX = [1000, 2000, 4000, 8000]
+RES = [0.05, -0.05, -0.05, 0.05]               # residuals in ln y, orthogonal to 1 and log2(x / 1000)
+LINES = {                                      # series prefix -> per-x mean value
+    "p": [100 * 2 ** (-0.5 * u) * math.exp(e) for u, e in enumerate(RES)],   # exponent −0.5 exactly
+    "q": [40.0, 45.0, 55.0, 60.0],             # crosses p once, between 2k and 4k
+    "s": [10.0, 9.0, 8.0, 7.0],                # always below q: no crossing
+    "z": [50.0, 40.0, 60.0, 50.0],             # crosses q three times
+}
+# least squares on (ln x, ln y): slope −0.5 exactly; SS_tot = 5 (0.5 ln 2)² + 4 (0.05)², SS_res = 4 (0.05)²
+R2_HAND = 5 * (0.5 * math.log(2)) ** 2 / (5 * (0.5 * math.log(2)) ** 2 + 4 * 0.05 ** 2)    # 0.98362…
+
+
+def lines_text():
+    out = []
+    for pre, vals in LINES.items():
+        for x, v in zip(LX, vals):
+            for i, d in enumerate((-1.0, 0.0, 1.0)):    # three reps, mean = v
+                out.append({"kind": "request", "label": f"{pre}-{x}", "rep": i, "decode_tok_s": v + d,
+                            "prefill_tok_s": 10 * v + d})
+    return "".join(json.dumps(r) + "\n" for r in out)
+
+
+def lines_series(*pres):
+    col = {"p": "accent1", "q": "accent3", "s": "accent2", "z": "accent5"}
+    return [{"name": p.upper(), "source": "l", "label_prefix": f"{p}-", "color": col[p]} for p in pres]
+
+
+def fig_lines(**kw):
+    f = {"id": "L1", "form": "lines", "preset": "article", "x_scale": "log",
+         "title": "Synthetic depth curve: P falls as x to the −0.50, Q rises",
+         "subtitle": "Mean of 3 requests per depth (dots: each request)", "footer": "synthetic campaign c1 · 4 depths",
+         "where": {"kind": "request"}, "x": dict(XK), "series": lines_series("p", "q"),
+         "panels": [{"metric": "decode_tok_s", "stat": "mean", "fmt": "{:.1f}", "unit": "tok/s", "label": "decode",
+                     "reps": "dots", "values": "ends",
+                     "fit": {"fn": "power_law", "series": ["P"], "expect": {"P": {"exponent": "−0.50", "r2": "0.98"}}}}],
+         "expect": {"decode_tok_s": {"P": {"1000": "105.1", "2000": "67.3", "4000": "47.6", "8000": "37.2"},
+                                     "Q": {"1000": "40.0", "2000": "45.0", "4000": "55.0", "8000": "60.0"}}},
+         "annotations": [{"panel": 0, "derive": {"fn": "line_crossing", "of": ["P", "Q"]}, "fmt": "{:.1f}k",
+                          "text": "cross ~{value}", "expect": "3.4k"}],
+         "alt": "Two lines on a log x axis from 1k to 8k: P 105.1 to 37.2, exponent −0.50, R² 0.98; Q 40.0 to 60.0; "
+                "they cross at about 3.4k.",
+         "feed": {"preset": "feed-4x5", "title": "P falls as x to the −0.50", "footer": "synthetic c1",
+                  "alt": "P 105.1 to 37.2, Q 40.0 to 60.0, crossing near 3.4k."}}
+    f.update(kw)
+    return f
+
+
+class LinesTest(unittest.TestCase):
+    """K6 `lines` (owner-approved 2026-12-03): numeric x on a named scale, direct end labels, printed values,
+    power-law fit with projection, line_crossing, references, every printed value expect-checked."""
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+        write(os.path.join(REPO, SRC_L), lines_text())
+        sh("add", "-A", SRC_L)
+        sh("commit", "-q", "-m", "lines rows")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def spec(self, *figs):
+        return {"article": "S9.9 lines", "figures": list(figs), "sources": {"l": SRC_L, "c": SRC_C, "d": SRC_D}}
+
+    def render(self, fig, name):
+        sp = put_spec(self.spec(fig), f"ln-{name}.json")
+        out = os.path.join(SCRATCH, "out-ln-" + name)
+        rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+        self.assertEqual(rc, 0, err)
+        return sp, out, err
+
+    def rc_of(self, fig, name, cmd="check"):
+        rc, _, err = run_cli(cmd, "--spec", put_spec(self.spec(fig), f"ln-{name}.json"))
+        return rc, err
+
+    def refused(self, fig, name, needle, code=2):
+        rc, err = self.rc_of(fig, name)
+        self.assertEqual(rc, code, (name, err))
+        self.assertIn(needle, err, name)
+
+    def kinds(self, path):
+        root, tx = svg_texts(path)
+        k = {}
+        for e in root.iter():
+            if e.get("data-kind"):
+                k.setdefault(e.get("data-kind"), []).append(e)
+        return k, tx
+
+    def coverage(self, sp):
+        D, rendered = FG.build(sp)
+        md = FG.values_md(D, rendered)
+        for F, outs in rendered:
+            for v, _, printed in outs:
+                tx = " | ".join(v["texts"])
+                for p in printed:
+                    self.assertIn(p["text"], md, (v["uid"], p))
+                    self.assertIn(p["text"], tx, (v["uid"], p))
+        return D, md
+
+    # ---------------------------------------------------------------- validation
+    def test_spec_validation_of_the_new_keys(self):
+        def bad(name, needle, **kw):
+            f = fig_lines()
+            for k, v in kw.items():
+                if v is None:
+                    f.pop(k)
+                else:
+                    f[k] = v
+            self.refused(f, name, needle)
+        bad("no-scale", "x_scale", x_scale=None)
+        bad("bad-scale", "x_scale", x_scale="sqrt")
+        bad("cat-x", "numeric x", x={"group": "label"})
+        f = fig_paired(x_scale="log")
+        self.refused(f, "bars-scale", "'x_scale' belongs to the lines form")
+        for key, val, needle in (("values", "some", "values must be"), ("y_scale", "ln", "y_scale must be"),
+                                 ("fit", {"fn": "exp"}, "power_law"),
+                                 ("fit", {"fn": "power_law", "seires": ["P"]}, "unknown key(s) ['seires']"),
+                                 ("fit", {"fn": "power_law", "series": ["X"]}, "distinct series"),
+                                 ("fit", {"fn": "power_law", "expect": {"P": {"slope": "−0.50"}}}, "exponent / r2"),
+                                 ("fit", {"fn": "power_law", "expect": {"P": {"projected": "25.0"}}}, "needs project_to"),
+                                 ("fit", {"fn": "power_law", "text": "{series}: {exponent}"}, "{r2}"),
+                                 ("fit", {"fn": "power_law", "project_to": -5}, "project_to must be")):
+            f = fig_lines()
+            f["panels"][0][key] = val
+            self.refused(f, f"pan-{key}-{needle[:6]}", needle)
+        f = fig_paired()
+        f["panels"][0]["values"] = "ends"
+        self.refused(f, "bars-values", "does not use panel key 'values'")
+        f = fig_lines()                                   # a line_crossing computes its x: an x key is refused
+        f["annotations"][0]["x"] = 1000
+        self.refused(f, "lc-x", "unknown key(s) ['x']")
+        f = fig_paired()                                  # other forms do not draw a line crossing
+        f["annotations"] = [{"panel": 0, "derive": {"fn": "line_crossing", "of": ["base", "flag"]},
+                             "text": "x {value}"}]
+        self.refused(f, "lc-bars", "does not draw a line crossing annotation")
+        f = fig_dumbbell()
+        f["delta"]["fn"] = "line_crossing"
+        rc, _, err = run_cli("check", "--spec", put_spec(spec_of(f), "ln-lc-delta.json"))
+        self.assertEqual(rc, 2, err)
+        self.assertIn("line_crossing belongs to an annotation of a lines figure", err)
+        f = fig_lines(refs=[{"panel": 0, "series": "P", "x": 1000, "value": 50, "label": "t (CLAIMED)"}])
+        self.refused(f, "ref-tick", "lines does not draw a reference tick")
+        f = fig_lines(refs=[{"panel": 0, "x": 3000, "value": 50, "label": "t (CLAIMED)"}])
+        self.refused(f, "marker-value", "unknown key(s) ['value'] for a x marker")
+        f = fig_lines(refs=[{"panel": 0, "x": 3000, "label": "window"}])
+        self.refused(f, "marker-prov", "needs its provenance")
+        f = fig_lines(form="heatmap")                     # lines is implemented, no longer a "later" item
+        rc, err = self.rc_of(f, "heatmap")
+        self.assertEqual(rc, 2, err)
+        self.assertIn("'lines'", err)
+        self.assertIn("(heatmap, table are later work items K7–K8)", err)
+
+    # ---------------------------------------------------------------- renders
+    def test_log_render_end_labels_values_fit_crossing(self):
+        sp, out, _ = self.render(fig_lines(), "log")
+        k, tx = self.kinds(os.path.join(out, "L1.svg"))
+        self.assertEqual(len(k["line"]), 2)
+        self.assertTrue(all(not l.get("stroke-dasharray") for l in k["line"]))          # measured: solid
+        self.assertEqual(len(k["point"]), 8)                                            # a marker at every x
+        self.assertTrue(all(p.get("fill") != "var(--surface)" for p in k["point"]))     # solid
+        self.assertEqual(len(k["rep-dot"]), 24)
+        self.assertEqual(len(k["fit-line"]), 1)
+        self.assertEqual(k["fit-line"][0].get("data-provenance"), "INFERRED")
+        self.assertTrue(k["fit-line"][0].get("stroke-dasharray"))
+        self.assertEqual(len(k["crossing"]), 1)
+        self.assertEqual(len(k["crossing-point"]), 1)
+        joined = " | ".join(tx)
+        for t in ("P 37.2", "Q 60.0", "105.1", "40.0", "cross ~3.4k (INFERRED)",
+                  "P: exponent −0.50 · R² 0.98 (INFERRED)", "decode (tok/s)", "context (tokens) · log scale",
+                  "1k", "2k", "4k", "8k"):
+            self.assertIn(t, joined)
+        self.assertIn(FG.INFERRED_NOTE, " ".join(tx))                                 # the footer key (wrapped)
+        for t in ("67.3", "47.6", "45.0", "55.0"):                                     # values "ends" only
+            self.assertNotIn(t, tx)
+        D, md = self.coverage(sp)
+        rows = md.splitlines()
+        exp_row = [l for l in rows if l.startswith("| −0.50 |")]
+        self.assertEqual(len(exp_row), 1, md)
+        for t in ("INFERRED", "power-law fit", "fit range 1k–8k", "ok (−0.50)"):
+            self.assertIn(t, exp_row[0])
+        self.assertTrue(any(l.startswith("| 0.98 |") and "ok (0.98)" in l for l in rows))
+        cr = [l for l in rows if l.startswith("| cross ~3.4k (INFERRED) |")]
+        self.assertEqual(len(cr), 1)
+        self.assertIn("ok (3.4k)", cr[0])
+        twin = rt(os.path.join(out, "L1-table.md"))
+        self.assertIn("| 1k | 105.1 | 40.0 |", twin)
+        self.assertIn("power_law exponent", twin)
+        assert_inside_preset(self, os.path.join(out, "L1-feed.svg"))
+        fk, _ = self.kinds(os.path.join(out, "L1-feed.svg"))
+        self.assertEqual(len(fk["point"]), 8)
+
+    def test_linear_two_panels_all_values(self):
+        f = fig_lines(x_scale="linear", annotations=[], expect={})
+        f["panels"][0]["values"] = "all"
+        f["panels"][0].pop("fit")
+        f["panels"].append({"metric": "prefill_tok_s", "stat": "mean", "fmt": "{:,.0f}", "unit": "tok/s",
+                            "label": "prefill", "values": "none"})
+        f["alt"] = "Two panels, linear x: decode P 105.1 to 37.2 and Q 40.0 to 60.0; prefill below."
+        f["feed"] = {"preset": "feed-1x1", "panels": [0], "series": ["P"], "x": [1000, 8000],
+                     "title": "P on a linear axis", "footer": "synthetic c1", "alt": "P 105.1 to 37.2."}
+        sp, out, _ = self.render(f, "linear")
+        k, tx = self.kinds(os.path.join(out, "L1.svg"))
+        self.assertEqual(len(k["line"]), 4)
+        joined = " | ".join(tx)
+        for t in ("105.1", "67.3", "47.6", "P 37.2", "40.0", "45.0", "55.0", "Q 60.0", "prefill (tok/s)",
+                  "context (tokens)", "0k", "8k"):                   # nice linear ticks through x.fmt
+            self.assertIn(t, joined)
+        self.assertNotIn("log scale", joined)
+        self.assertIn("P", tx)                                       # values "none": the end label is the name
+        self.assertNotIn("1,051", joined)
+        self.coverage(sp)
+        assert_inside_preset(self, os.path.join(out, "L1-feed.svg"))
+        fk, ftx = self.kinds(os.path.join(out, "L1-feed.svg"))
+        self.assertEqual(len(fk["line"]), 1)
+        self.assertEqual(len(fk["point"]), 2)
+
+    def test_log_y_axis(self):
+        f = fig_lines()
+        f["panels"][0]["y_scale"] = "log"
+        f["panels"][0].pop("reps")
+        f["annotations"][0]["expect"] = "3.3k"           # log y moves the crossing: 3.4k on a linear y
+        sp, out, _ = self.render(f, "logy")
+        _, tx = self.kinds(os.path.join(out, "L1.svg"))
+        self.assertIn("decode (tok/s) · log scale", tx)
+        self.assertIn("10", tx)
+        self.assertIn("100", tx)
+        D = FG.load(sp)                                  # the crossing is interpolated in the drawn (log) y
+        it = [i for i in D["figures"][0]["items"] if i.get("fn") == "line_crossing"][0]
+        p2, p4, q2, q4 = LINES["p"][1], LINES["p"][2], 45.0, 55.0
+        d0, d1 = math.log10(p2) - math.log10(q2), math.log10(p4) - math.log10(q4)
+        self.assertAlmostEqual(it["value"], 2000 * 2 ** (d0 / (d0 - d1)), places=6)
+
+    # ---------------------------------------------------------------- fit
+    def test_fit_exponent_and_r2_against_a_hand_computed_case(self):
+        a, b, r2 = FG.power_law_fit(list(zip(LX, LINES["p"])))
+        self.assertAlmostEqual(b, -0.5, places=12)
+        self.assertAlmostEqual(r2, R2_HAND, places=12)
+        self.assertAlmostEqual(a * 1000 ** b, 100.0, places=9)
+        D = FG.load(put_spec(self.spec(fig_lines()), "ln-fit.json"))
+        its = {i["role"]: i for i in D["figures"][0]["items"] if i["kind"] == "fit"}
+        self.assertAlmostEqual(its["exponent"]["value"], -0.5, places=9)   # from the per-x means of 3 rows
+        self.assertAlmostEqual(its["r2"]["value"], R2_HAND, places=9)
+        self.assertEqual((its["exponent"]["printed"], its["r2"]["printed"]), ("−0.50", "0.98"))
+        f = fig_lines()
+        f["panels"][0]["fit"]["exponent_fmt"] = "{:.3f}"
+        f["panels"][0]["fit"]["r2_fmt"] = "{:.4f}"
+        f["panels"][0]["fit"]["expect"] = {"P": {"exponent": "-0.500", "r2": f"{R2_HAND:.4f}"}}
+        rc, err = self.rc_of(f, "fit-fmt")
+        self.assertEqual(rc, 0, err)
+
+    def test_fit_under_four_points_is_refused(self):
+        f = fig_lines(annotations=[])
+        f["x"]["values"] = [1000, 2000, 4000]
+        f["expect"] = {}
+        self.refused(f, "fit-3", "a power-law fit needs at least 4 (iron rule 16")
+        self.assertIn("has 3 x value(s)", self.rc_of(f, "fit-3")[1])
+
+    def test_project_to(self):
+        f = fig_lines(annotations=[])
+        f["panels"][0]["fit"]["project_to"] = 16000
+        f["panels"][0]["fit"]["expect"]["P"]["projected"] = "25.0"   # the fitted line: 100 · 2^(−0.5 · 4)
+        f["alt"] = "P 105.1 to 37.2, exponent −0.50, R² 0.98, projected 25.0 at 16k; Q 40.0 to 60.0."
+        sp, out, _ = self.render(f, "proj")
+        k, tx = self.kinds(os.path.join(out, "L1.svg"))
+        self.assertEqual(len(k["projection-line"]), 1)
+        self.assertEqual(k["projection-line"][0].get("data-provenance"), "INFERRED")
+        self.assertEqual(k["projected-point"][0].get("fill"), "var(--surface)")         # hollow
+        joined = " | ".join(tx)
+        self.assertIn("P 25.0 (INFERRED)", joined)                    # the end label carries the projected value
+        self.assertIn("37.2", tx)                                     # the last measured value beside its marker
+        self.assertIn("16k", tx)
+        self.assertIn("power-law fit over 1k–8k, projected to 16k", joined)    # footer forced to state the range
+        _, md = self.coverage(sp)
+        row = [l for l in md.splitlines() if l.startswith("| 25.0 (INFERRED) |")]
+        self.assertEqual(len(row), 1, md)
+        for t in ("INFERRED beyond the fit range 1k–8k", "2× past the deepest fitted x", "ok (25.0)"):
+            self.assertIn(t, row[0])
+        g = copy.deepcopy(f)                                        # a footer naming the range is not extended
+        g["footer"] = "synthetic campaign c1 · fit 1k–8k, projection INFERRED"
+        _, out2, _ = self.render(g, "proj-footer")
+        _, tx2 = self.kinds(os.path.join(out2, "L1.svg"))
+        self.assertNotIn("projected to 16k", " | ".join(tx2))
+        g = copy.deepcopy(f)
+        g["panels"][0]["fit"]["project_to"] = 8000
+        g["panels"][0]["fit"]["expect"]["P"].pop("projected")
+        self.refused(g, "proj-inside", "must lie beyond the fit range")
+        g = copy.deepcopy(f)
+        g["panels"][0]["fit"]["expect"]["P"]["projected"] = "24.9"
+        self.refused(g, "proj-bad", "expected '24.9', computed '25.0'", code=5)
+
+    # ---------------------------------------------------------------- crossing
+    def test_line_crossing_found_and_not_found(self):
+        D = FG.load(put_spec(self.spec(fig_lines()), "ln-lc.json"))
+        it = [i for i in D["figures"][0]["items"] if i.get("fn") == "line_crossing"][0]
+        p2, p4 = LINES["p"][1], LINES["p"][2]
+        t = (p2 - 45.0) / ((p2 - 45.0) - (p4 - 55.0))              # linear y, log x between 2k and 4k
+        self.assertAlmostEqual(it["value"], 2000 * 2 ** t, places=6)
+        self.assertEqual(it["bracket"], (2000, 4000))
+        self.assertEqual(it["printed"], "3.4k")
+        self.assertIn("changes sign between x 2000 and 4000", it["formula"])
+        f = fig_lines(series=lines_series("p", "q") + lines_series("s"))
+        f["alt"] = "P, Q and S against x."
+        f["annotations"][0]["derive"]["of"] = ["Q", "S"]
+        self.refused(f, "lc-none", "do not cross inside the measured range x 1k–8k")
+        f = fig_lines(series=lines_series("p", "q", "z"))
+        f["annotations"][0]["derive"]["of"] = ["Q", "Z"]
+        self.refused(f, "lc-many", "cross 3 times")
+        f = fig_lines()
+        f["annotations"][0]["expect"] = "3.3k"
+        self.refused(f, "lc-bad", "expected '3.3k', computed '3.4k'", code=5)
+
+    def test_expect_mismatch_exit_5(self):
+        f = fig_lines()
+        f["panels"][0]["fit"]["expect"]["P"]["exponent"] = "−0.49"
+        self.refused(f, "fit-bad", "expected '−0.49', computed '−0.50'", code=5)
+        self.assertIn("power-law fit", self.rc_of(f, "fit-bad")[1])
+        f = fig_lines()
+        f["expect"]["decode_tok_s"]["P"]["8000"] = "37.3"
+        out = os.path.join(SCRATCH, "out-ln-bad")
+        rc, _, err = run_cli("render", "--spec", put_spec(self.spec(f), "ln-cell-bad.json"), "--out", out)
+        self.assertEqual(rc, 5, err)
+        self.assertFalse(os.path.exists(out))
+
+    # ---------------------------------------------------------------- references
+    def test_x_marker_and_horizontal_reference(self):
+        f = fig_lines(refs=[{"panel": 0, "x": 3000, "label": "3k window", "provenance": "CLAIMED"},
+                            {"panel": 0, "value": 30, "label": "floor 30 tok/s (CLAIMED)"}])
+        f.pop("feed")                                     # on the phone the label crosses the x marker: exit 6
+        rc, err = self.rc_of(fig_lines(refs=f["refs"]), "refs-feed")
+        self.assertEqual(rc, 6, err)
+        self.assertIn("reference label 'floor 30 tok/s (CLAIMED)' collides", err)
+        sp, out, _ = self.render(f, "refs")
+        k, tx = self.kinds(os.path.join(out, "L1.svg"))
+        self.assertEqual(len(k["ref-line"]), 1)                       # the vertical x marker
+        self.assertEqual(len(k["ref-hline"]), 1)
+        for e in k["ref-line"] + k["ref-hline"]:
+            self.assertEqual(e.get("stroke"), "var(--ink2)")
+            self.assertIsNone(e.get("stroke-dasharray"))              # never the INFERRED style
+        self.assertIn("3k window (CLAIMED)", tx)
+        self.assertIn("floor 30 tok/s (CLAIMED)", tx)
+        _, md = self.coverage(sp)
+        self.assertTrue(any(l.startswith("| 3k window (CLAIMED) |") and "CLAIMED" in l for l in md.splitlines()))
+        self.assertTrue(any(l.startswith("| floor 30 tok/s (CLAIMED) |") for l in md.splitlines()))
+
+    # ---------------------------------------------------------------- layout, stability
+    def test_layout_error_names_the_end_label(self):
+        f = fig_lines()
+        f.pop("feed")
+        f["short_labels"] = {"Q": "Q, the series with a very long descriptive name for the end label"}
+        rc, err = self.rc_of(f, "layout")
+        self.assertEqual(rc, 6, err)
+        self.assertIn("end label", err)
+        self.assertIn("short_labels", err)
+        f = fig_lines()                                   # a feed too small for two panels and a long title
+        f["panels"].append({"metric": "prefill_tok_s", "stat": "mean", "fmt": "{:,.0f}", "label": "prefill"})
+        f["feed"] = {"preset": "feed-1x1", "title": "A long feed title that wraps onto two lines here",
+                     "subtitle": "and a subtitle that also takes two full lines on the small phone canvas, really",
+                     "footer": "synthetic c1", "alt": "P and Q."}
+        rc, err = self.rc_of(f, "layout-feed")
+        self.assertEqual(rc, 6, err)
+        self.assertIn("px per plot is left", err)
+
+    def test_render_is_byte_stable(self):
+        f = fig_lines(refs=[{"panel": 0, "x": 3000, "label": "3k window", "provenance": "CLAIMED"}])
+        f["panels"][0]["fit"]["project_to"] = 16000
+        sp = put_spec(self.spec(f), "ln-stable.json")
+        outs = []
+        for n in ("a", "b"):
+            out = os.path.join(SCRATCH, f"out-ln-stable-{n}")
+            rc, _, err = run_cli("render", "--spec", sp, "--out", out)
+            self.assertEqual(rc, 0, err)
+            outs.append(out)
+        for name in ("L1.svg", "L1-feed.svg", "L1-table.md", "values.md"):
+            self.assertEqual(rb(os.path.join(outs[0], name)), rb(os.path.join(outs[1], name)), name)
 
 
 class PngTest(unittest.TestCase):

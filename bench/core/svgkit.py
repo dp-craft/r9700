@@ -21,7 +21,8 @@ What it gives a form:
   - text_w / gutter / wrap: the headless-Chrome-calibrated width estimate from bench/quality/make_charts.py
     (same glyph classes and constants; test_svgkit.py pins parity).
   - ticks: nice linear ticks (1/2/2.5/5 x 10^n) and log ticks (decades, plus 2 and 5 inside <= 2 decades).
-  - marks: bar, reference line (vertical, thin solid --ink2, labelled), reference tick (short thin solid --ink2
+  - marks: bar, reference line (vertical, thin solid --ink2, labelled; ref_hline: the horizontal one for a
+    vertical value axis), reference tick (short thin solid --ink2
     mark with label), rep dots (one circle per measured repetition, each with a <title> tooltip), dot (solid or
     hollow state marker), polyline (dashed for a model line), vline (crossing / marker line), mean tick (always
     solid), y axis, legend (swatch / dash / hollow / solid + direct text). ONE INFERRED convention: derived
@@ -524,6 +525,16 @@ class Canvas:
         w = text_w(label, ns)
         tx = min(max(x, self.m + (w / 2 if anchor == "middle" else 0)), self.W - self.m - (w / 2 if anchor == "middle" else w))
         self.text(tx, y0 - 4, label, "note", anchor, what="reference label")
+
+    def ref_hline(self, y, x0, x1, label, tip=None, place=True):
+        """Horizontal thin solid --ink2 reference line across a plot whose value axis is vertical (the `lines` form),
+        with its label right-aligned just above the line's right end (haloed, so a data line under it is
+        interrupted). Same style rule as ref_line: never dashed, the label names the provenance. place=False draws
+        the line only (the caller places the label once the data marks are known)."""
+        self.el("line", dict(x1=f"{x0:.1f}", y1=f"{y:.1f}", x2=f"{x1:.1f}", y2=f"{y:.1f}", stroke="var(--ink2)",
+                             stroke_width=self.p["stroke"] - 0.5, data_kind="ref-hline"), tip or label)
+        if place:
+            self.text(x1 - 2, y - 5, label, "note", "end", what="reference label", halo=True)
 
     def overlaps_text(self, x0, x1, y0, y1, tol=1.0):
         """True when the box overlaps a text already drawn (the check_overlaps test, before drawing)."""

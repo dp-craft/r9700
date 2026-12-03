@@ -21,7 +21,10 @@ Each article lives in its own folder, from its first version to publication and 
 
 The four July articles stay flat files (docs/articles/2026-07-16-*.md + linkedin/) and are listed as legacy.
 
-  articles.py check DIR [--publish] [--json]   free checks before any LLM review; exit 1 on an error.
+  articles.py check DIR [--publish] [--json]   free checks before any LLM review; exit 1 on an error. Includes the
+                                               readability gate over the story (the text above the first bottom
+                                               section): numbers per sentence, paragraph and 100 words, code-span
+                                               density, table width, no icons or emoji, at least one figure.
                                                --publish adds the publication gates (no OWNER/DISPUTED item left,
                                                every figure `ready`).
   articles.py index [--check]                  rewrite docs/articles/INDEX.md (status of every article);
@@ -65,7 +68,27 @@ HYPE = re.compile(r"game.?chang|blazing|\binsane\b|\bmassive\b|unprecedented|\bc
 HYPE_IN_CONTEXT = re.compile(r"free lunch|\bup to \d", re.I)  # fine when quoting or correcting; a warning
 AI_TELLS = re.compile(r"\bdelve|\bpivotal\b|\blandscape\b|\btapestry\b|\bunlock|\bsupercharge|\belevate"
                       r"|\bseamless|testament to|let that sink|here's the thing|it's not just", re.I)
-FIRST_PERSON_SINGULAR = re.compile(r"\bI\b|\bmy\b|\bI'(?:m|ve|d)\b")
+FIRST_PERSON_PLURAL = re.compile(r"\b(?:[Ww]e|[Oo]ur|us|ours)\b")  # the house voice is "I" (owner 2026-12-03)
+
+# Readability gate (owner 2026-12-03). The story (everything above the first bottom section) is prose for people:
+# a number arrives with its comparison, the rest go to a table, a figure or the appendix. The limits are hard so a
+# writer cannot hand in telemetry as prose; the bottom sections (method, reproduce, appendices) are free.
+STORY_END_RE = re.compile(r"^##\s+(?:Methodology|Methods?\b|How (?:I|we) measured|Disclosure|Corrections|Reproduce"
+                          r"|Appendix|Glossary)", re.M | re.I)
+ICON_RE = re.compile("[\U0001F000-\U0001FAFF☀-➿⬀-⯿️]")  # emoji, pictographs, check marks
+DENSE_NUM_RE = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)([kKM]\b|[×%])?(?![\w]|\.\d)")
+DATE_TIME_RE = re.compile(r"\d{4}-\d{2}-\d{2}|\b\d{1,2}:\d{2}\b")
+LIST_ITEM_RE = re.compile(r"\s*(?:[-*+]|\d+\.)\s+")
+MAX_SENTENCE_NUMBERS = 4     # "from 16.6 to 110.2 tok/s at 10k, 6.6× faster" is the densest sentence allowed
+MAX_UNIT_NUMBERS = 6         # per paragraph, list item, caption or table note
+MAX_UNIT_WORDS = (80, 110)   # warning, error
+MAX_SENTENCE_WORDS = 45      # warning
+MAX_NUMBERS_PER_100W = (6, 8)  # warning, error; over the story's prose, once it has MIN_STORY_WORDS
+MAX_CODE_PER_100W = (3, 5)     # inline code spans: flags, env vars, paths and model ids only
+MIN_STORY_WORDS = 300
+MAX_TABLE_COLS = 6
+MAX_CELL_NUMBERS = 3
+MAX_TABLE_ROWS = 12          # warning: a longer table is a lookup table and belongs in an appendix
 
 
 def read(path):
@@ -174,6 +197,97 @@ def words(text):
     return len(re.findall(r"\S+", text))
 
 
+def dense_numbers(text):
+    """How many numbers a reader has to hold: any number with two or more digits, a decimal point or a k/K/M/×/%
+    suffix, inside code spans too. Dates, times, identifiers (R9700, 35B, b11448) and versions (1.9.1) do not count."""
+    return sum(1 for m in DENSE_NUM_RE.finditer(DATE_TIME_RE.sub(" ", text))
+               if m.group(2) or "." in m.group(1) or len(re.sub(r"\D", "", m.group(1))) >= 2)
+
+
+def readability(art):
+    """(errors, warnings, info) for the story part of article.md: number and code-span density per sentence, per unit
+    (paragraph, list item, caption) and overall, unit and sentence length, table width and cell density, and that the
+    story embeds at least one figure (an image or a mermaid block)."""
+    errors, warnings = [], []
+    text = reader_text(art)
+    end = STORY_END_RE.search(text)
+    story = text[:end.start()] if end else text
+    n_fig = len(re.findall(r"^!\[", story, re.M)) + len(re.findall(r"^```mermaid\b", story, re.M))
+    story = re.sub(r"\]\([^)\s]*\)", "]", FENCE_RE.sub(_blank, story))  # no fenced code, no link targets
+
+    units, tables, cur, table = [], [], None, None  # unit: [first line, text]; table: [first line, rows]
+    for i, line in enumerate(story.splitlines(), 1):
+        s = line.strip()
+        if s.startswith("|"):
+            cur = None
+            if table is None:
+                table = [i, []]
+                tables.append(table)
+            table[1].append((i, [c.strip() for c in s.strip("|").split("|")]))
+            continue
+        table = None
+        if not s or s.startswith(("#", "![")) or re.fullmatch(r"-{3,}|\*{3,}", s):
+            cur = None
+            continue
+        s = re.sub(r"^(?:>\s?)+", "", s)
+        item = LIST_ITEM_RE.match(s)
+        if cur is None or item:
+            cur = [i, s[item.end():] if item else s]  # only a marker at the start of the line is a marker
+            units.append(cur)
+        else:
+            cur[1] += " " + s
+
+    total_w = total_n = total_c = 0
+    for i, u in units:
+        w, n, c = words(u), dense_numbers(u), len(INLINE_CODE_RE.findall(u))
+        total_w, total_n, total_c = total_w + w, total_n + n, total_c + c
+        if n > MAX_UNIT_NUMBERS:
+            errors.append(f"article.md:{i}: readability: {n} numbers in one paragraph or list item (at most "
+                          f"{MAX_UNIT_NUMBERS}): keep the ones the sentence is about, move the rest to a table, a "
+                          f"figure or the appendix")
+        else:
+            for sent in re.split(r"(?<=[.!?])\s+", u):
+                if dense_numbers(sent) > MAX_SENTENCE_NUMBERS:
+                    errors.append(f"article.md:{i}: readability: {dense_numbers(sent)} numbers in one sentence (at "
+                                  f"most {MAX_SENTENCE_NUMBERS}): `{sent[:60]}…`")
+        if w > MAX_UNIT_WORDS[1]:
+            errors.append(f"article.md:{i}: readability: a {w}-word paragraph (at most {MAX_UNIT_WORDS[1]}): split it")
+        elif w > MAX_UNIT_WORDS[0]:
+            warnings.append(f"article.md:{i}: readability: a {w}-word paragraph; two to four sentences read better")
+        longest = max((words(sent) for sent in re.split(r"(?<=[.!?])\s+", u)), default=0)
+        if longest > MAX_SENTENCE_WORDS:
+            warnings.append(f"article.md:{i}: readability: a {longest}-word sentence")
+    for first, rows in tables:
+        cols = len(rows[0][1])
+        if cols > MAX_TABLE_COLS:
+            errors.append(f"article.md:{first}: readability: a {cols}-column table in the story (at most "
+                          f"{MAX_TABLE_COLS}): drop or merge columns, or move the full table to an appendix")
+        data = [r for r in rows if not all(re.fullmatch(r":?-+:?", c) for c in r[1])][1:]
+        if len(data) > MAX_TABLE_ROWS:
+            warnings.append(f"article.md:{first}: readability: a {len(data)}-row table in the story; a lookup table "
+                            f"belongs in an appendix")
+        for i, cells in data:
+            worst = max((dense_numbers(c) for c in cells), default=0)
+            if worst > MAX_CELL_NUMBERS:
+                errors.append(f"article.md:{i}: readability: {worst} numbers in one table cell (at most "
+                              f"{MAX_CELL_NUMBERS}): one value per cell, more columns or rows instead")
+    per100 = lambda x: round(100 * x / total_w, 1) if total_w else 0.0
+    if total_w >= MIN_STORY_WORDS:
+        for what, val, (warn, err), hint in (
+                ("numbers", per100(total_n), MAX_NUMBERS_PER_100W, "the story explains, tables and figures carry the data"),
+                ("inline code spans", per100(total_c), MAX_CODE_PER_100W, "code style is for flags, env vars, paths "
+                 "and exact model ids, not for names and numbers")):
+            if val > err:
+                errors.append(f"article.md: readability: {val} {what} per 100 words of story prose (at most {err}): {hint}")
+            elif val > warn:
+                warnings.append(f"article.md: readability: {val} {what} per 100 words of story prose (aim below {warn})")
+    if not n_fig:
+        errors.append("article.md: no figure in the story: embed a rendered figure (bench/core/figures.py) or a "
+                      "mermaid diagram; a spec placeholder is not a figure")
+    return errors, warnings, {"story_words": total_w, "numbers_per_100w": per100(total_n),
+                              "code_per_100w": per100(total_c), "figures_embedded": n_fig, "tables": len(tables)}
+
+
 def check(folder, publish=False):
     """Return {"errors": [...], "warnings": [...], "info": {...}} for one article folder."""
     errors, warnings, info = [], [], {}
@@ -208,8 +322,16 @@ def check(folder, publish=False):
             m = HYPE_IN_CONTEXT.search(line)
             if m:
                 warnings.append(f"{name}:{i}: `{m.group(0)}`: a hype marker unless quoted or corrected")
-            if FIRST_PERSON_SINGULAR.search(line):
-                warnings.append(f"{name}:{i}: first person singular; the house voice is \"we\"")
+            if FIRST_PERSON_PLURAL.search(INLINE_CODE_RE.sub("", line)):
+                warnings.append(f"{name}:{i}: first person plural; the house voice is \"I\"")
+            m = ICON_RE.search(line)
+            if m:
+                errors.append(f"{name}:{i}: icon or emoji `{m.group(0)}`: write the word (use, review, avoid)")
+
+    # Readability of the story: density, length, tables, at least one figure.
+    r_err, r_warn, info["readability"] = readability(art)
+    errors += r_err
+    warnings += r_warn
 
     # Numbers: every number a reader sees has a ledger row (a table marked `<!-- ledger: <row> -->` has one row).
     if not re.search(r"^\|\s*#\s*\|", src, re.M):
@@ -354,6 +476,10 @@ def cmd_check(a):
                   f"distinct numbers; figures {inf['figures']}; numbers checked {inf['numbers_checked']}; OWNER "
                   f"markers {inf['owner_items']} (notes.md mentions {inf['owner_notes']}); DISPUTED {inf['disputed']}; "
                   f"em dashes {inf['em_dashes']}")
+            rd = inf["readability"]
+            print(f"INFO    story {rd['story_words']} words of prose, {rd['numbers_per_100w']} numbers and "
+                  f"{rd['code_per_100w']} code spans per 100 words, {rd['figures_embedded']} figures embedded, "
+                  f"{rd['tables']} tables")
             print(f"INFO    post first 140: {inf['post']['first_140']!r}")
         print(f"{'FAIL' if r['errors'] else 'OK'}: {len(r['errors'])} errors, {len(r['warnings'])} warnings")
     return 1 if r["errors"] else 0

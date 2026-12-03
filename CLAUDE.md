@@ -84,7 +84,7 @@ docs/
                          CANDIDATES.md (ranked article plans + errata, from the catalog) ·
                          TOPIC-MAP.md (topics → docs, status, gaps, ideas, what to write/fix/measure next)
   articles.py          ← the article pipeline's deterministic layer: check (free checks: ledger coverage, planning
-                         ids, hype, links, figures) · index · figures (work list across articles) · stat (row means)
+                         ids, hype, links, figures, readability gate) · index · figures (work list across articles) · stat (row means)
   analysis/            ← article-series planning: the series analysis (what to write, in what order, readiness,
                          what each piece still needs) · one skeleton file per series · skeleton-pass findings ·
                          the next-steps handoff (start there).
@@ -247,9 +247,9 @@ embedded via `results/appendix.md`.
 | Throughput run/campaign dir → theme-aware SVG charts + appendix.md | `bench/core/report.py <campaign_dir>` (auto-run by gen_campaign's `run.sh`) | `results/charts/*.svg` + `results/appendix.md` + `results/gpu_peaks.json` |
 | Fetch + build a llama.cpp tag (vulkan+rocm), promote / roll back `latest-*` | `stack/llamacpp/build_llamacpp.sh build\|promote\|status` (skill **`/llamacpp-build`**) | `stack/llamacpp/var/builds/<ver>-{src,vulkan,rocm}` + `latest-*` symlinks + Vulkan SDK (`stack/llamacpp/setup_vulkan.sh`) |
 | KLD campaign → theme-aware SVG charts (scorecard dot+CI band, paired-effects forest, typical-vs-mean) + table twin | `bench/perf/kld_charts.py --spec <campaign>/inputs/kld-charts.json` (reads committed `kldf2-*`/`diff2-*` JSON only, refuses `tmp/`) | `results/kld-final/charts/*.svg` + `appendix.md` + `sources.json` (sha256) |
-| Article figures from committed rows (paired bars, dumbbell, dot strip, time split, crossing; explicit statistic; `expect` values) | `bench/core/figures.py check\|render [--png] --spec <article>/figures.json` (guide: `docs/guides/figures.md`) | `<article>/img/`: SVG per preset, feed PNGs, `values.md`, `sources.json` |
+| Article figures from committed rows (paired bars, dumbbell, dot strip, time split, crossing, lines over depth with power-law fit; explicit statistic; `expect` values) | `bench/core/figures.py check\|render [--png] --spec <article>/figures.json` (guide: `docs/guides/figures.md`) | `<article>/img/`: SVG per preset, feed PNGs, `values.md`, `sources.json` |
 | SVG → PNG at exact feed sizes (headless Chrome; fails loudly naming a missing prerequisite) | `bench/core/svg2png.py --check-prereqs` · `svg2png.py <svg> --out <png> [--target 1080x1350]` | PNG + sidecar `.json` (versions, hashes) |
-| Article free checks · status index · figure work list · a statistic over results rows | `docs/articles.py check <folder> [--publish]` · `index` · `figures` · `stat <jsonl> --field F --where K=V --group label` (skill **`/article-write`**) | errors + warnings · `docs/articles/INDEX.md` · work list by tool gap · n/mean/median/min/max |
+| Article free checks (ledger coverage + readability gate: number density, table width, no icons, at least one figure) · status index · figure work list · a statistic over results rows | `docs/articles.py check <folder> [--publish]` · `index` · `figures` · `stat <jsonl> --field F --where K=V --group label` (skill **`/article-write`**) | errors + warnings · `docs/articles/INDEX.md` · work list by tool gap · n/mean/median/min/max |
 | New llama.cpp build vs previous (llama-bench request shapes pp128/tg64 … pp32768/tg2048 → verdict; optional `--parallel 2` = 2 concurrent 32k requests via llama-batched-bench) | `bench/build-check/compare_builds.py run --new <ver> [--parallel 2]` | campaign `campaigns/build-check/<stamp>-llamacpp-<ver>/` + `docs/findings/llamacpp/build-checks/<stamp>-llamacpp-<ver>-build-check.md` + `VERDICT` line |
 
 If one of these is missing a capability, **extend the tool** (and say so) rather than writing a

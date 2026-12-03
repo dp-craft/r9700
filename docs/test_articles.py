@@ -33,10 +33,15 @@ plan: docs/analysis/y.md
 
 # One flag took decode from 16.6 to 110.2 tok/s
 
-We measured 16.6 tok/s at 10k and 110.2 tok/s with the flag, 6.6× faster (`MEASURED`, n=3).
+I measured 16.6 tok/s at 10k and 110.2 tok/s with the flag, 6.6× faster (`MEASURED`, n=3).
 The run was on 2026-11-04 at 17:02. A single digit like 3 needs no row; nor does R9700, 35B or b11448.
 
 > **FIGURE F1 (spec, not drawn yet):** decode per depth.
+
+```mermaid
+flowchart LR
+  A[default backend] --> B[triton_unfused]
+```
 
 Command: `vllm serve --max-num-seqs 64` and
 
@@ -160,20 +165,20 @@ class Rules(Base):
         self.assertFalse(any("0.93" in e or "64" in e for e in self.errors()))
 
     def test_planning_id_and_internal_file(self):
-        self.change("article.md", "We measured", "As S5.4 and figures.md say, we measured")
+        self.change("article.md", "I measured", "As S5.4 and figures.md say, I measured")
         errs = " ".join(self.errors())
         self.assertIn("`S5.4`", errs)
 
     def test_hype_and_ai_tell(self):
-        self.change("article.md", "We measured", "A blazing result. We delve and measured")
+        self.change("article.md", "I measured", "A blazing result. I delve and measured")
         self.assertError("hype marker: `blazing`")
         self.assertError("AI-prose tell: `delve`")
 
-    def test_first_person_singular_is_a_warning(self):
-        self.change("article.md", "We measured", "I measured")
+    def test_first_person_plural_is_a_warning(self):
+        self.change("article.md", "I measured", "We measured")
         r = articles.check(self.dir)
         self.assertEqual(r["errors"], [])
-        self.assertTrue(r["warnings"])
+        self.assertTrue(any("first person plural" in w for w in r["warnings"]))
 
     def test_figure_reference_without_block(self):
         self.change("article.md", "FIGURE F1", "FIGURE F2")
@@ -215,6 +220,70 @@ class Rules(Base):
         self.assertError("`OWNER:` marker(s) left", publish=True)
         self.change("notes.md", "# Notes", "# Notes\n\nDISPUTED: issue 3.")
         self.assertError("`DISPUTED:` item(s) left", publish=True)
+
+
+class Readability(Base):
+    """The story (above the first bottom section) is prose for people; the appendix is free."""
+
+    def add_ledger(self, *nums):
+        self.change("sources.md", "| 7 | Appendix A", "".join(f"| 9 | {n} | x | MEASURED | rows |\n" for n in nums)
+                    + "| 7 | Appendix A")
+
+    def test_info_counts_the_story(self):
+        rd = articles.check(self.dir)["info"]["readability"]
+        self.assertEqual(rd["figures_embedded"], 1)
+        self.assertEqual(rd["tables"], 0)  # the Appendix A table is below the story
+
+    def test_dense_numbers(self):
+        n = articles.dense_numbers
+        self.assertEqual(n("from 16.6 to 110.2 tok/s at 10k, 6.6× faster"), 4)
+        self.assertEqual(n("on 2026-11-04 at 17:02, R9700, 35B, b11448, Sly 1.9.1, 3 runs"), 0)
+        self.assertEqual(n("`--max-model-len 262000` and 8K, 5%, 32,624 MiB"), 4)
+
+    def test_sentence_and_paragraph_density(self):
+        self.add_ledger("15.4", "92.9", "15.8", "67.3", "50k", "100k")
+        self.change("article.md", "(`MEASURED`, n=3).", "(`MEASURED`, n=3), and 15.4 against 92.9 at 50k.")
+        self.assertError("7 numbers in one paragraph")
+        self.change("article.md", ", and 15.4 against 92.9 at 50k.", ", and 15.4 at 50k.")
+        self.assertError("6 numbers in one sentence")
+
+    def test_a_number_before_a_full_stop_is_not_a_list_marker(self):
+        self.add_ledger("2.95")
+        self.change("article.md", "(`MEASURED`, n=3).", "(`MEASURED`, n=3), with 2.95. So it holds.")
+        self.assertError("5 numbers in one sentence")  # "95. " mid-paragraph must not be eaten as a marker
+
+    def test_long_paragraph(self):
+        self.change("article.md", "I measured", "word " * 120 + "I measured")
+        self.assertError("-word paragraph (at most 110)")
+
+    def test_overall_density_needs_a_story_of_some_length(self):
+        self.assertFalse(any("per 100 words" in e for e in self.errors()))
+        filler = "\n\n".join("Decode rose from 16.6 to 110.2 with `flag` set on `card`." for _ in range(40))
+        self.change("article.md", "Command:", filler + "\n\nCommand:")
+        self.assertError("numbers per 100 words of story prose")
+        self.assertError("inline code spans per 100 words of story prose")
+
+    def test_table_in_the_story(self):
+        wide = "| a | b | c | d | e | f | g |\n|---|---|---|---|---|---|---|\n| 1 | 2 | 3 | 4 | 5 | 6 | 7 |\n"
+        self.change("article.md", "Command:", wide + "\nCommand:")
+        self.assertError("7-column table in the story")
+        self.change("article.md", wide, "| a | b |\n|---|---|\n| x | 16.6, 110.2 (6.6×) at 10k |\n")
+        self.assertError("4 numbers in one table cell")
+
+    def test_appendix_is_free(self):
+        self.add_ledger("15.4", "92.9", "15.8", "67.3")
+        self.change("article.md", "| b | 17.07 |", "| b | 17.07 |\n\nRaw: 16.6, 110.2, 15.4, 92.9, 15.8, 67.3, 16.6, 110.2.")
+        self.assertEqual(self.errors(), [])
+
+    def test_icons_and_emoji(self):
+        self.change("article.md", "I measured", "\u2713 I measured")
+        self.assertError("icon or emoji `\u2713`")
+        self.change("post.md", "One flag took", "\U0001F449 One flag took")
+        self.assertError("post.md:3: icon or emoji")
+
+    def test_a_story_needs_a_figure(self):
+        self.change("article.md", "```mermaid", "```text")
+        self.assertError("no figure in the story")
 
 
 class IndexAndFigures(Base):
