@@ -10,7 +10,8 @@ Pairs with `article-write` (which owns canonical drafting, fact-checking, reader
 Nothing is published, posted externally, or committed to git without the user's explicit word.
 
 **Governing references (do not contradict these):**
-- House style, post rules, hype/AI-tell bans, disclosure & corrections: `docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md` §2
+- The article standard (reader, structure, number and table limits, figures, voice): `.claude/skills/article-write/references/article-standard.md`; the owner's voice: the `dp-style` skill (`.claude/skills/dp-style/SKILL.md`, private). Every derivative is written for people in the same voice: first person singular, no icons or emoji, a number with its comparison.
+- Post rules, hype/AI-tell bans, disclosure & corrections: `docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md` §2 (the standard wins where they differ)
 - Platform evidence & channel norms: `docs/research/writing/2026-11-24-0340-professional-technical-articles.md` §6 and `docs/research/writing/2026-12-01-1657-multi-channel-publishing-and-platforms.md`
 - Repo iron rules: `CLAUDE.md` (especially Iron Rules 1, 2, 3, 7, 9)
 
@@ -38,7 +39,9 @@ Before generating or finalizing any channel derivative for `docs/articles/<id>-<
 4. **Placeholder link check:**
    - Ensure no unresolved `[METHOD-ARTICLE-LINK]`, `<ARTICLE-LINK>`, or forward links to unwritten articles remain. Replace links to unwritten series pieces with plain `"forthcoming"` text.
 5. **Disclosure block (§2.8 — bottom placement):**
-   - 4-word independence tag in the byline (`Peter Dajka · ... · independent, self-purchased hardware`), plus the full `## Methodology, Hardware & Disclosures` block at the bottom before Appendices: (a) hardware source & affiliation/material connection; (b) who drafted/edited and which parts are human-owned; (c) public data link (`dp-craft/r9700`).
+   - 4-word independence tag in the byline (`Peter Dajka · ... · independent, self-purchased hardware`), plus the bottom sections `## How I measured` (setup table, method, provenance sentence) and `## Disclosure`: (a) hardware source & affiliation/material connection; (b) who drafted/edited and which parts are human-owned; (c) public data link (`dp-craft/r9700`). (Articles written before 2026-12-03 carry both in one `## Methodology, Hardware & Disclosures` section.)
+6. **Mermaid diagrams:**
+   - GitHub renders a fenced `mermaid` block as written. For a channel that does not (the Astro site without a Mermaid plugin, Dev.to, Hashnode, LinkedIn, X), render each block to an image with the Mermaid CLI, pointed at the installed Chrome (`echo '{"executablePath":"/usr/bin/google-chrome","args":["--no-sandbox"]}' > pp.json; PUPPETEER_SKIP_DOWNLOAD=1 npx -y @mermaid-js/mermaid-cli@11 -p pp.json -i <file>.mmd -o publish/img/M<n>.svg`; verified on this box 2026-12-03), look at the result, and reference the image in that derivative. If the CLI cannot run here, tell the owner; never redraw a diagram by hand.
 
 ---
 
@@ -48,7 +51,7 @@ Every derivative produced by this skill MUST obey:
 
 1. **Single source of truth (`sources.md`):** Every number in every derivative must match `sources.md` in value, rounding, unit, and condition. Never invent a rounded ratio or drop the baseline.
 2. **Provenance discipline (Iron Rule 1):**
-   - Every ratio is paired with both absolute values and its exact condition on the same line, tagged `INFERRED` (or explicitly described as computed from measured means).
+   - Every ratio is paired with both absolute values and its exact condition on the same line, and described in plain words as computed from measured means (the strict `INFERRED` tag lives in `sources.md`, not in reader text).
    - Deltas in percentage points, never `"X% better"`.
    - `n=1` must say `"single run (n=1); no variance estimate; indicative"` and is barred from comparative headlines.
    - Depth claims require ≥4 depths with exponent + R² + fit range, or an explicit single-depth scope (`at 10k context`); never project beyond the deepest measured point without tagging `INFERRED` and stating the fit range.

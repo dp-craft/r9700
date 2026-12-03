@@ -19,6 +19,7 @@ __pycache__/
 /.claude/skills/consider
 /.claude/skills/research
 /.claude/skills/llama-swap-add-model
+/.claude/skills/dp-style
 /.claude/commands/
 /.claude/worktrees/
 /.claude/scheduled_tasks.lock

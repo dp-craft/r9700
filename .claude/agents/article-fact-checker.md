@@ -60,17 +60,32 @@ each chart prints vs the text and the ledger, its data file and statistic).
    source support them at that strength? Is an open conflict in the source presented as open? Is a `CORRECTED` or
    `SUPERSEDED` statement used in its corrected form?
 4. **Do not claim.** Each skeleton item against the text, in both files.
-5. **Iron rules.** 1: provenance shown (key-table column; `INFERRED` and `CLAIMED` tagged inline). 7: a VRAM usage
+5. **Iron rules.** 1: every number has a strict ledger row (`MEASURED`, `INFERRED` or `CLAIMED` with its source),
+   and the reader text says in plain words where a number is not measured ("derived", "estimated", "the vendor's
+   figure"); upper-case tags are not required in the story, a derived or claimed number presented as measured is
+   must-fix. 7: a VRAM usage
    figure is a measured sample, not a calculation. 16: an exponent or R² only with ≥4 depths; a projection only with
    its fit range and `INFERRED`. 17: context capacity not presented as per-request prefill size. 18: no quarantined or
-   interrupted row is quoted, charted or counted in an n. 6: no hand-made chart; every figure is a committed tool chart
-   or a spec.
+   interrupted row is quoted, charted or counted in an n. 6: no hand-made chart; every data figure is a
+   `bench/core/figures.py` render, a committed tool chart or a spec placeholder. A Mermaid diagram may show a
+   process, a structure or a timeline; one that encodes a measured magnitude is must-fix, and any number in its
+   labels is checked like every other number.
 6. **Figures.** Every embedded or named path exists. The statistic a chart prints equals the one the text quotes (a
    chart of p50 aggregates under a caption quoting means is must-fix). A figure spec names a results file and fields
    that exist (check them). For a rendered figure, `img/values.md` lists every printed value with its source file,
    labels, statistic and provenance, and `img/sources.json` the input hashes: compare those with the text and the
    ledger, and run `python3 bench/core/figures.py check --spec <folder>/figures.json` (it writes nothing).
 7. **Post vs article.** Every number in the post appears in the article with the same condition.
+8. **Consistency inside the article.** The same quantity printed in two places (opening, the short version, a table,
+   a figure, a caption, the appendix) has the same value, unit, statistic and condition; a rounded number in the
+   story agrees with the exact value in its table. A comparison whose two sides differ in more than the variable the
+   text names (another checkpoint, another context window, capped clocks, n=1 against n=3) says so where the
+   comparison is made. A title or heading claims no more than its section shows.
+9. **What the story leaves out.** The writer selected; check the selection for honesty, not for coverage. Report as
+   must-fix a result in the cited sources that contradicts or materially qualifies a claim of the article and is
+   absent from it. Report as should-fix, under its own heading `MISSING:`, up to five source findings a
+   practitioner would want and the article does not carry (a trap, a failure mode, a setting that changes the
+   outcome), each with its source location.
 
 ## Output — the review file
 
