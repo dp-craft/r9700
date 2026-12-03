@@ -6,9 +6,9 @@ One folder per article (`docs/articles/<id>-<slug>/`): `article.md` (meta block 
 
 | id | title | version | updated | published | words body / appendices / post | figures ready / tool-run / gap | owner items | check |
 |---|---|---|---|---|---|---|---|---|
-| S4.0 | [Qwen 27B Serving Evolution: From 28 tok/s at 32K to 80 tok/s at 145K on One AMD R9700](s4-0-27b-engine-journey-on-one-r9700/article.md) | 2 | 2026-12-02 | none | 2776 / 1958 / 214 | 0 / 0 / 4 | 0 | ok |
-| S5.4 | [One vLLM Flag Took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s on One AMD R9700](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 2 | 2026-12-02 | none | 2687 / 1301 / 226 | 5 / 0 / 0 | 0 | ok |
-| S6.2 | [What to Hand a Free Local 35B Model, and What to Keep on Claude Haiku](s6-2-what-to-hand-a-free-local-model/article.md) | 2 | 2026-12-02 | none | 2793 / 3288 / 224 | 0 / 0 / 2 | 0 | ok |
+| S4.0 | [Qwen 27B Serving Evolution: From 28 tok/s at 32K to 80 tok/s at 145K on One AMD R9700](s4-0-27b-engine-journey-on-one-r9700/article.md) | 2 | 2026-12-02 | none | 2776 / 1958 / 214 | 0 / 0 / 4 | 0 | 30 errors |
+| S5.4 | [One vLLM flag took a 35B MoE from 16.6 to 110.2 tok/s at 10k context](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 3 | 2026-12-03 | none | 3744 / 2167 / 244 | 7 / 0 / 0 | 0 | ok |
+| S6.2 | [What to Hand a Free Local 35B Model, and What to Keep on Claude Haiku](s6-2-what-to-hand-a-free-local-model/article.md) | 2 | 2026-12-02 | none | 2793 / 3288 / 224 | 0 / 0 / 2 | 0 | 43 errors |
 
 ## Legacy (flat files, published before the folder layout)
 

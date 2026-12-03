@@ -1,4 +1,4 @@
-| context | EMULATION (default) — decode (tok/s) | triton_unfused — decode (tok/s) |
+| context | default backend — decode (tok/s) | with the flag — decode (tok/s) |
 |---|--:|--:|
 | 10k | 16.6 | 110.2 |
 | 50k | 15.4 | 92.9 |
@@ -6,7 +6,7 @@
 
 Statistic: mean of 3 rows (kind=request).
 
-| context | EMULATION (default) — prefill (tok/s) | triton_unfused — prefill (tok/s) |
+| context | default backend — prefill (tok/s) | with the flag — prefill (tok/s) |
 |---|--:|--:|
 | 10k | 5,739 | 4,946 |
 | 50k | 4,740 | 3,721 |
@@ -16,9 +16,9 @@ Statistic: mean of 3 rows (kind=request).
 
 | derived / annotated | series | x | printed | provenance |
 |---|---|---|---|---|
-| annotation (ratio) | triton_unfused | 10k | 6.6× faster (INFERRED, ratio of means) | INFERRED |
-| annotation (ratio) | triton_unfused | 50k | 6.0× faster (INFERRED, ratio of means) | INFERRED |
-| annotation (ratio) | triton_unfused | 100k | 4.2× faster (INFERRED, ratio of means) | INFERRED |
-| annotation (pct_change) | triton_unfused | 10k | −13.8% (INFERRED) | INFERRED |
-| annotation (pct_change) | triton_unfused | 50k | −21.5% (INFERRED) | INFERRED |
-| annotation (pct_change) | triton_unfused | 100k | −13.7% (INFERRED) | INFERRED |
+| annotation (ratio) | with the flag | 10k | 6.6× faster (INFERRED) | INFERRED |
+| annotation (ratio) | with the flag | 50k | 6.0× faster (INFERRED) | INFERRED |
+| annotation (ratio) | with the flag | 100k | 4.2× faster (INFERRED) | INFERRED |
+| annotation (pct_change) | with the flag | 10k | −13.8% (INFERRED) | INFERRED |
+| annotation (pct_change) | with the flag | 50k | −21.5% (INFERRED) | INFERRED |
+| annotation (pct_change) | with the flag | 100k | −13.7% (INFERRED) | INFERRED |
