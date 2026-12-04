@@ -219,7 +219,7 @@ exit 2. It names `<path> § <heading>, table <index> (0-based)` as its source in
 gives it. A categorical x (`x.group`) refuses selected rows
 that lack the group field (they would pool under an x printed `None`): select them with a series `where`.
 
-Rows of two files paired by a key cut from a field, with each series reading its own field and unit (S6.2 F4: local
+Rows of two files paired by a key cut from a field, with each series reading its own field and unit (S6.2 F2: local
 `wall_s` in s against Haiku `duration_ms`, no `label` in either file):
 
 ```json
