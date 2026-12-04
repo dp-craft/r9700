@@ -1,4 +1,4 @@
-# Notes: s4-0 "One AMD card, one 27B model" (version 3, rewrite 2026-12-03/04)
+# Notes: s4-0 "A 27B coding model on one AMD card" (version 3, rewrite 2026-12-03/04, revise 2026-12-04)
 
 Version 3 is a fresh rewrite to the article standard (`.claude/skills/article-write/references/article-standard.md`).
 Version 2 was rejected by the owner (report prose with 15 to 21 numbers per 100 words, tables 8 to 9 columns wide, no
@@ -25,7 +25,7 @@ not fit this model's shape, and the fastest weight format is also the one furthe
 | 2 | 80.5 tok/s decode and 2,125 tok/s prefill at 145K (October, Qwen3.8-27B MXFP4, Sly vLLM 1.9.1, DFlash2 drafter) | `campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth/results/results.jsonl`, mean of 2 request rows, `…-cr150000` (145,120 real tokens) |
 | 3 | at about 98K, same model generation: llama.cpp 35.4, first tuned vLLM 44.3, Sly vLLM with drafter 93.9 tok/s decode; prefill 637, 662, 2,416 tok/s | September rows `d100000` (two arms, n=3) and October row `…-cr100000` (n=2) |
 | 4 | llama.cpp decode decays with depth (exponent −0.25, R² 0.96, 8K to 98K, as the figure tool fits it on nominal depths; the report's fit on real token counts is −0.257, 0.965) while the first tuned vLLM is flat; the lines cross near 38K | same September rows, power-law fit by the figure tool; report §2d |
-| 5 | drafter on the same server: decode 33.8 to 136.6 tok/s at 8K and 17.9 to 100.5 at 136K (4.0 and 5.6 times; 2.8 and 3.7 times at 20K and 40K), prefill within 3% | `2026-10-22-1324` (`mx-cr*`) and `2026-10-22-1406` (`dx-cr*`), mean of 2 request rows |
+| 5 | drafter on the same server under stock acceptance (revise 2026-12-04): decode 19.0 to 100.2 tok/s at 10K, 19.5 to 73.9 at 50K, 19.1 to 93.9 at 98K (5.3, 3.8 and 4.9 times), prefill within 2%. The earlier pair (Sly 1.6.0, 2.8 to 5.6 times) ran under the relaxed rule and is now Appendix A4 only | `2026-10-30-1932` (`redhat-sly191-cr*`) and `2026-10-30-2232` (`…-d0-dflash-cr*`), mean of 2 request rows |
 | 6 | the relaxed draft acceptance: 65% faster per token, 2.4 times the wall time (5,337 against 2,182 s), 49% of tokens inside loops | `docs/findings/agentic/2026-10-31-0000-redhat191-sharp-w208-blind.md`, Results |
 | 7 | distance from the 8-bit reference (KL divergence): 0.0079 for the Radiance 4-bit format, 0.016 for the GGUF Q4, 0.056 to 0.066 for six MXFP4 runs | `campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/appendix.md`, table K1 |
 
@@ -104,10 +104,10 @@ the November version checks at capped clocks (D); the fault ladder (D); glossary
 
 ## Defaults used for open decisions
 
-- **Title.** "One AMD card, one 27B model: from 28 tok/s at 32K to 80 at 145K". It keeps version 2's pair of numbers
-  because the brief names them, and the short version says in its second bullet that the two ends are different model
-  generations. A title without the cross-generation pair: "A 27B model on one AMD card: 80 tok/s at 145K tokens, and
-  what it took".
+- **Title (owner decision 2026-12-04).** "A 27B coding model on one AMD card: 80 tok/s at 145K tokens of context": the
+  end state, no before-and-after ratio, no "one 27B model" (two generations). The subtitle carries the path with its
+  honest label (28 tok/s at 32K without knowing what a draft head was). The short version keeps three comparisons
+  apart in a table: first day, best July setup (pessimistic pairing), like for like at 98K with a whole-request time.
 - **Statistic.** Every rate is the mean of a label's request rows (two or three). Reports sometimes quote the stored
   p50, which for n=2 is the lower value; where the two differ the article prints the mean and the ledger says so.
 - **Depth names.** Nominal sizes in the story (8K, 98K, 136K, 145K); real token counts in Appendix A and in the figure
@@ -131,23 +131,23 @@ the November version checks at capped clocks (D); the fault ladder (D); glossary
 
 ## Owner items
 
-- OWNER: three sentences speak for your experience and are not in any report: "I expected AMD's own compute stack,
+- Settled by the owner 2026-12-04 (kept verbatim): three sentences that speak for your experience and are not in any report: "I expected AMD's own compute stack,
   ROCm, to be the fast path", "tok/s was what I was looking at, so I left it on" (the "what I got wrong" moment: the
   relaxed draft acceptance stayed on because it printed more tok/s), and "It took me a while to see that all of these
   were one problem". The sources show the setting was the profile default (`CACTUS_DELTA:-0.5` until 2026-11-28) and
   that the 1.8.1 numbers at 0.5 were the higher ones; that you chose it for the tok/s is my reading. Confirm or
   reword.
-- OWNER: the title compares Qwen3.6-27B without a draft head (July) with Qwen3.8-27B with a drafter (October). It is
-  stated in the short version, in the caption of Figure 1 and under "What I did not measure". Keep, or take the
-  alternative title above.
+- Settled by the owner 2026-12-04: the title states the end state; the three comparisons are kept apart.
 - OWNER: should the article say what you run daily (IQ4R-L-V4 on Radiance 2.3.0 is the quality pick in
   `stack/serve/images.conf`)? Version 2 advised holding Radiance 2.3.0 back, which contradicts the promotion of
   2026-11-27; version 3 gives no advice on 2.3.0 and names its slower 10K turn as open.
 - OWNER: `HIP_FORCE_DEV_KERNARG=0` is shown as one of two lines "I would not leave out", while the text admits the
   headline runs of 2026-10-30 ran without it (the `sly-official` profile had dropped it from 2026-10-24 to
   2026-11-17). If you would rather present it as optional on current images, the code comment and one sentence change.
-- OWNER: story length is 2,775 words by the check's count; the standard says 1,500 to 2,500 (S5.4 has 2,542). See
-  "Cut candidates".
+- OWNER: story length is 3,392 words of prose by the check's count after the revise (2,775 before); the standard's
+  1,500 to 2,500 is a guide (owner 2026-12-04). The growth carries findings the reader review asked for: the
+  comparison table with the whole-request time, the stock-acceptance drafter gain, the Radiance family note, the
+  real-review decode rate, and the Radiance and llama.cpp details in "What to run". See "Cut candidates".
 - OWNER: Sly 1.15.1 is wired in the uncommitted work tree for the RedHat starter (2026-11-28) with no 27B
   measurement; the article does not mention it. Version 2 said "skip 1.15.1", which no measurement supports.
 - OWNER: the repository link (`https://github.com/dp-craft/r9700`) and "not public yet" need your decision before
@@ -231,13 +231,111 @@ The check prints none (`OK: 0 errors, 0 warnings`). Story density is 3.5 numbers
 
 ## Cut candidates
 
-If the story has to come down toward 2,500 words, in this order:
+If the story has to come down toward 2,500 words, in this order (revised 2026-12-04; the November version-check
+paragraph already moved to Appendix D):
 
-1. The November version-check paragraph at the end of the fidelity section (about 55 words); Appendix D carries it.
-   The "KV penalty a third time" thread and the last line of the sum-up would go with it.
-2. The "What an agent really produces" paragraph on the growing conversation (about 60 words). It is the one place
-   the real agentic request shape appears, so I would cut it last among these.
-3. The cause paragraph under Figure 5 (about 50 words); the July section already gives the mechanism.
+1. The Radiance and llama.cpp paragraphs under "What to run" (about 130 words) could shrink to one sentence each,
+   with the details in the setup table.
+2. The side note on the Radiance names (about 75 words), if the glossary entry is enough.
+3. "What an agent really produces" (about 55 words). It is the one place the growing conversation appears.
 4. The third habit in "What to run" (llama.cpp KV advice), which repeats the July table.
-5. "A depth curve for the faithful setup" under "What I did not measure"; item 3 of the sum-up says it again.
+5. "A depth curve for the faithful setup" under "What I did not measure"; the sum-up says it again.
 6. Appendix D's fault ladder, if the separate fault article is written first.
+
+From the reader review's cut list (file 16), not applied: the campaign folder list in Appendix B (about 120 words;
+kept for the verifying reader, useful once the repository is public); Appendix C's campaign chart (kept with a fuller
+caption, because no tool-rendered replacement exists).
+
+## Revise 2026-12-04 (reader review file 16, traces 17 and 18, owner decisions 1 and 2)
+
+**Owner items added.**
+
+- OWNER: Figure 6 and "2.8 to 5.6 times" of version 3 were measured under the relaxed acceptance rule (the
+  `sly-radiance` profile left `RADIANCE_CACTUS_DELTA` at the image default 0.5 on 2026-10-22; Cactus off only from
+  `f8ab79e`, 2026-10-23). Figure 6 now shows the stock-acceptance pair on Sly 1.9.1 (no drafter from campaign
+  2026-10-30-1932, window 110,000, against the δ 0 drafter run, window 262,000). The window differs; say if you
+  would rather drop the figure to a table.
+- OWNER: the 98K row of native Radiance (74.5 / 1,867 tok/s, What to run and Appendix A6) comes from the compare
+  batch whose speed tables the KLD report §11 marks "Withdrawn here ... pilot data ... not a published result". The
+  article now calls it a pilot in the story and in A6. Keep it as the only depth point of the faithful setup, or drop
+  the two speed cells of that row.
+- OWNER: why the October 30 runs switched from AMD's Quark MXFP4 build to RedHat's: no source states a reason. The
+  article says only that the final form used RedHat's build (the reader's issue 21, last item).
+- OWNER: "the one I run now" for Sly 1.14.1 rests on `stack/serve/images.conf` at HEAD (promoted 2026-11-27). Confirm
+  that this is the image you run daily.
+- OWNER: ledger 4 (the 100K goal of the opening question) is marked as your own goal: no source states it. Confirm.
+
+**Ledger items settled.**
+
+- Ledger 10: the 10K range is now 10,145 to 10,159 (KSPD rows go down to 10,145; DF and the no-drafter run start at
+  10,157). Appendix A5 prints 10,157 to 10,158 and 10,157 to 10,159, which match their own rows.
+- Ledger 66: the printed host ROCm 10.0.0 holds for both September runs: hipfire (HIP line 10) and stock vLLM 0.29.0
+  (V29 line 10, "ROCm 10.0.0 · HIP 7.15.26333"). FAULT line 35 (10.1.0) is the October Sly host, now printed in the
+  October 22 setup row. Trace 18 compared the wrong pair.
+- Ledger 4: see owner item above.
+
+**Inconsistencies found in version 3 (before this revise).**
+
+1. Figure 6 and the short-version claim "2.8 to 5.6 times" were measured under relaxed acceptance (above), and the
+   growing-conversation numbers (185 s against 108 s) too. The story now says so for the conversation and uses the
+   stock pair for the claim.
+2. Opening and short version credited "card-specific kernels", the heading "8-bit activations". The source (O22A
+   finding 1) names one path: MXFP4 weights unpacked in registers, matrix multiplies on the card's fp8 WMMA with fp8
+   activations (INFERRED there from Sly's performance notes). Heading, short version and body now name that path, and
+   the body says I did not separate format and kernels.
+3. "The September build read prompts no faster than llama.cpp" would have been wrong at 8K (1,242 against 890); the
+   text keeps "about level past 20K".
+4. The decode cause offered under Figure 5 (8-bit KV unpacking) contradicted the July pair, where 8-bit KV left decode
+   level; replaced by "I do not know" with that reason.
+5. Appendix D printed two addresses that differ in more than bit 44 (the faulting address is another offset of the
+   same buffer). Replaced by the report's own pattern: every faulting address `0x6…`, every buffer `0x7…`.
+6. "What to run" quoted 98K rates in a row labelled "contexts under 40K", and its llama.cpp rates were the 8-bit KV,
+   200K-window configuration that habit 3 advises against. Row relabelled; the text says 16-bit KV at 98K is
+   unmeasured.
+
+**Reader issues not applied, or applied in part.**
+
+- Issue 13 (Figure 1 and feed): caption now explains the zigzag; the feed footer now says the July line has no draft
+  head. The crossing leader lines in the prefill panel and the feed's label spots and y range are the tool's label
+  placement; two spec changes were tried (log y; a 0 to 125 domain) and did not fix them. Tool gap, not a spec gap.
+- Issue 15 (a fidelity picture in the story): `figures.py` reads JSONL rows only, and the KL values live in
+  pretty-printed `kldf2-*.json` files and an appendix table; the small table stays and the F9 gap stays. The appendix
+  chart's caption now explains its extra runs, "heretic" and disagreement against agreement.
+- Issue 16 (the hipfire cliff as a picture): no labelled per-depth rows are committed; the table stays (F8 gap).
+- Issue 19 (Reproduce): a plain `llama-server` line and project links added; the Sly server stays a wrapper call,
+  because no source records a full `docker run` line, and the resolved arguments are in Appendix B. Writing a docker
+  command from memory would be an unsourced command.
+- Issue 23 (the `<ARTICLE-LINK>` placeholder): by design of the pipeline; replaced at publishing.
+
+**Readability.** `articles.py check`: OK, 0 errors, 0 warnings; story 3,392 words of prose, 3.6 numbers per 100
+words, 7 figures embedded, 6 tables.
+
+## Fact-check 2026-12-04 (Haiku `xhigh`, `notes/tmp/2026-12-04-1318-11e98bbe/05-haiku-facts-s4-0.md`, verdict minor)
+
+Applied in the main session: 31 of its 33 sentence fixes (2.7 → 2.6 times decode at 98K; "80 to 100" → "74 to 100";
+hedges on the 8-bit kernel mechanism, hipfire's loss, the KLD inference, the one-review forecast and the acceptance
+mechanism; "identical requests" → "requests of the same shape"; the method's prefill definition and median exceptions;
+the drafter distance 0.064 to 0.066; A5 heading). Ledger rows 79 and 89 corrected, rows 103 and 104 added.
+
+- OWNER: the opening table's third row is now "Same model, same 98K prompt" instead of "Like for like": weights
+  (Q4_K_XL GGUF against MXFP4), engine, KV type (q8_0 against fp8) and drafter differ, and the October 22 report calls
+  this kind of pair "not like-for-like". The sentence below the table names the differences.
+- OWNER: fix 13 not applied (decision 2 keeps the sentence): "It took me a while to see that all of these were one
+  problem" holds for the two vLLM gates and hipfire's 32K ceiling only; the source keeps hipfire's cache and the fault
+  separate. The heading of that section now says "and other problems".
+- Kept "larger and cleaner gain" (owner wording, decision 1); the fact-check found no source for "cleaner".
+- Heading of the Sly section now "A card-specific image sped up prompt reading, …" (the 8-bit kernel mechanism is
+  INFERRED in O22A, "a direction").
+- Not done, ledger hygiene: tags of rows 4, 18, 40, 63, 124 and the settings rows 45, 50, 67, 75, 99 (one `config`
+  tag); row 6 "five months" is about four and a half; row 37 fit range is nominal 8K to 100K; rows 24/25 cite
+  `gpu_peaks.json`, which lacks the 2,841 MiB cell (HARD line 107 has it); row 54 should also cite
+  `docs/findings/vllm/2026-10-22-1643-vllm-mxfp4-atiled-fault-and-llama-swap-serving.md` lines 30, 83, 94; row 33: the
+  default-backend 32K run is QUARANTINED (V29 line 48). Config values `0.93` and `1000000` are not ledgered.
+- Not done, figures: F1 and F7 label the 98K point "100K" (F5, F6 say 98K); F5/F7 fit ranges printed as nominal sizes;
+  the F6 subtitle omits the window difference; the F1 prefill panel's end-label leaders cross (tool label placement,
+  needs a `bench/core/figures.py` change).
+- Open: probe temperature of the October rows (capture_engine default 0.2 against the server config 1.0); the
+  September fixture `bench/workloads/generated/codereview-100000.txt` is not in the tree, so "same request shape"
+  rests on token counts (98,104 against 97,952), not a hash.
+- Cross-article (03-haiku-consistency): S4.0 says the repository is "not public yet", S5.4 and S6.2 link it without
+  that note. Owner decides one wording for all three.

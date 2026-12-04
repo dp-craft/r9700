@@ -1,13 +1,12 @@
 {
-  "article": "S4.0 v3: one AMD R9700, a dense 27B from 28 tok/s at 32K to 80 tok/s at 145K",
+  "article": "S4.0 v3: a 27B coding model on one AMD R9700, 80 tok/s at 145K tokens of context",
   "sources": {
     "jul": "campaigns/perf/2026-07-13-0733-27b-serving-substrate/results/results.jsonl",
     "sep_lcpp": "campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/llamacpp-200k/results.jsonl",
     "sep_vllm": "campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/radiance-ctx114688-mtp3-kvauto/results.jsonl",
-    "oct_ar": "campaigns/perf/2026-10-22-1324-vllm-sly-mxfp4-depth/results/results.jsonl",
-    "oct_df": "campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash/results/results.jsonl",
     "sly_df": "campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth/results/results.jsonl",
-    "sly_mtp": "campaigns/perf/2026-10-30-2240-vllm-redhat-sly191-d0-mtp-depth/results/results.jsonl"
+    "sly_mtp": "campaigns/perf/2026-10-30-2240-vllm-redhat-sly191-d0-mtp-depth/results/results.jsonl",
+    "sly_ar": "campaigns/perf/2026-10-30-1932-vllm-redhat-sly191-depth/results/results.jsonl"
   },
   "rounding": "half_up",
   "figures": [
@@ -17,15 +16,15 @@
       "preset": "article",
       "article_png": true,
       "x_scale": "linear",
-      "title": "By October the card decoded at 80 tok/s with 145K tokens of context",
+      "title": "By October: 80 tok/s at 145K, against 55 at 32K in July",
       "subtitle": "Decode and prefill speed against prompt size on one R9700 · markers: mean of 2 or 3 cold requests",
-      "footer": "July: Qwen3.6-27B Q4_K_M, llama.cpp b9950, no draft head · September: Qwen3.8-27B UD-Q4_K_XL, llama.cpp b10909, 8-bit KV · October: Qwen3.8-27B MXFP4, Sly vLLM 1.9.1, DFlash2 drafter, 210 W · two model generations · x: nominal size, the last point is 145,120 real tokens",
-      "alt": "Two line charts against prompt size from 0 to 150K tokens. Decode: July, Qwen3.6-27B on llama.cpp without a draft head, 29.8 tokens per second at 8K, 27.8 at 32K and 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with its draft head, 67.4 at 8K, 57.4 at 20K, 49.5 at 40K and 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model, 100.2 at 10K, 73.9 at 50K, 93.9 at about 98K and 80.5 at 145K. Prefill: July 831 falling to 666 tokens per second, September 890 falling to 637, October 3,236 falling to 2,125.",
+      "footer": "July: Qwen3.6-27B Q4_K_M, llama.cpp b9950, with and without its draft head · September: Qwen3.8-27B UD-Q4_K_XL, llama.cpp b10909, draft head, 8-bit KV · October: Qwen3.8-27B MXFP4, Sly vLLM 1.9.1, DFlash2 drafter, stock acceptance, 210 W · x: nominal size, the last point is 145,120 real tokens",
+      "alt": "Two line charts against prompt size from 0 to 150K tokens. Decode: July, Qwen3.6-27B on llama.cpp without a draft head, 29.8 tokens per second at 8K, 27.8 at 32K and 25.5 at 64K; with its draft head, 55.2 at 32K. September, Qwen3.8-27B on llama.cpp with its draft head, 67.4 at 8K, 57.4 at 20K, 49.5 at 40K and 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model, 100.2 at 10K, 73.9 at 50K, 93.9 at about 98K and 80.5 at 145K. Prefill: July 831 falling to 666 tokens per second, 717 with the draft head at 32K, September 890 falling to 637, October 3,236 falling to 2,125.",
       "where": {
         "kind": "request"
       },
       "x": {
-        "from_label": "(?:cr|d)(\\d+)$",
+        "from_label": "(?:cr|d)(\\d+)(?:-mtp1)?$",
         "name": "prompt size (tokens)",
         "fmt": "{:,.0f}K",
         "scale": 0.001
@@ -40,6 +39,14 @@
             "pf-cr64000"
           ],
           "color": "grey"
+        },
+        {
+          "name": "July: llama.cpp + draft head",
+          "source": "jul",
+          "labels": [
+            "pf-cr32000-mtp1"
+          ],
+          "color": "accent3"
         },
         {
           "name": "September: llama.cpp + draft head",
@@ -57,7 +64,8 @@
       "short_labels": {
         "July: llama.cpp, Qwen3.6": "July llama.cpp",
         "September: llama.cpp + draft head": "Sept. llama.cpp",
-        "October: Sly vLLM + drafter": "Oct. Sly vLLM"
+        "October: Sly vLLM + drafter": "Oct. Sly vLLM",
+        "July: llama.cpp + draft head": "July + draft head"
       },
       "panels": [
         {
@@ -95,6 +103,9 @@
             "50000": "73.9",
             "100000": "93.9",
             "150000": "80.5"
+          },
+          "July: llama.cpp + draft head": {
+            "32000": "55.2"
           }
         },
         "prefill_tok_s": {
@@ -114,6 +125,9 @@
             "50000": "2,797",
             "100000": "2,416",
             "150000": "2,125"
+          },
+          "July: llama.cpp + draft head": {
+            "32000": "717"
           }
         }
       },
@@ -123,9 +137,14 @@
           0
         ],
         "title": "A 27B on one AMD card: 80 tok/s at 145K context",
-        "subtitle": "Decode speed against prompt size · July and September on llama.cpp, October on a tuned vLLM",
-        "footer": "July: Qwen3.6-27B · September and October: Qwen3.8-27B · October: MXFP4 weights, Sly vLLM 1.9.1, drafter model, 210 W · mean of 2 or 3 cold requests",
-        "alt": "Line chart of decode speed against prompt size on one AMD Radeon AI PRO R9700. July, Qwen3.6-27B on llama.cpp: 29.8 tokens per second at 8K falling to 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with its draft head: 67.4 at 8K falling to 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model: 100.2 at 10K and 80.5 at 145K."
+        "subtitle": "Decode speed against prompt size · July and September on llama.cpp, October on Sly vLLM with a drafter",
+        "footer": "July: Qwen3.6-27B, no draft head · later: Qwen3.8-27B · October: MXFP4, Sly vLLM 1.9.1, drafter, 210 W · mean of 2 or 3 cold requests",
+        "alt": "Line chart of decode speed against prompt size on one AMD Radeon AI PRO R9700. July, Qwen3.6-27B on llama.cpp without a draft head: 29.8 tokens per second at 8K falling to 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with its draft head: 67.4 at 8K falling to 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model: 100.2 at 10K and 80.5 at 145K.",
+        "series": [
+          "July: llama.cpp, Qwen3.6",
+          "September: llama.cpp + draft head",
+          "October: Sly vLLM + drafter"
+        ]
       }
     },
     {
@@ -231,10 +250,10 @@
       "preset": "article",
       "article_png": true,
       "x_scale": "log",
-      "title": "llama.cpp decode falls with depth, the tuned vLLM stays flat, and they cross near 38K",
+      "title": "llama.cpp decode falls with depth, vllm-radiance stays flat, and they cross near 38K",
       "subtitle": "Decode speed against prompt size, log axis · markers: mean of 3 cold requests · dots: each request",
       "footer": "Qwen3.8-27B, September 2026 · llama.cpp b10909: UD-Q4_K_XL, 8-bit KV, window 200,000 · vllm-radiance 0.9.3: INT4 weights, 3 draft tokens, window 114,688 · weights, KV type and window differ · real prompt sizes 8.2K to 98K",
-      "alt": "Line chart of decode speed against prompt size on a log axis, 8K to about 98K tokens. llama.cpp: 67.4, 57.4, 49.5 and 35.4 tokens per second, a fitted exponent of minus 0.25 with R squared 0.96. The tuned vLLM build: 42.1, 43.4, 50.6 and 44.3, no trend (exponent 0.03, R squared 0.21). The lines cross near 38K.",
+      "alt": "Line chart of decode speed against prompt size on a log axis, 8K to about 98K tokens. llama.cpp: 67.4, 57.4, 49.5 and 35.4 tokens per second, a fitted exponent of minus 0.25 with R squared 0.96. The vllm-radiance build: 42.1, 43.4, 50.6 and 44.3, no trend (exponent 0.03, R squared 0.21). The lines cross near 38K.",
       "where": {
         "kind": "request"
       },
@@ -322,10 +341,10 @@
       "form": "paired_bars",
       "preset": "article",
       "article_png": true,
-      "title": "A drafter model made decode 4.0× faster at 8K and 5.6× faster at 136K",
-      "subtitle": "Decode speed, same server with and without the drafter · bars: mean of 2 cold requests · dots: each request",
-      "footer": "Qwen3.8-27B MXFP4 · Sly vLLM 1.6.0, fp8 KV, window 150,000 · drafter: DFlash2, 7 draft tokens · one R9700 at 210 W · October 2026 · real prompt sizes 8.1K, 20K, 40K and 136K tokens",
-      "alt": "Paired horizontal bars for four context depths. Decode without a drafter: 33.8, 30.9, 27.4 and 17.9 tokens per second at 8K, 20K, 40K and 136K. With the drafter: 136.6, 86.7, 101.8 and 100.5, which is 4.0 times faster at 8K and 5.6 times faster at 136K.",
+      "title": "Under stock acceptance the drafter made decode 3.8 to 5.3 times faster",
+      "subtitle": "Decode speed, same image and weights with and without the drafter · bars: mean of 2 cold requests · dots: each request",
+      "footer": "Qwen3.8-27B MXFP4 (RedHatAI) · Sly vLLM 1.9.1, fp8 KV · drafter: DFlash2, 7 draft tokens, stock acceptance, window 262,000 · no drafter: window 110,000 · one R9700 at 210 W · October 30, 2026 · real prompt sizes 10.2K, 49.3K and 98.0K tokens",
+      "alt": "Paired horizontal bars for three context depths. Decode without a drafter: 19.0, 19.5 and 19.1 tokens per second at 10K, 50K and 98K. With the drafter under stock acceptance: 100.2, 73.9 and 93.9, which is 5.3, 3.8 and 4.9 times faster.",
       "where": {
         "kind": "request"
       },
@@ -335,26 +354,25 @@
         "fmt": "{:,.0f}K",
         "scale": 0.001,
         "values": [
-          8000,
-          20000,
-          40000,
-          140000
+          10000,
+          50000,
+          100000
         ]
       },
       "short_labels": {
-        "140K": "136K"
+        "100K": "98K"
       },
       "series": [
         {
           "name": "no drafter",
-          "source": "oct_ar",
-          "label_prefix": "mx-cr",
+          "source": "sly_ar",
+          "label_prefix": "redhat-sly191-cr",
           "color": "grey"
         },
         {
           "name": "with drafter",
-          "source": "oct_df",
-          "label_prefix": "dx-cr",
+          "source": "sly_df",
+          "label_prefix": "redhat-sly191-d0-dflash-cr",
           "color": "accent1"
         }
       ],
@@ -372,7 +390,7 @@
         {
           "panel": 0,
           "series": "with drafter",
-          "x": 8000,
+          "x": 10000,
           "derive": {
             "fn": "ratio",
             "of": [
@@ -382,12 +400,12 @@
           },
           "fmt": "{:.1f}×",
           "text": "{value} faster",
-          "expect": "4.0×"
+          "expect": "5.3×"
         },
         {
           "panel": 0,
           "series": "with drafter",
-          "x": 140000,
+          "x": 50000,
           "derive": {
             "fn": "ratio",
             "of": [
@@ -397,22 +415,35 @@
           },
           "fmt": "{:.1f}×",
           "text": "{value} faster",
-          "expect": "5.6×"
+          "expect": "3.8×"
+        },
+        {
+          "panel": 0,
+          "series": "with drafter",
+          "x": 100000,
+          "derive": {
+            "fn": "ratio",
+            "of": [
+              "with drafter",
+              "no drafter"
+            ]
+          },
+          "fmt": "{:.1f}×",
+          "text": "{value} faster",
+          "expect": "4.9×"
         }
       ],
       "expect": {
         "decode_tok_s": {
           "no drafter": {
-            "8000": "33.8",
-            "20000": "30.9",
-            "40000": "27.4",
-            "140000": "17.9"
+            "10000": "19.0",
+            "50000": "19.5",
+            "100000": "19.1"
           },
           "with drafter": {
-            "8000": "136.6",
-            "20000": "86.7",
-            "40000": "101.8",
-            "140000": "100.5"
+            "10000": "100.2",
+            "50000": "73.9",
+            "100000": "93.9"
           }
         }
       }

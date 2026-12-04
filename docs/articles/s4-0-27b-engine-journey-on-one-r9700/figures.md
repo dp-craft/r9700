@@ -1,4 +1,4 @@
-# Figures: s4-0 "One AMD card, one 27B model" (version 3, rewrite 2026-12-03/04)
+# Figures: s4-0 "A 27B coding model on one AMD card" (version 3, rewrite 2026-12-03/04, revise 2026-12-04)
 
 Seven figures in the article: five data figures drawn by `bench/core/figures.py` from `figures.json`, and two Mermaid
 diagrams in `article.md`. Figure n in the article is block F n here, and data figure F n is `img/F<n>.svg`. Two more
@@ -6,7 +6,9 @@ blocks (F8, F9) are gaps: the article carries a small table where the tool canno
 manifest of version 2 (four gap figures, nothing drawn) is in git
 (`git show HEAD:docs/articles/s4-0-27b-engine-journey-on-one-r9700/figures.md`).
 
-Rendered 2026-12-04 after the ids were put in reading order: `python3 bench/core/figures.py check --spec
+Revise 2026-12-04: F1 gained the July draft-head point (comparison (b) of the owner decision) and a new title; F2 was cut to seven nodes and moved below the July section; F4 is top-down with plain labels; F5 renamed the vLLM build "vllm-radiance"; F6 was replaced by the stock-acceptance pair on Sly 1.9.1 (the old F6 ran under the relaxed acceptance rule). `figures.py check` exit 0 and `render --png` exit 0 on 2026-12-04; the PNGs of F1, F1-feed, F5 and F6 were looked at after the render, F3 and F7 are unchanged specs. Both Mermaid blocks were extracted from `article.md` and rendered with mermaid-cli 11 on 2026-12-04 (route 682×654 px, shape 735×350 px) and looked at.
+
+Earlier note: rendered 2026-12-04 after the ids were put in reading order: `python3 bench/core/figures.py check --spec
 docs/articles/s4-0-27b-engine-journey-on-one-r9700/figures.json` exit 0 (every `expect` value "ok"), then
 `render --png` exit 0 (6 SVG, 6 PNG, table twins, `img/values.md`, `img/sources.json`). Every PNG was opened and looked
 at on 2026-12-03; the 2026-12-04 render changed ids only and the six PNGs are byte-for-byte the same size as the ones
@@ -22,39 +24,44 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
 `campaigns/perf/2026-07-13-0733-27b-serving-substrate/results/results.jsonl` (n=3),
 `campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/llamacpp-200k/results.jsonl` (n=3),
 `campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/radiance-ctx114688-mtp3-kvauto/results.jsonl` (n=3),
-`campaigns/perf/2026-10-22-1324-vllm-sly-mxfp4-depth/results/results.jsonl` (n=2),
-`campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash/results/results.jsonl` (n=2),
+`campaigns/perf/2026-10-30-1932-vllm-redhat-sly191-depth/results/results.jsonl` (n=2; added 2026-12-04 for F6),
 `campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth/results/results.jsonl` (n=2),
 `campaigns/perf/2026-10-30-2240-vllm-redhat-sly191-d0-mtp-depth/results/results.jsonl` (n=2).
 
-## F1 — By October the card decoded at 80 tok/s with 145K tokens of context
+## F1 — By October: 80 tok/s at 145K, against 55 at 32K in July
 
 - **Status:** `ready` — `img/F1.svg`, `img/F1-2x.png`; phone variant `img/F1-feed.svg`, `img/F1-feed-1080x1350.png`.
 - **Question:** how far did decode and prompt reading get between July and October, and at what depth?
 - **Used:** hero figure, directly after "The short version"; the feed variant is the post image.
 - **Data:** July labels `pf-cr8000`, `pf-cr32000`, `pf-cr64000` (Qwen3.6-27B, llama.cpp b9950 Vulkan, f16 KV, no
-  draft head); September labels `d8000`, `d20000`, `d40000`, `d100000` of the llama.cpp server (Qwen3.8-27B
+  draft head) and `pf-cr32000-mtp1` (the same with the draft head, one point, added 2026-12-04); September labels `d8000`, `d20000`, `d40000`, `d100000` of the llama.cpp server (Qwen3.8-27B
   UD-Q4_K_XL, q8_0 KV, draft head on); October labels `redhat-sly191-d0-dflash-cr{10000,50000,100000,150000}`
   (Qwen3.8-27B MXFP4, Sly 1.9.1, DFlash2). Fields `decode_tok_s` and `prefill_tok_s`.
 - **Form:** `lines`, two panels (decode with every value printed, prefill with the line ends), linear depth axis.
   Linear and not log because the three series sit at different depths and the log ticks collided (layout check,
   exit 6). No fit on this figure: the fits are on Figures 5 and 7, where one condition holds along a line.
-- **Phone variant:** the decode panel alone, 1080×1350, title "A 27B on one AMD card: 80 tok/s at 145K context".
-- **Seen in the PNG:** title in two lines, three lines with distinct colours and direct labels at the line ends, all
-  decode values legible, nothing overlapping; the feed variant readable at phone width.
+- **Phone variant:** the decode panel alone, 1080×1350, title "A 27B on one AMD card: 80 tok/s at 145K context";
+  three series (the July draft-head point is left out: with it the 20K label of the September line had no free spot,
+  exit 6). The footer says the July line has no draft head.
+- **Seen in the PNG (2026-12-04):** title in one line; four series, the July draft-head point labelled "July + draft
+  head 55.2" at the right; all decode values legible. Still imperfect, from the tool's label placement: in the prefill
+  panel the leader lines of "July llama.cpp 666" and "Sept. llama.cpp 637" cross (a log y axis was tried and did not
+  remove the crossing); in the feed variant "73.9" touches the October line, "57.4" sits low beside the 40K marker, and
+  the y axis runs to 150 (a panel domain of 0 to 125 was tried and left the feed axis unchanged). No spec key fixes
+  these; a tool change would (label placement per variant).
 - **Misreading risk:** the grey July line read as the same model without a drafter (it is Qwen3.6-27B without a draft
   head; the caption and the short version say so); the x labels are nominal sizes (the real token counts are in the
   footer and in Appendix A).
 
 ## F2 — The route from July to November (Mermaid)
 
-- **Status:** `ready` — a `mermaid` flowchart in `article.md`, directly after the hero figure.
+- **Status:** `ready` — a `mermaid` flowchart in `article.md`, after the July section (moved 2026-12-04).
 - **Question:** what was the path, and what finding forced each step?
-- **Data:** none; the stages of the story. Node texts carry three numbers that are in the ledger (32K, 44 tok/s,
-  80 tok/s at 145K).
-- **Form:** top-down flowchart, 13 nodes, edge labels state the finding.
-- **Seen in the PNG:** renders top to bottom without crossing edges; the two dead ends join one "dropped" node; the
-  longest labels wrap to two lines.
+- **Data:** none; the stages of the story. Node texts carry two numbers that are in the ledger (32K, 44 tok/s).
+- **Form:** top-down flowchart, 7 nodes (was 13), edge labels state the finding; placed after the July section
+  (2026-12-04), so the hero figure follows the short version directly.
+- **Seen in the PNG:** 682×654 px at native size (was about 1,500 px tall); no diamonds; no claim that the fault
+  followed from the drafter or that the 80 tok/s runs used the host-memory fix (the reader's issue 12).
 - **Misreading risk:** it is a timeline of decisions, not a ranking of engines.
 
 ## F3 — An 8-bit KV cache cost llama.cpp 12% of prefill at 32K and 19% at 64K
@@ -77,13 +84,14 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
   `docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md` §3.1 and
   `docs/findings/vllm/2026-09-11-2047-vllm-qwen38-27b-int4.md` (cause section). Numbers in nodes: 256, 24, 4,
   32,768, 128, 32K (all in the ledger).
-- **Form:** left-to-right flowchart, one source node, three rows of three nodes.
-- **Seen in the PNG:** three parallel rows, readable; the first node carries a nine-word label on two lines (longer
-  than the five-word guide, kept because the shape is the point of the figure).
-- **Misreading risk:** "gated to Nvidia" read as a vLLM policy; it is one tuning table in one backend, as of
-  vLLM 0.29.0.
+- **Form:** top-down flowchart (2026-12-04, was left-to-right), one source node, three columns of two nodes; the
+  shape paragraph now comes before it and the text names Triton attention; node ids avoid letter-digit codes.
+- **Seen in the PNG:** 735×350 px, three columns readable; the first node carries a nine-word label on two lines
+  (longer than the five-word guide, kept because the shape is the point of the figure).
+- **Misreading risk:** "tuned path only for Nvidia" read as a vLLM policy; it is one tuned branch
+  (`tuned_large_head`) gated to Nvidia Blackwell in `triton_unified_attention.py`, as of vLLM 0.29.0 (V29 finding 5).
 
-## F5 — llama.cpp decode falls with depth, the tuned vLLM stays flat, and they cross near 38K
+## F5 — llama.cpp decode falls with depth, vllm-radiance stays flat, and they cross near 38K
 
 - **Status:** `ready` — `img/F5.svg`, `img/F5-2x.png`.
 - **Question:** which of the two September servers decodes faster at which depth?
@@ -99,18 +107,25 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
   the article prints the figure's values and Appendix A gives both. The two servers differ in weights, KV type and
   window: a deployment comparison, said in the text.
 
-## F6 — A drafter model made decode 4.0× faster at 8K and 5.6× faster at 136K
+## F6 — Under stock acceptance the drafter made decode 3.8 to 5.3 times faster
 
-- **Status:** `ready` — `img/F6.svg`, `img/F6-2x.png`.
-- **Question:** what does a separate drafter model add to decode on the same server?
+- **Status:** `ready` — `img/F6.svg`, `img/F6-2x.png` (replaced 2026-12-04).
+- **Question:** what does a separate drafter model add to decode on the same image and weights, under the acceptance
+  rule the article recommends?
 - **Used:** October section.
-- **Data:** labels `mx-cr{8000,20000,40000,140000}` (no drafter) against `dx-cr{8000,20000,40000,140000}` (DFlash2,
-  7 draft tokens), field `decode_tok_s`, mean of 2, each request as a dot; ratios derived from the unrounded means.
-- **Form:** `paired_bars`, four depth rows, ratio annotation on the first and the last pair.
-- **Seen in the PNG:** four pairs, request dots visible (the 40K pair shows the spread the text points at), the last
-  row relabelled 136K.
-- **Misreading risk:** the two printed ratios read as the range (the middle depths are 2.8× and 3.7×; the short
-  version says 2.8 to 5.6); decode with a drafter depends on the reply text, n=2.
+- **Data:** labels `redhat-sly191-cr{10000,50000,100000}` (no drafter, campaign 2026-10-30-1932, window 110,000)
+  against `redhat-sly191-d0-dflash-cr{10000,50000,100000}` (DFlash2, 7 draft tokens, `RADIANCE_CACTUS_DELTA=0`,
+  window 262,000), field `decode_tok_s`, mean of 2, each request as a dot; ratios derived from the unrounded means,
+  annotated at all three depths (the reader's issue 14). The acceptance rule acts only on drafted tokens (transposed
+  report line 31), so the no-drafter run serves either setting.
+- **Why replaced:** the old F6 (Sly 1.6.0, Quark MXFP4, `mx-cr*` against `dx-cr*`) ran under the image's relaxed
+  acceptance, δ 0.5 (`git show 6da316f:bench/engine-bench/vllm/profiles/sly-radiance/qwen38-mxfp4-dflash.env`, lines
+  6-7), the setting the article later calls a mistake. Its rows stay in Appendix A4 with that label.
+- **Form:** `paired_bars`, three depth rows, ratio annotation on every pair.
+- **Seen in the PNG:** three pairs, request dots visible (the 10K drafter pair at 91 and 109 is the spread the text
+  points at), values in the right-hand column, last row relabelled 98K, the window difference in the footer.
+- **Misreading risk:** the two servers had different windows (110,000 against 262,000); n=2; no 145K point without a
+  drafter.
 
 ## F7 — Prompt reading falls slowly with depth, and decode holds near 80 tok/s at 145K
 
@@ -130,7 +145,7 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
 
 ## F8 — hipfire prefill against depth (small table in the story)
 
-- **Status:** `gap` — NEW: `figures.py` input from a report table or from probe rows without a `label` (a `lines` figure of four series over 18K to 73K with fits).
+- **Status:** `gap` — NEW: `figures.py` input from a report table or from probe rows without a `label` (a `lines` figure of four series over 18K to 73K with fits). Rechecked 2026-12-04: the committed hipfire files under `campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation/results/` hold `meta`/`warmup`/`run`/`summary` rows with no label and no per-depth medians, so even a plain line (no fit) has no input.
 - **Question:** how fast does each engine's prompt reading fall between 18K and 73K?
 - **Used:** September section, as a four-row table (engine, prefill at 18K, at 73K, fitted exponent); the full rows
   are in Appendix A2.
@@ -142,7 +157,7 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
 
 ## F9 — KL distance of each 4-bit format from the 8-bit reference (small table in the story, campaign chart in Appendix C)
 
-- **Status:** `gap` — NEW: `figures.py` reading the per-run score files (`kldf2-*.json`, multi-line JSON) for a dot with interval over a categorical axis, or a title and label override in `bench/perf/kld_charts.py`.
+- **Status:** `gap` — NEW: `figures.py` reading the per-run score files (`kldf2-*.json`, multi-line JSON) for a dot with interval over a categorical axis, or a title and label override in `bench/perf/kld_charts.py`. Rechecked 2026-12-04: `figures.py` reads JSONL line by line, and the KL values exist only in the pretty-printed `kldf2-*.json` files and the appendix table, so a `dot_strip` or `paired_bars` of the fidelity trade (the reader's issue 15) cannot be drawn without a tool change.
 - **Question:** how far is each weight format from the reference, and is the engine or the format the cause?
 - **Used:** fidelity section as a four-row table; Appendix C embeds the committed campaign chart
   `campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/charts/kld-scorecard.svg` with a caption that explains its

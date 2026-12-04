@@ -1,13 +1,13 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "62f39699d4955bd2f8183da24807a168284ca3b2",
+  "git_rev": "8dc38b170cb5c137331ca6a0df9e8f301369a202",
   "dirty": false,
   "python": "3.14.4"
  },
  "spec": {
   "path": "docs/articles/s4-0-27b-engine-journey-on-one-r9700/figures.json",
-  "sha256": "c327f3f4bb84d93b4c8af23752f69c3f7c8bf4daa4fc0dd118cc2abc7d2d8e71"
+  "sha256": "d9eb8a1af840733ff6b47d3575f82c79cf069eb13105e5dd3c7245b2f430a225"
  },
  "draft": false,
  "inputs": [
@@ -15,18 +15,6 @@
    "id": "jul",
    "path": "campaigns/perf/2026-07-13-0733-27b-serving-substrate/results/results.jsonl",
    "sha256": "04d09f68d1059643908a7f45b4f2d9444e5cd6d9cf6b9f0ab2f7fa966f93ec8b",
-   "git": "tracked"
-  },
-  {
-   "id": "oct_ar",
-   "path": "campaigns/perf/2026-10-22-1324-vllm-sly-mxfp4-depth/results/results.jsonl",
-   "sha256": "6ff75393717105cf50910d48e826f37916a4f50a5a1446f40561a8d52ec8723a",
-   "git": "tracked"
-  },
-  {
-   "id": "oct_df",
-   "path": "campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash/results/results.jsonl",
-   "sha256": "6dee1e58dfeaad9268c0c8588e828e6691b0961be66427e4618b00a0e91006aa",
    "git": "tracked"
   },
   {
@@ -39,6 +27,12 @@
    "id": "sep_vllm",
    "path": "campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/radiance-ctx114688-mtp3-kvauto/results.jsonl",
    "sha256": "d6a54eed830684d33e6551e9cf7aa1bcc825503dd9a6c6d6c80ade89c49d0893",
+   "git": "tracked"
+  },
+  {
+   "id": "sly_ar",
+   "path": "campaigns/perf/2026-10-30-1932-vllm-redhat-sly191-depth/results/results.jsonl",
+   "sha256": "d31ed241b8da03f989ddd9a43f7e50c5ffc21151ec850c1185bc258282b3f279",
    "git": "tracked"
   },
   {
@@ -57,19 +51,19 @@
  "outputs": [
   {
    "path": "F1.svg",
-   "sha256": "e4d539ac3b0b8049c97520e145902151a692b0badf8ba438e49891fb14a74da9",
+   "sha256": "5d0a6ec1754427171d59e94d5a16d34e47c5065c8e1f6ed42ed2b0566043088e",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F1-feed.svg",
-   "sha256": "868cc2dac60846255c488301370488003368b02d9463c217751008c5ef16ef87",
+   "sha256": "5cfd4977cac367254ad7b587bba2ebd4873a7c03965a1161f93a89be8f809ecc",
    "preset": "feed-4x5",
    "font": "'Noto Sans',sans-serif"
   },
   {
    "path": "F1-table.md",
-   "sha256": "b0336c978306b619f0a2f9e81d302ae34510cf1b0e0e5ee0029aaafde288be20"
+   "sha256": "27b75e1abbf85635014c31b8ff0b266a930b104be043896e06d7111d85b2463c"
   },
   {
    "path": "F3.svg",
@@ -83,7 +77,7 @@
   },
   {
    "path": "F5.svg",
-   "sha256": "fecfbcadbd7a0642c8e2397b9a3583bf02adc922cf63cf526f97900cabeff9a0",
+   "sha256": "bdb4d728b907da2faf868b9412061e0035c5519749ebe5a4d5f00c16d04ab5a6",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
@@ -93,13 +87,13 @@
   },
   {
    "path": "F6.svg",
-   "sha256": "241f0ac1a06a9ad840ed4ffac2ff4103c731f299a83513a6cb99bead001bd1dc",
+   "sha256": "4ea565165458b0ac29d317d612c87b559af45f9a6fd42a4c70ef6ef9bc87a2f9",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F6-table.md",
-   "sha256": "e32799cc5de7e0e6c660fe493691fd967dda6d03f13256fec045e7d522ddd65f"
+   "sha256": "50d2ed7f8c4675b12331f0a43793d2f9ac537b2bfbd9aa3d0bd1a61ad7bd8d17"
   },
   {
    "path": "F7.svg",
@@ -117,16 +111,16 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1.svg",
    "png": "F1-2x.png",
-   "svg_sha256": "e4d539ac3b0b8049c97520e145902151a692b0badf8ba438e49891fb14a74da9",
-   "png_sha256": "2d31a633843571a5285f6ba727aead2a877c7b5b41e79691c806c40b7247965c",
-   "png_bytes": 211178,
+   "svg_sha256": "5d0a6ec1754427171d59e94d5a16d34e47c5065c8e1f6ed42ed2b0566043088e",
+   "png_sha256": "160a73de89c9f423c74300a7bef16c57c5f9d6da7c69c6d29f3ea241744acba5",
+   "png_bytes": 226615,
    "svg_size": [
     640,
-    747
+    725
    ],
    "png_size": [
     1280,
-    1494
+    1450
    ],
    "scale": 2.0,
    "target": null,
@@ -145,9 +139,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F1-feed.svg",
    "png": "F1-feed-1080x1350.png",
-   "svg_sha256": "868cc2dac60846255c488301370488003368b02d9463c217751008c5ef16ef87",
-   "png_sha256": "6cab4e768bfd0856b33ff99108ccc841dde693af8d5823cb75a882444ed39225",
-   "png_bytes": 158100,
+   "svg_sha256": "5cfd4977cac367254ad7b587bba2ebd4873a7c03965a1161f93a89be8f809ecc",
+   "png_sha256": "c5f6098179535be8d3d5963929419a9fdbc73aba0cac8b9696b21ea942313cc1",
+   "png_bytes": 157458,
    "svg_size": [
     540,
     675
@@ -201,9 +195,9 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F5.svg",
    "png": "F5-2x.png",
-   "svg_sha256": "fecfbcadbd7a0642c8e2397b9a3583bf02adc922cf63cf526f97900cabeff9a0",
-   "png_sha256": "27330aa10ca393317d8e32a3bd839302591380331fdfdf52ecbbe8dd1773ead6",
-   "png_bytes": 200297,
+   "svg_sha256": "bdb4d728b907da2faf868b9412061e0035c5519749ebe5a4d5f00c16d04ab5a6",
+   "png_sha256": "c125c80e5dfaf220a6ed9890a76c6003c17b80fb0428179476377a27659f20ab",
+   "png_bytes": 201012,
    "svg_size": [
     640,
     568
@@ -229,16 +223,16 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F6.svg",
    "png": "F6-2x.png",
-   "svg_sha256": "241f0ac1a06a9ad840ed4ffac2ff4103c731f299a83513a6cb99bead001bd1dc",
-   "png_sha256": "29743afa7c978907b2e068b4321191c74c530dc1d9dbc89daed67b3bbadbdb1f",
-   "png_bytes": 164881,
+   "svg_sha256": "4ea565165458b0ac29d317d612c87b559af45f9a6fd42a4c70ef6ef9bc87a2f9",
+   "png_sha256": "f47e78b3efad9392a34fda9953765a91c3f2b144085a635012c9fbd266f230de",
+   "png_bytes": 167665,
    "svg_size": [
     640,
-    617
+    566
    ],
    "png_size": [
     1280,
-    1234
+    1132
    ],
    "scale": 2.0,
    "target": null,
