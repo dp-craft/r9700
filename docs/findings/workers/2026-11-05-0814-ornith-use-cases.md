@@ -1,6 +1,6 @@
 <!-- meta
 date: 2026-11-05 08:14
-takeaway: Ornith 1.5 on native Radiance is a good free worker when the task is clear and a script can check the result: JSON to **131k**, code inventory to **88k**, document splitting with **0 lost lines in 6 of 6** runs, tests, renames and clear bug fixes. Draft only for bug classification and code from a spec; never retype text (6k took **480 s**, two more runs didn't finish). Haiku `max` wins on exhaustive lists and path extraction, and Ornith is about **4× faster** on the median task. Mostly n=1. Repeats with 3 sessions in parallel (**1.46×** throughput) make the operator's `dp` prompt the default: a quality tie on 29 of 34 tasks with **17% fewer** generated tokens. Per-profile add-ons don't earn their place, and the `code` allow-list blocks most of Ornith's test commands (7–15 denials per `impl` session).
+takeaway: Ornith 1.5 on native Radiance is a good free worker when the task is clear and a script can check the result: JSON to **131k**, code inventory to **88k**, document splitting with **0 lost lines in 6 of 6** runs, tests, renames and clear bug fixes. Draft only for bug classification and code from a spec; never retype text (6k took **480 s**, two more runs didn't finish). Haiku `max` wins on exhaustive lists and path extraction, and Ornith is about **4× faster** on the median task (CORRECTED 2026-12-04: median 3.66×, not 3.9×; see Findings). Mostly n=1. Repeats with 3 sessions in parallel (**1.46×** throughput) make the operator's `dp` prompt the default: a quality tie on 29 of 34 tasks with **17% fewer** generated tokens. Per-profile add-ons don't earn their place, and the `code` allow-list blocks most of Ornith's test commands (7–15 denials per `impl` session).
 campaign: campaigns/workers/2026-11-05-0320-ornith-usecases
 -->
 
@@ -50,7 +50,7 @@ Memory is the range across all arms of that task. Haiku runs remotely, so it has
 
 ## Ornith vs Haiku
 
-On the 15 arm pairs with both results, Haiku `max` took 1.1× to 12.7× as long, median 3.9× (`arms-haiku/ledger.jsonl` against `summary.jsonl`). Those are wall times of a remote subagent, so they include API latency. The ledger totals about 78.5 min and 2.09M subagent tokens for 17 arms. Ornith costs no API tokens.
+On the 15 arm pairs with both results, Haiku `max` took 1.1× to 12.7× as long, median 3.9× (`arms-haiku/ledger.jsonl` against `summary.jsonl`). CORRECTED 2026-12-04: the median of the 15 Haiku-to-Ornith wall-time ratios from the committed rows (`arms-haiku/ledger.jsonl` duration_ms against `summary.jsonl` wall_s, P0 arms) is 3.66× (8th of 15 sorted, `docsplit.S.V3`: 141.5 s against 38.7 s); 3.9× is not supported by the rows. Those are wall times of a remote subagent, so they include API latency. The ledger totals about 78.5 min and 2.09M subagent tokens for 17 arms. Ornith costs no API tokens.
 
 | Where they differ | Ornith | Haiku `max` | Arm |
 |---|---:|---:|---|

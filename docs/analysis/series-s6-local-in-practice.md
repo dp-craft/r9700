@@ -67,7 +67,7 @@
 3. *Where it is not* — verdicts 8/12 and 9/12 vs Haiku high 12/12 and 11/12 on 4 deep reports; 19 missed incidents in both passes vs 8 → 9; on 6 reports pass 2 tied, 14 vs 14 /18 (`MEASURED`, 2207 Blind quality grading); critical errors ~2 per 6 deep notes, e.g. a reversed sign found only by a later Haiku check (2207; D3 H4); retyping (row below); exhaustive lists, paths, footnoted incidents 0/3 vs Haiku 6/6 (`MEASURED`, 2026-11-06 ornith-manual meta).
 4. *Knobs* — effort inert: `low`…`xhigh` and an invalid value gave identical token counts at temp 0; thinking off 26 vs 591 tokens, quality untested (`MEASURED`, ornith-manual, Thinking, effort and sampler). `dp` prompt: −33% tokens, +.02 on `data` (9 tasks); +20% tokens, −.05 on `read` (12 tasks), so `read` keeps Claude Code's prompt alone (`MEASURED`, ornith-manual, System prompt). One document per session: 10/12 vs 7/12 (`MEASURED`, 0814).
 5. *Speed and capacity on one card* — decode 219.8 / 205.0 / 174.5 tok/s at 10k/50k/100k; 3 sessions 254 tok/s total vs 174 alone (1.46x); 41–97% of output is reasoning (`MEASURED`, ornith-manual, Speed and capacity). Three depths only, no exponent (rule 16).
-6. *Haiku as the complement and as grader* — 21/21 error classes in a 340k log, path recall .969/.941 vs .756/.569; verdict exact on 26/40 notes vs Opus (`MEASURED`, 2026-11-06 haiku-manual). Its traps: effort low broke 30 of 30 FACT lines, effort max wrote nothing (D3 H2, H3). Wall time 1.1–12.7x Ornith's, median 3.9x over 15 pairs, API latency included (`MEASURED`, 0814 Ornith vs Haiku).
+6. *Haiku as the complement and as grader* — 21/21 error classes in a 340k log, path recall .969/.941 vs .756/.569; verdict exact on 26/40 notes vs Opus (`MEASURED`, 2026-11-06 haiku-manual). Its traps: effort low broke 30 of 30 FACT lines, effort max wrote nothing (D3 H2, H3). Wall time 1.1–12.7x Ornith's, median 3.9x over 15 pairs (CORRECTED 2026-12-04: 3.66x from the committed rows, not 3.9x), API latency included (`MEASURED`, 0814 Ornith vs Haiku).
 7. *What we have not proven* — n=1 per arm mostly; ties below 0.05; arms differ in prompt, tools and effort; no coding-quality score for Ornith 1.5 (S3.2); provenance footer.
 
 **Key numbers**
@@ -92,7 +92,7 @@
 - [ ] Say "mostly n=1" and "Ornith 1.5" in the first screen (AN §3.6).
 - [ ] Optional, C (S): a 4-depth Radiance run for Ornith 1.5 to give §5 an exponent (TM T19 gaps).
 
-**Teaser angle:** "Free and four times faster on the median task, if a script can check the answer" — the routing rule in one line, the 6-report tie as the caveat. **Forward link:** S6.1 (what drives the token bill), then S6.3.
+**Teaser angle:** ~~"Free and four times faster on the median task, if a script can check the answer"~~ — CORRECTED 2026-12-04: angle dropped; the median Haiku-to-local time ratio from the committed rows is 3.66, not 3.9 or "four times". The routing rule in one line, the 6-report tie as the caveat, stay. **Forward link:** S6.1 (what drives the token bill), then S6.3.
 
 ---
 
