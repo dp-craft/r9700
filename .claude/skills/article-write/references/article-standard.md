@@ -74,8 +74,10 @@ The order below is the default. Sections are named for what they say, not for th
    `## Appendix A` and further appendices (full tables, per-request rows, long configurations), `## Glossary` when
    more than five terms need one, `## Corrections`, `## Disclosure`.
 
-Length: 1,500 to 2,500 words of story. Shorter is better when the story is complete. The bottom sections are as
-long as the evidence needs.
+Length: about 1,500 to 2,500 words of story is the usual range, a guide and not a limit (owner 2026-12-04). A story
+may run longer when every section carries a finding the reader needs; say in `notes.md` why it does. Length is never
+a reason to drop a finding or to pack numbers tighter, and never a reason to pad. The bottom sections are as long as
+the evidence needs.
 
 ## What goes in, what goes where
 

@@ -1,122 +1,139 @@
-# Number ledger — s6-2 "What to Hand a Free Local 35B Model, and What to Keep on Claude Haiku" (v1 condensed 2026-12-02, v2 rewrite 2026-12-02)
+# Number ledger: S6.2, version 3 (rewrite 2026-12-03, revised 2026-12-04)
 
-**Abbreviations.**
-`2207` = `docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md` ·
-`0814` = `docs/findings/workers/2026-11-05-0814-ornith-use-cases.md` ·
-`OMAN` = `docs/findings/workers/2026-11-06-0930-ornith-manual.md` ·
-`HMAN` = `docs/findings/workers/2026-11-06-0930-haiku-manual.md` ·
-`1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` ·
-`SUM` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl` ·
-`SUMMD` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.md` ·
-`PROMPTS` = `campaigns/workers/2026-11-05-0320-ornith-usecases/inputs/2026-11-05-0320-ornith-usecases/prompts.md` ·
-`HAIKU` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl` ·
-`INC` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/review-incident-recall/README.md` ·
-`RR3` = `campaigns/workers/2026-11-05-0320-ornith-usecases/inputs/2026-11-05-0320-ornith-usecases/review-incident-recall/briefs/sysprompt-rr3-operator.txt` ·
-`VER1` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/judge/verdicts.json` ·
-`VER2` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/judge/pass2/verdicts.json` ·
-`OPUS` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/grader-check/opus-verdicts.json` ·
-`TV` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/thinking-verify.txt` ·
-`CLEAN` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/capture/clean-raw.json` ·
-`DEPL` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/capture/deployed-raw.json` ·
-`GPU2207` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/gpu_peaks.json` ·
-`SCL` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/X/score-local.json` ·
-`RAD` = `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl` ·
-`IMG` = `stack/serve/images.conf` ·
-`VER` = `docs/guides/vllm/versions.md` ·
-`KI` = `docs/guides/vllm/known-issues.md` ·
-`ORN_GIT` = `git show 5abbadd:stack/serve/radiance/ornith_rad_mtp.sh` (renamed to `stack/serve/radiance/start_ornith_35b_vllm_rad.sh` on 2026-11-08).
+Abbreviations. `2207` = `docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md` · `0814` = `docs/findings/workers/2026-11-05-0814-ornith-use-cases.md` · `OMAN` = `docs/findings/workers/2026-11-06-0930-ornith-manual.md` · `HMAN` = `docs/findings/workers/2026-11-06-0930-haiku-manual.md` · `1746` = `docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md` · `SUM` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl` (rows keyed by `arm`) · `HAIKU` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl` · `INC` = `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/review-incident-recall/README.md` · `TV` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/thinking-verify.txt` · `RAD` = `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl` · `V2L` = the version 2 ledger of this article (git history of this file), used only for setup facts not reopened in this pass.
 
-Skeleton status = `docs/analysis/series-s6-local-in-practice.md` §S6.2 Key numbers ("—" = not in Key-numbers table; read from cited source section or committed row). Dates, version identifiers inside triple-dotted versions (`1.16.0`, `2.3.0`, `2.1.312`), and single digits outside pairs are handled consistently with `docs/articles.py`.
+"Recomputed 2026-12-03" means: computed in this pass by a script over `SUM` and `HAIKU`, or with `docs/articles.py stat` over `RAD`.
 
-## Stack, dates, headline, and summary
+"Revise 2026-12-04" marks rows added or changed in the revision after the fact-check and the reader review. `ARMS` = the file `result.json` in the session's folder under `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms/` (one committed JSON file per session, the folder named like the row) · `HSCORE` = the file `score.json` in the session's folder under `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/` · `DA` = `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/`. Figure ids changed in the revision: the JSON bars are now F2 (was F4), the decode strip F3 (was F5).
+
+## Title, opening, short version, scope
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
-| 1 | 1.5 | Ornith 1.5 checkpoint version | CLAIMED (model ID) | `2207` header; `OMAN` header (`keptn/ornith-1.5-35b-a3b-w4a8`) | quotable (identity) | read |
-| 2 | 67 | finished Ornith use-case arms | MEASURED | `0814` §Summary ("67 finished arms"); `SUM` line count | — | counted 67 lines in `SUM` |
-| 3 | 32 | card memory class (GB) and exact-line facts in Ornith X | CLAIMED (spec) / MEASURED (facts) | `CLAUDE.md` fixpoints; `2207` §Summary & §Results; `SCL` `exact: 32` | quotable | read `SCL` |
-| 4 | 35 | total fact slots in Ornith X | MEASURED | `2207` §Summary & §Results; `SCL` `fact: 35` | quotable | read `SCL` |
-| 5 | 32,624 | reported GPU VRAM capacity (MiB) | MEASURED | `2207` header; `GPU2207` `vram_total_mib: 32624` | — | read `GPU2207` |
-| 6 | 210 | board power cap (W) | MEASURED (hwmon `power1_cap`) | `2207` header; `1746` header | — | read |
-| 7 | 8 / 16 | PCIe link speed (8 GT/s x16) | MEASURED (Radiance boot log) | `1746` header | — | read |
-| 8 | 31 / 4.7 | host RAM (31 GB) and swap (4.7 GiB) | MEASURED | `CLAUDE.md` fixpoints; `1746` header | — | read |
-| 9 | 24.04 | Ubuntu OS release | MEASURED / repo fixpoint | `CLAUDE.md` fixpoints (via `s5-4` precedent) | — | read |
-| 10 | 2026-11-04 / 2026-11-05 / 2026-11-06 / 2026-12-02 / 2026-11-27 / 2026-11-23 / 2026-11-08 | measurement, condense, upgrade, errata, and rename dates | MEASURED / repo history | `2207`, `0814`, `OMAN`, `HMAN`, `IMG`, `CANDIDATES.md`, `git log` | — | read headers and git log |
-| 11 | 50.0% | Ornith MTP K=3 draft acceptance | MEASURED (server counters) | `1746` §Legend & §Consequences 3 (`1522/3042`); `OMAN` §Speed and capacity | — | recomputed `1522/3042 = 50.03%` |
-| 12 | 262144 / 262,144 | `--max-model-len` window tokens | MEASURED (config) | `2207` header; `0814` header; `1746` §Results; `ORN_GIT` | — | read |
-| 13 | 2048 | `--max-num-batched-tokens` / recommended headroom MiB | MEASURED (config) / CLAIMED (`KI` rec) | `0814` header; `1746` §Recommended config; `KI` | — | read |
-| 14 | 1.0 | P0 temperature and perfect task score | MEASURED | `2207` header; `0814` header & §Summary; `SUM` | quotable | read `SUM` |
-| 15 | 0.95 / 20 / 1.5 / 0.00 | P0 sampler (`top_p`, `top_k`, `presence_penalty`, `min_p`) | MEASURED | `0814` header; `1746` §Recommended config; `ORN_GIT` | — | read |
-| 16 | 96 | default `--gpu-headroom-mib` | MEASURED (flag default) | `1746` §Legend & §Consequences 6 | — | read |
-| 17 | 180,000 / 220,000 / 80 | Claude Code auto-compact windows (`L` vs `X`) and `MAX_TURNS` | MEASURED (env/script) | `2207` §Results footnote & §Consequences 2; `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/harness/run_local.sh` & `run_local220.sh` | — | read scripts |
-| 18 | 5.5 | `claude-haiku-5-5` identifier | CLAIMED (model ID) | `2207` header; `0814` header; `HMAN` header | — | read |
-| 19 | 117k / 117.3k / 185.3k | Ornith X content tokens and peak context | MEASURED | `2207` §Arm table & §Results table | quotable (117k) | read `2207` |
-| 20 | 130,524 / 87,534 / 54,529 | exact `src_tokens` of `json.L.V3.P0`, `codeinv.L.V0.P0`, `docsplit.L.V3.P0` | MEASURED | `SUM` (`json.L`, `codeinv.L`, `docsplit.L`) | quotable (rounded) | read `SUM` |
-| 21 | 16 (mutants) | mutants killed by `testgen` | MEASURED | `0814` §Summary table; `OMAN` §Strengths | — | read |
-| 22 | 15 (paired tasks) | matched Ornith vs Haiku `max` task pairs | MEASURED | `0814` §Ornith vs Haiku; `HAIKU` minus 2 quarantined arms | — | counted 15 pairs in `SUM` + `HAIKU` |
-| 23 | 1.1× to 12.7× | Haiku `max` / Ornith wall-time ratio range across 15 pairs | INFERRED from MEASURED times | `0814` §Ornith vs Haiku (`1.1× to 12.7×`); `HAIKU` vs `SUM` (`1.06×` `classify.S.V2` to `12.72×` `testgen.-.V0`) | — | recomputed min `188.353/178.3 = 1.056`, max `515.177/40.5 = 12.720` |
-| 24 | 3.9× / 3.66× / 3.89× / 3.92× | earlier-report median (`3.9×`, Corrections only) and recomputed 15-pair `P0` median (`3.66×`) with neighbours (`3.89×`, `3.92×`) | INFERRED from MEASURED times | `3.9×` reported in `0814` §Ornith vs Haiku (reconciled in Corrections only); recomputed over 15 `P0` pairs (`docsplit.S.V3` 8th = `141.535/38.7 = 3.657`, `edit` 9th = `174.430/44.8 = 3.894`, `json.S.V3` 10th = `67.778/17.3 = 3.918`) | — | recomputed all 15 `P0` ratios; reconciled in Corrections |
-| 25 | 8/12, 9/12 vs 12/12, 11/12 | blind Opus verdicts on same 4 deep reports (pass 1, pass 2) | MEASURED (blind Opus passes) | `2207` §Blind quality grading table | quotable beside row #26 | read `2207` & `VER1`/`VER2` |
-| 26 | 13 → 14 vs 16 → 14 of 18 | blind Opus verdicts across all 6 deep reports (pass 1 → pass 2) | MEASURED (blind Opus passes) | `2207` §Blind quality grading table & §Summary | quotable | read `2207` & `VER1`/`VER2` |
-| 27 | 19 / 8–9 / 32 / 33 | missed incidents and total incidents across 6 deep notes (Ornith vs Haiku `high`) | MEASURED (`19`, `8–9`); INFERRED sum (`32`, `33`) | `2207` §Blind quality grading table (`13+19=32` Ornith, `24+8=32` and `24+9=33` Haiku `high`); confirmed in `VER1`/`VER2` | — | summed `incidents_total + incidents_missed` |
-| 28 | 0.05 / 4 of 18 / 0–3 / 7 of 30 / 1 pt / 12–14 of 40 | tie thresholds, blind verdict scale, and grader variance counts | MEASURED / INFERRED rule | `0814` §Provenance (`0.05`); `HMAN` §As a grader (`4 of 18`, `26/40`, `28/40` exact / `38` within 1 — `0814:191` & `HMAN:73` printed `28 of 38` by typo, confirmed `28/40` in `grader-check/haiku-max/*.json` → `12–14 of 40` disagreements); `2207` §Blind grading (`0–3`, `23/30` identical → `7/30` shifted by `1 pt`) | — | read & verified arithmetic |
+| 1 | 32 of 35 | facts on the exact cited line, seven-report local session (117k tokens) | MEASURED | `2207` §Summary and §Results row "Ornith X" (32 / 3 / 0) | quotable | read |
+| 2 | 19 of 32 / 19 / 32 / 13 listed | incidents missed in the six graded notes of the seven-report local session (the graders scored 6 of its 7 notes), of those the graders counted; 13 = incidents listed | MEASURED 19 (both passes) and 13; INFERRED 32 = 13 listed + 19 missed | `2207` §Blind quality grading, row Ornith (listed 13, missed 19 → 19); `DA/results/judge/verdicts.json` fields `incidents_total`, `incidents_missed` (fact-check 2026-12-03) | — | read; 13 + 19 = 32; revise 2026-12-04: "six of that session's seven notes" added |
+| 3 | seven / 7 reports, 117k | reports and content tokens in that session (117.3k) | MEASURED | `2207` §Results row "Ornith X" (117.3k / 7) | quotable | read |
+| 4 | 15 | task pairs both models finished | MEASURED | `SUM` × `HAIKU`: 17 Haiku rows minus `docsplit.S.V1` and `classify.M.V2` (local run cut) | — | recomputed 2026-12-03 |
+| 5 | 31.5 minutes | sum of local session times over the 15 pairs (1,887.8 s) | INFERRED sum | `SUM` `wall_s` of the 15 `.P0` rows | — | recomputed: 1887.8 s = 31.46 min |
+| 6 | 66.4 | sum of Haiku session times over the 15 pairs, minutes (3,983,004 ms) | INFERRED sum | `HAIKU` `duration_ms` | — | recomputed: 66.38 min |
+| 7 | 8 and 9 of 12 / 12 and 11 | verdict scores on the same four deep reports, pass 1 and pass 2, local vs Haiku high | MEASURED | `2207` §Blind quality grading, table "Same 4 reports" (deep values) | quotable beside row 28 | read |
+| 8 | 1.5 / 35 / 3 billion / 32 GB / 5.5 / R9700 | model name and size, active parameters, card memory class, Haiku version | CLAIMED (model ids, vendor spec) | `OMAN` header ("MoE, about 3B active"); `CLAUDE.md` fixpoints | — | read |
+| 9 | three days | 2026-11-04 to 2026-11-06 | MEASURED (report dates) | headers of `2207`, `0814`, `OMAN`; `INC` "Written 2026-11-06" | — | read |
+| 10 | 67 | finished local task sessions | MEASURED | `SUM` row count; `0814` §Summary | — | counted |
+| 11 | 13 | kinds of task | MEASURED | distinct `task` values in `SUM` | — | recomputed |
+| 12 | 17 | Haiku task sessions | MEASURED | `HAIKU` row count | — | counted |
+| 13 | 79 / about 100 | finished sessions in the prompt repeats; all prompt-test sessions | MEASURED 79; INFERRED about 100 = 79 repeats + 23 first-pass rows = 102 | `0814` §System prompt repeats, "Throughput and memory" (79 finished arms); `0814` §Does the system prompt matter, per-arm table (23 rows, `base2` included; the fact-check counted 22) | — | read; rows counted by script; revise 2026-12-04 |
+| 14 | 14 combinations | system prompt and brief combinations tried on the footnote case, build-comparison report | MEASURED | `INC` §Every variant tried on buildcmp: base; `dp`, `dps`, `sa`, `dpr`, `gr`, `gr2` (7 with one run each); `rd3s`, `rd4`, `rd5`, `rr3` on V2; base on V5; base on V6; `rr3` on V6 = 14. (`INC` opening says ten, the manuals 12; the table is the count used) | — | counted from the table; revise 2026-12-04 (was "12 variants") |
+| 14a | 3 local, 6 Haiku / 2 local and all 6 Haiku graded | multi-report sessions (local S, L, X; Haiku S and L at low, medium, high) and which had notes graded blind by Opus (local S and X; Haiku high and low in pass 1, medium added in pass 2) | MEASURED | `2207` §Results (9 rows), §Blind quality grading (pass 1: 30 notes; pass 2: 40 notes); `INC` §Why some counts are out of 3 | — | read; revise 2026-12-04 |
 
-## Key table & Results
+## Section: where a script can check the result
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
-| 29 | 8.1k / 40.5k / 130.5k | rounded JSON source tokens (`8,120`, `40,479`, `130,524`) | MEASURED | `SUM` (`json.S/M/L.V3.P0` `src_tokens`) | quotable (`131k`) | read `SUM` |
-| 30 | 17.3 s / 67.8 s / 14.1 s / 18.9 s | JSON V3 wall times (Ornith S, Haiku S, Ornith M, Ornith L) | MEASURED | `SUM` (`17.3`, `14.1`, `18.9`); `HAIKU` (`json.S.V3.haiku` `67,778 ms`) | quotable (`17 s vs 68 s`) | read `SUM` & `HAIKU` |
-| 31 | 48.0–88.6 s | JSON S wall time without tool offload (`V0–V2`) | MEASURED | `SUM` (`json.S.V0` `64.9`, `V1` `48.0`, `V2` `88.6`); `0814` L46 (`48–89 s`) | quotable | read `SUM` |
-| 32 | 7.6k / 35.8k / 87.5k / .995 | code inventory tokens (`7,585`, `35,839`, `87,534`) and L score | MEASURED | `SUM` (`codeinv.{S,M,L}.V0.P0`) | — | read `SUM` |
-| 33 | 10.0 s / 65.7 s / 49.1 s / 76.0 s | code inventory wall times (Ornith S, Haiku S, Ornith M, Ornith L) | MEASURED | `SUM`; `HAIKU` (`codeinv.S.V0.haiku` `65,691 ms`) | — | read `SUM` & `HAIKU` |
-| 34 | 38.7 s / 141.5 s / 51.1–76.0 s | `docsplit V3` wall times (Ornith S, Haiku S, Ornith L 3 reps) | MEASURED | `SUM` (`docsplit.S.V3.P0` `38.7`, `L.V3` `51.1/54.2/76.0`); `HAIKU` (`141,535 ms`) | — | read `SUM` & `HAIKU` |
-| 35 | 18/18 / 20/20 / 17, 19, 21 of 22 / 25.5k / 8.5k / 15.1k | `docreorg V3` placement counts and source tokens | MEASURED | `0814` §Summary table; `SUM` (`docreorg` `sections_right`/`sections`, `src_tokens` `8,540`, `15,092`, `25,514`) | — | read `SUM` & `0814` |
-| 36 | 40.5 s / 515.2 s / 44.8 s / 14.3 s | `testgen`, `edit`, `bugfix` wall times (Ornith vs Haiku `max` on `testgen`) | MEASURED | `SUM`; `HAIKU` (`testgen` `515,177 ms`) | — | read `SUM` & `HAIKU` |
-| 37 | 0.0 / 41 | failed `testgen dp` score and unverified tests shipped | MEASURED | `0814` §System prompt repeats (`testgen V0` table & footnote) | — | read `0814` |
-| 38 | 20/20 / 30/30 / 27.0k / 109.1k | `2207` S and L content tokens and exact facts (`n=1`) | MEASURED | `2207` §Arm table & §Results table | — | read `2207` |
-| 39 | 10/12 / 7/12 / 4/8 / 6/8 → 5/8 / 8/8 | single-doc vs multi-doc notes and config completeness (`0814` & `2207` 4 shared reports) | MEASURED | `0814` §4, §Blind grading (`4/8`, `8/8`, `10/12`, `7/12`); `2207` §Blind quality grading (`6/8→5/8` Ornith vs `8/8` Haiku `high`/`medium`) | — | read |
-| 40 | 34/34 / 26/34 / 29/34 / .824 | `impl` hidden tests passed (35→34 denominator corrected) and `dp3` score | MEASURED | `0814` §Summary & §System prompt repeats (`.824`); `OMAN` §Weaknesses (`34, 26, 29 of 34`); `PROMPTS` L85 | — | read |
-| 41 | .705 / .579 / .699 / .706 / .795 / .723 / .718 / .664 / .756 / .569 / .969 / .941 | `bugs.V1` overall scores (Ornith vs Haiku `max`), kind accuracy, and path recall | MEASURED | `0814` §Summary (`.705`, `.579`, `.699`, `.706`) & §Ornith vs Haiku; `HMAN` §Strengths & §Weaknesses | — | read |
-| 42 | 16, 16, and 21 of 21 / 21/21 / 340k | `log.L.V2` (`339,533` tok) error-class list counts | MEASURED | `0814` §System prompt repeats (`16, 16, 21`); `HMAN` §Strengths (`CORRECTED 2026-11-23`) | quotable | read `HMAN` & `0814` |
-| 43 | 0/3 / 0/1 / 1/3 / 6/6 / 4–6/6 / 2/3 / 12+ | footnoted/hedged incidents (`buildcmp` cold-start exclusion, `12+` prompt/brief variants; first 6 at `n=1`, later `V2/V5/V6` at `n=3`) | MEASURED | `OMAN` §Weaknesses; `HMAN` §Strengths; `INC` §Short answer & variant table (`L24` gate fix in `INC` L18–19); `RR3` | — | read `INC` & `RR3` |
-| 44 | 1/1 / 4/4 / 1/3 / 6k–55k / 2–3/3 | synthesis conflicts valid (`S`, `L`), recommendation score, summary size range (`54,529` ≈ `55k`) and conclusions | MEASURED | `2207` §Blind quality grading table (`Ornith S/X` `0` listed, `0` valid, missed `1` at S / `6` at X); `0814` §Summary (`55k`, `2–3 of 3`) | — | read |
-| 45 | 6,029 / 480.5 s / 69,235 / 600–720 s / 840 s / 242.4 s | `docsplit` retyping wall time, generated tokens, quarantined cuts (`docsplit` 600–720 s, `classify` 840 s), Haiku `max` time | MEASURED | `SUM` (`docsplit.S.V0.P0`); `0814` §Summary table & §Limits; `HAIKU` (`docsplit.S.V1.haiku` `242,381 ms`) | quotable | read `SUM` & `HAIKU` |
-| 46 | 78.5 min / 4,711,322 ms / 2.09M / 2,090,972 / 17 / 67k / 66.4 min / 3,983,004 ms / 1,719,784 / 1.72M / 31.5 min / 1,887.8 s / 95.1–277.7 s | Haiku `max` 17-arm totals vs 15-pair matched subset totals (`HAIKU` vs `SUM` `P0`), quarantined `67k` grouping size, and unpaired `docreorg` M/L range | MEASURED (individual rows, 17-arm totals, `67k`); INFERRED (15-pair sums) | `0814` §Summary (`67k` `classify.M.V2`) & §Ornith vs Haiku; `HAIKU` 17-arm sum (`4,711,322 ms = 78.52 min`, `2,090,972` tok); 15 matched pairs (`3,983,004 ms = 66.38 min`, `1,719,784` tok vs `SUM` `1,887.8 s = 31.46 min`); `docreorg` M/L `95.1–277.7 s` | — | recomputed exact sums from `HAIKU` & `SUM` |
-| 47 | 19.74 GiB | Ornith 1.5 `.rad` checkpoint file size | MEASURED (file/log) | `VER` row "radiance (native `.rad`), Ornith 1.5" | — | read `VER` |
-| 48 | 33,154 / 3,026 / 33.2k / 3.0k / 48 / 25 / 20.8k | wire capture (`deployed` vs `clean`, rounded `33.2k → 3.0k`), extra tool / Playwright overhead | MEASURED | `2207` §Legend (`33.2k → 3.0k`), §Consequences 1 (`48`, `25`, `20.8k`); `DEPL` (`4482 + 28672 = 33154`); `CLEAN` (`3026`) | — | checked `DEPL`, `CLEAN`, `2207` |
-| 49 | 147.6k | Ornith `L` compaction trigger (mistaken `180k` window) | MEASURED | `2207` §Results & §Consequences 2 (`147,591` = `147.6k`) | — | read |
-| 50 | 10,158 / 49,326–49,328 / 97,949–97,952 / 256 | `1746` real prompt tokens at 10k/50k/100k and generated tokens | MEASURED | `RAD` `prompt_tokens` & `gen_tokens`; `1746` §Methodology | — | read `RAD` |
-| 51 | .235 | repeat score spread of one brief | MEASURED | `0814` §Does the system prompt matter? L70 | — | read |
-| 52 | 7/15 / 15/15 / 20/45 / 44/51 / 39/45 / 43/45 | `2207` exact path recall across arms (`S` & `L`/`X`) | MEASURED | `2207` §Results table; `SCL` (`44/51`) | — | read `2207` & `SCL` |
-| 53 | 51.1–76.0 / 8.5k / 15.1k | `docsplit.L` time range and `docreorg` S/M sizes | MEASURED | `SUM` (`docsplit.L` `51.1–76.0 s`, `docreorg` `S` `8,540`, `M` `15,092`) | — | read `SUM` |
-| 55 | 219.8 / 205.0 / 174.5 tok/s | Ornith `1.5` decode at `10k / 50k / 100k`, mean of 3 (client clock) | INFERRED from MEASURED `RAD` rows | `1746` §Results; `OMAN` §Speed and capacity; recomputed `(256−1)/(total_s−ttft_s)` on `RAD` (`219.76`, `204.96`, `174.54`) | quotable (3 depths, no exponent) | recomputed from `RAD` |
-| 56 | 13,059 / 8,029 / 5,301 tok/s | Ornith `1.5` cold prefill at `10k / 50k / 100k`, mean of 3 (client clock) | INFERRED from MEASURED `RAD` rows | `1746` §Results; `OMAN` §Speed and capacity; recomputed `prompt_tokens/ttft_s` on `RAD` (`13059.4`, `8029.3`, `5300.7`) | — | recomputed from `RAD` |
-| 57 | 0.78 / 6.15 / 18.48 s / 1.94 / 7.39 / 19.95 s | `1746` TTFT and total time at `10k / 50k / 100k`, mean of 3 | MEASURED | `1746` §Results; `RAD` means (`0.778`, `6.145`, `18.479`; `1.940`, `7.390`, `19.949`) | — | recomputed from `RAD` |
-| 58 | 219.9 / 205.4 / 175.2 tok/s | Radiance server-side `decode_tok_s` means stored in `RAD` | MEASURED | `RAD` `decode_tok_s` means (`219.93`, `205.40`, `175.17`) | — | recomputed from `RAD` |
-| 59 | 89.0–240.8 / 254 / 174 / 1.46× / 85 | agent gen rate range; 3-session parallel vs serial decode (`79` arms in `PROMPTS`) | MEASURED (`89.0–240.8`, `254`, `174`); INFERRED (`1.46×`, `85`) | `SUM` (`rate` min `89.0`, max `240.8`); `0814` §System prompt repeats (`254`, `174`, `1.46×`); `254/174=1.460`, `254/3=84.7`; `PROMPTS` (`79` arms) | quotable | read `SUM` & `PROMPTS`; recomputed `254/3` & `254/174` |
-| 60 | 13 | Haiku `medium` missed incidents (`13`) | MEASURED | `2207` §Blind quality grading table | — | read `2207` |
-| 61 | 16, 16, 21 / 21, 16, 0 / 10/12 | `log.L.V2` repeats (`P0` and `dp`); `0/3` vs `2/3` (`rr3`+`V6`) | MEASURED | `0814` §System prompt repeats; `INC` variant table | — | read |
-| 62 | 71 / 591 / 405 / 26 / 73 | `thinking-verify.txt` token counts (effort probe and `enable_thinking=false`) | MEASURED | `TV` lines 1–6; `OMAN` §Thinking, effort and sampler | quotable | read `TV` |
-| 63 | 0.6 / .653 / .706 / .938 / 7 | `P2` preset comparisons (`temp 0.6`) | MEASURED | `0814` §Presets; `OMAN` §Thinking, effort and sampler; `SUM` | — | read `SUM` |
-| 64 | 285 / 0.83× / 29 / 34 / 33% / +.02 / 15% / .735 / .824 / .382 / .941 / +36% / +20% / −.05 / 6–7 / 8–9 / 2,870 / 3,062 / 60–111 / 13 of 16 / .925 / .931 | `dp` system prompt size, mixed ratio, per-profile changes (`data` 9, `code` 4, `read` 12), `sa`/`dps` sizes and `classify.M` scores | MEASURED | `0814` §System prompt repeats (L74–75, L82, L138–145); `OMAN` §System prompt | quotable (`dp` rule) | read `OMAN` & `0814` |
-| 65 | 7–15 / 12.0 | `code` allow-list permission denials (`impl` across `9` sessions) | MEASURED | `0814` §System prompt repeats (`code` profile permissions table) | — | read `0814` |
-| 66 | 82–88% / 88.4% / 82.1% / 83.3% | Ornith reasoning % on multi-doc extraction (`2207`) | INFERRED from MEASURED counts | `2207` §Results & §Consequences 4 (`28919/32712=88.42%`, `51858/63130=82.14%`, `73768/88521=83.33%`) | — | recomputed |
-| 67 | 28.5% / 28.5–35.7% / 64.0–79.2% / 62.2–67.9% / 97.5% / 41–97% / 3,403 / 13,358 / 6,358 | Ornith reasoning % and token counts across `json`, `docsplit`, and `classify` arms (`SUM` vs `OMAN`) | MEASURED (counts); INFERRED (shares) | `SUM` (`json.L.V3` `898/3150=28.51%`, `json.M.V3` `674/2200=30.64%`, `json.S.V3` `1214/3403=35.67%`, `json.S.V0–V2` `64.0–79.2%`, `docsplit.M.V3` `3631/5837=62.21%`, `docsplit.L.V3.r3` `7800/11495=67.86%`, `docsplit.S.V3` `4243/6358=66.73%`, `docsplit.S.V0` `56331/69235`, `classify.S.V1` `37981/38961=97.48%`); `OMAN` §Speed (`41–97%`) | — | recomputed every share from `SUM` |
-| 68 | 7.4–9.2k / 56k / 23 / 45 / 187–196k | per-doc reasoning replay, `X` reasoning share, historical compactions | MEASURED | `2207` §Maximum size, §Consequences 2 & 4 | — | read `2207` |
-| 69 | ~187k / 9.2k / 3.8k / ~8k / ~166k / ~111k / ~100k | session capacity budget and max-content plan | INFERRED (`2207` §Max size) | `2207` §Maximum size formula & table; `OMAN` §Speed and capacity | Do-not-claim honoured (`INFERRED`) | read `2207` & `OMAN` |
-| 70 | 992,288 / 3.8 / 11.37 / 9.5 / 3.1 | Radiance boot KV pool, 262k window multiple, and `2048 MiB` headroom KV estimate | MEASURED (`992,288`, `3.8`); INFERRED (`11.37 GiB → ~9.5 GiB`, `~3.1` sessions) | `1746` "Tokens per step" table & §Recommended config; `OMAN` §Speed and capacity | — | read `1746` |
-| 71 | 29,239–29,914 / 43–91 / 79 / 32,059–32,539 / 87–300 / 32,511 / 113 / 596 / 7 min | VRAM & GTT peaks (`0814` parallel `79`, combined single-stream `67` base + `23` `sysprompt` arms, `1746` probe, desktop crash) | MEASURED (VRAM/GTT); INFERRED (crash cause) | `0814` §Summary & §System prompt repeats (L42, L106, L183); `SUM` (`32,059–32,531` VRAM, `127–300` GTT); `0814` L106 (`32,396–32,539` VRAM, `87–154` GTT); `1746` §Results & §Consequences 6; `ORN_GIT` | — | checked `SUM` & `0814` |
-| 72 | 26 / 40 / 0.30 / 11 / 14 / 1 / 5 / 2 | blind grader agreement (`Haiku high` vs Opus pass 2) and Haiku critical flags (`1` real catch, `5` false alarms, `2` real misses) | MEASURED | `2207` §Blind quality grading & §Haiku as a third grader; `HMAN` §As a grader | — | read `2207`, `HMAN`, `OPUS` |
-| 73 | 42% / 13,660 / 23,484 / 16–25% / 17.7k / 31.0k / 23.5k / 36.7k / 30 of 30 / 844 / 128,000 | Haiku effort traps (`low`, `medium`, `max`) and token changes | MEASURED / INFERRED (`42%`, `16–25%`) | `2207` §Summary, §Results, §Consequences 8 & 10; `HMAN` §Effort levels & §Risks | — | recomputed `(13660-23484)/23484=-41.8%`; `(17661-23484)/23484=-24.8%`; `(30990-36738)/36738=-15.6%` |
-| 74 | 64.9 / 3.8× / 12.4× / 43.7k / 3.0–3.8k / 6.6k / 15 / 25 / 151k | `json.S.V0` baseline (`64.9 s`), `V3` speedups (`3.8×`, `12.4×`), Haiku vs Ornith start tokens, `0814` size bounds (`M 15–151k`, `L 25–340k`, `HU 6.6k`) | MEASURED / INFERRED (`64.9/17.3=3.75×`, `480.5/38.7=12.42×`) | `SUM`; `0814` L19; `2207` §Consequences 11 & `X/meta/local-transcript-usage.json` (`3819`) | — | recomputed `64.9/17.3=3.75×`, `480.5/38.7=12.42×` |
-| 75 | 85 / −4.3 / ~3% / 16 tok/s / 18 | total `FACT` lines across S/L/X (`20+30+35=85`), reversed 35B budget delta (`−4.3`), kernarg `~3%` noise misread, Qwen `EMULATION` rate (`~16 tok/s`) conflated onto Ornith, hidden malformed `FACT` lines (`15+3=18` of `30`) | MEASURED | `2207` §Blind quality grading, §Critical errors (`~3%`, `−4.3`, `16`), & §Methodology (`15+3=18`); `SCL` (`20+30+35=85`) | — | recomputed `20+30+35=85`, `15+3=18`; read `2207` |
+| 15 | 1.0 (both score columns, rows 1 to 7) / three more at 1.0 / two within 0.05 / 12 of 15 / ten of the 15 | scores of the paired sessions: 10 pairs 1.0 on both sides (7 in the story table plus `docreorg.S.V3`, `impl.-.V0`, `summary.L.V1`); `classify.S.V2` 0.9 vs 0.925 and `bugs.S.V1` 0.705 vs 0.699 within 0.05; level on 10 + 2 = 12 | MEASURED scores; INFERRED counts | `SUM` `score` of the `.P0` rows; `HSCORE` field `score` | quotable | recomputed by script 2026-12-04 |
+| 15a | 0.897 / 1.0 / 61.1 / 325.5; 0.798 / 1.0 / 137.8 / 186.6; 0.579 / 0.706 / 759.2 / 949.9; 18k | the three pairs where Haiku was ahead: `log.S.V2` (18,213 source tokens), `log.L.V2`, `bugs.M.V1`; local score and time, Haiku score and time (325,451, 186,611 and 949,907 ms) | MEASURED | `SUM` `score`, `wall_s`, `src_tokens`; `HSCORE` `score`; `HAIKU` `duration_ms`. The gap on `bugs.M` is path recall (.569 vs .941; kind accuracy .723 vs .664): `0814` §Ornith vs Haiku | — | recomputed by script 2026-12-04 |
+| 16 | 131k / 88k / 55k | largest inputs: `json.L` 130,524, `codeinv.L` 87,534, `docsplit.L` and `summary.L` 54,529 source tokens | MEASURED | `SUM` `src_tokens`; `0814` §Summary | quotable | recomputed |
+| 17 | 17.3 / 67.8 | JSON, small size: local `json.S.V3.P0`, Haiku 67,778 ms | MEASURED | `SUM`, `HAIKU` | quotable | recomputed |
+| 18 | 10.0 / 65.7 | code inventory: `codeinv.S.V0.P0`, Haiku 65,691 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 19 | 38.7 / 141.5 | document split by manifest: `docsplit.S.V3.P0`, Haiku 141,535 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 20 | 40.5 / 515.2 | tests: `testgen.-.V0.P0`, Haiku 515,177 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 21 | 44.8 / 174.4 | rename: `edit.-.V0.P0`, Haiku 174,430 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 22 | 14.3 / 109.9 | bug fix: `bugfix.-.V0.P0`, Haiku 109,866 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 23 | 18.7 / 149.5 | summary: `summary.S.V1.P0`, Haiku 149,471 ms | MEASURED | `SUM`, `HAIKU` | — | recomputed |
+| 24 | 0.995 | code inventory score at 88k | MEASURED | `SUM` `codeinv.L.V0.P0` | — | read |
+| 25 | 16 | deliberately broken versions (mutants) caught by the tests, 16 of 16 | MEASURED | `OMAN` §Strengths; `0814` §Summary | — | read |
+| 26 | 1.1 and 12.7 | smallest and largest Haiku ÷ local time ratio | INFERRED | 188.353/178.3 = 1.06 (`classify.S.V2`), 515.177/40.5 = 12.72 (`testgen`); `0814` §Ornith vs Haiku prints 1.1× to 12.7× | — | recomputed |
+| 27 | 3.7 / 3.66 | median of the 15 ratios, 141.535/38.7 = 3.657 (the 8th of 15) | INFERRED | `SUM`, `HAIKU`; `0814` prints 3.9 (see Corrections and notes) | — | recomputed; neighbours 3.51 and 3.89 |
+| 28 | 1.72 million / 1,719,784 | Haiku tokens over the 15 pairs | INFERRED sum | `HAIKU` `subagent_tokens` | — | recomputed |
+| 29 | 9 / 20 of 21 | planted test sentences found: 9 of 9 in the seven-report session; 20 of 21 across the three local multi-report sessions (4/4 + 7/8 + 9/9) | MEASURED | `2207` §Results rows Ornith S, L, X; `2207` §Consequences 6 | quotable | read; revise 2026-12-04 (20 of 21 replaces "every time") |
+| 30 | 185k | peak context of the seven-report session (185.3k), and where compaction fired | MEASURED | `2207` §Results row "Ornith X" | — | read |
 
-## Appendix A bulk tables & Appendix B/C
+## Section: reasoning and scripts
 
 | # | number as printed | meaning | provenance | source | skeleton status | how checked |
 |---|---|---|---|---|---|---|
-| A1 | Table A1 (`67` rows, all cells) | all 67 finished Ornith use-case arms | MEASURED | `SUM` (`summary.jsonl`) and `SUMMD` (`summary.md`), copied verbatim | — | matched line-by-line against `SUMMD` |
-| A2 | Table A2 (`17` rows, all cells) | all 17 Haiku `max` remote baseline arms | MEASURED | `HAIKU` (`arms-haiku/ledger.jsonl`), copied verbatim | — | read `HAIKU` |
-| A3 | Table A3 (`9` rows, all cells) | all 9 `2207` multi-report extraction arms | MEASURED | `2207` §Results table, copied verbatim | — | read `2207` & `GPU2207` & `SCL` |
-| A4 | Table A4 (`9` rows, all cells) | all 9 `1746` Radiance `1.16.0` `kind=request` rows (`prompt_tokens`, `ttft_s`, `total_s` MEASURED; rates INFERRED client clock) | MEASURED (times/tokens); INFERRED (client rates) | `RAD` (`ornith15-w4a8/results.jsonl`), labels `ornith15-w4a8-{10000,50000,100000}` | — | recomputed all 9 rows from `RAD` |
+| 31 | 82 to 88% | reasoning share of generated tokens in the three multi-report sessions | INFERRED from MEASURED counts | `2207` §Results: 28,919/32,712 = 88.4%, 51,858/63,130 = 82.1%, 73,768/88,521 = 83.3%; `2207` §Consequences 4 | — | recomputed |
+| 32 | 8k | JSON input at the small size (8,120 source tokens) | MEASURED | `SUM` `json.S.*` | — | read |
+| 33 | 48 to 89 s / 64.9 / 48.0 / 88.6 / 65 (Figure 2 title) | session time of the three sessions without a shell (`profile: read`); 65 rounds 64.9 | MEASURED | `SUM` `json.S.V0/V1/V2.P0` `wall_s`; `ARMS` `profile` = `read` for all three | quotable | recomputed; Figure 2 `expect`; profile read 2026-12-04 |
+| 34 | 17 s / 17.3 | session time with `jq` and `python3` allowed (`profile: data`) and a brief that says to compute with them | MEASURED | `SUM` `json.S.V3.P0`; `ARMS` `profile` = `data` | quotable | Figure 2 `expect`; profile read 2026-12-04 |
+| 35 | 13.4 / 11.4 / 18.6 / 3.4 / 13,358 / 3,403 | generated tokens of the four JSON sessions, in thousands and exact (13,358, 11,399, 18,575, 3,403) | MEASURED | `SUM` `gen` of the four `json.S` rows | — | Figure 2 `expect` |
+| 35a | 37.6 / 4,620 / 86.1 / 13,588 | task-only brief with a shell allowed: `json.S.V0.P0.bdata` (37.6 s, 4,620 generated) and `docsplit.S.V0.P0.bdata` (86.1 s, 13,588 generated); default prompt, `profile: data`; ran 3 sessions at a time, so the times include waiting | MEASURED | `ARMS` (`wall_s`, `gen`, `profile`); `0814` §System prompt repeats, "Short briefs (V0)" ("The profile makes the difference here, not the prompt"); `inputs/…/prompts.md` rows `json.S.V0.P0.bdata`, `docsplit.S.V0.P0.bdata` | — | read 2026-12-04. Not in a JSONL rows file, so the figure tool cannot draw them |
+| 35b | 8 of 11 / 11 tasks / on 8 | tasks (small or fixed size, default sampler, one run each) where the self-check brief V2 took longer than the task-only brief V0: bugfix, bugs, classify, edit, impl, json, summary, testgen; faster on codeinv, docsplit, log | INFERRED count from MEASURED times | `SUM` `wall_s`, briefs V0 and V2 | — | recomputed by script 2026-12-04 |
+| 36 | 6k / 480 s / 480.5 / 69,235 / 6,358 | retyping without a shell: 6,029 source tokens, 480.5 s, 69,235 generated tokens (`profile: read`); the manifest run generated 6,358 | MEASURED | `SUM` `docsplit.S.V0.P0`, `docsplit.S.V3.P0`; `ARMS` `profile` | quotable | recomputed |
+| 37 | 10 to 12 minutes | two retyping runs cut at 600 to 720 s | MEASURED | `0814` §Summary row "Retype a document"; `OMAN` §Weaknesses | quotable (named as cut) | read |
+| 38 | 39 s | the same split through a manifest (38.7 s) | MEASURED | `SUM` `docsplit.S.V3.P0` | — | recomputed |
+| 39 | 51 to 76 s | 55k-token split, three runs (51.1, 54.2, 76.0 s) | MEASURED | `SUM` `docsplit.L.V3.P0`, `.r2`, `.r3` | — | recomputed |
+| 40 | 6 manifest runs | manifest splits with 0 lost lines, 6 of 6 | MEASURED | `0814` §Summary; `SUM` six `docsplit.*.V3.P0` rows, score 1.0 | quotable | read |
+
+## Section: where nothing checks the answer
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| 41 | 8 and 9 / 24 listed | incidents missed by Haiku high in its six deep notes, pass 1 and pass 2; incidents it listed | MEASURED | `2207` §Blind quality grading (Haiku high: listed 24, missed 8 → 9) | quotable | read |
+| 42 | 0 of 3 / 6 of 6 / two footnotes and the summary | notes that listed the cold-start exclusion of the build-comparison report (lines 52 and 64 are footnotes, line 24 the summary caveat; counted as one item). Local: 3 notes (sessions S, L, X); Haiku: 6 notes (S and L at low, medium, high) | MEASURED | `INC` §Short answer, §Why some counts are out of 3, §What is missed | quotable | read; graded by the gate script (a cited line), not by Opus |
+| 43 | 4 listed, all valid | cross-report conflicts, Haiku high, six-report session (local: 0 listed) | MEASURED | `2207` §Blind quality grading, synthesis table | — | read |
+| 44 | 6 and 5 of 8 / 8 and 8 of 8 | full configuration in the notes on the same four reports, deep, Opus pass 1 and pass 2: local 6 and 5, Haiku high 8 and 8 | MEASURED | `2207` §Blind quality grading, table "Same 4 reports" (Ornith 6 > 6, 7 > 5; Haiku high 8 > 8, 8 > 8) | — | read; revise 2026-12-04: replaces the Haiku-graded 4 of 8 (`0814`), which compared different layouts |
+| 45 | 340k / all 21 once, 16 of 21 twice / all 21 | error classes listed from a 339,533-token log: three local runs (16, 16, 21) vs one Haiku run at `max` effort | MEASURED | `HMAN` §Strengths (CORRECTED 2026-11-23); `0814` repeats table row `log` L V2; `HSCORE` `log.L.V2.haiku` (classes 21); `HAIKU` effort `max` | quotable | read |
+| 46 | six deep notes, three errors | critical errors in the local deep notes (2 in both Opus passes, 1 found later) | MEASURED | `2207` §Summary and §Critical errors | — | read |
+| 47 | 4.3 | the budget effect whose sign the note reversed | MEASURED | `2207` §Critical errors | — | read |
+| 48 | 14 of 18 | verdicts over all six reports, pass 2, both models | MEASURED | `2207` §Blind quality grading (13 → 14, 16 → 14) | quotable | read |
+| 49 | 2 of 3 / 0 or 1 / seven over a single run / four rules | best combination (the operator's 4-rule prompt replacing Claude Code's, brief V6) and the other 13: seven with one run each (0 of 1), six with three runs (0 of 3 five times, 1 of 3 once) | MEASURED | `INC` §Short answer and §Every variant tried on buildcmp | — | read; revise 2026-12-04 |
+| 50 | 34, 26 and 29 of 34 | hidden tests passed by code written from a specification | MEASURED | `OMAN` §Weaknesses | — | read |
+| 51 | 132 s / 170 s | four-report session: Haiku high and the local model, one run each (now printed in the section on checkable work) | MEASURED | `2207` §Summary and §Results (rows "Haiku high S", "Ornith S"); local time also in `DA/results/S/meta/local-timing.json` (170.4) | — | read |
+
+## Section: settings and prompts
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| 52 | 0 (temperature) / 591 / 26 | effort probe: generated tokens per reply; with thinking off | MEASURED | `TV` (five lines `gen=591`, one `gen=26`); `2207` §Consequences 3 | quotable | read `TV` |
+| 53 | 285 | tokens of my system prompt | MEASURED | `OMAN` §System prompt | — | read |
+| 54 | 33% / 0.02 / 9 / 17% | data tasks: fewer generated tokens, score change, tasks; 17% = fewer generated tokens pooled over all repeated tasks, the reason for the first default | MEASURED | `OMAN` §System prompt; `0814` §System prompt repeats ("generates 17% fewer tokens") | quotable | read; the per-kind split has no committed table (fact-check: uncheckable beyond `OMAN`) |
+| 55 | 15% / 4 | code tasks | MEASURED | `OMAN` §System prompt | quotable | read |
+| 56 | 20% / 0.05 / 12 | reading tasks | MEASURED | `OMAN` §System prompt | quotable | read |
+| 57 | 33,154 / 3,026 | tokens sent before any work, as deployed and with clean flags | MEASURED | `2207` §Consequences 1 | — | read |
+| 58 | 10 of 12 / 7 of 12 / 8 of 12 | conclusions, one report per session vs several (one Haiku `max` grading pass); 8 = the same one-report notes in a second Haiku grading | MEASURED | `0814` §Blind grading (10 and 7); `0814` §Does the system prompt matter, grading table row Baseline (8) and the sentence under it; `HMAN` §As a grader ("10/12 in one grading and 8/12 in another") | — | read; revise 2026-12-04 |
+
+## Section: speed and capacity
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| 59 | 219.8 / 205.0 / 174.5; about 220 and 175 | decode at 10k, 50k, 100k, mean of 3 requests, client clock | INFERRED from MEASURED times | `RAD` rows `ornith15-w4a8-{10000,50000,100000}`; `1746`, `OMAN` | quotable (3 depths) | Figure 3 `expect` |
+| 60 | 10k / 50k / 100k / 140 / 240 / 1.16.0 / nine / 256 / 210 | depths, axis range, engine version, requests, generated tokens, power cap | MEASURED | `RAD`; `1746` header | — | read |
+| 61 | 0.78 s / 18.5 s | time to first token at 10k and 100k (means 0.778 and 18.48) | MEASURED | `RAD` `ttft_s` | — | `articles.py stat` |
+| 62 | 254 / 174 / 1.46 | tok/s in the prompt-test agent sessions: three parallel sessions in total vs the mean of sessions run alone; ratio | MEASURED; ratio INFERRED 254/174 = 1.46 | `0814` §System prompt repeats, "Throughput and memory" ("254 tokens/s in total against a serial mean of 174") | quotable | read; the 174 is not the 100k probe mean (174.5), the closeness is a coincidence |
+| 63 | 7.4k to 9.2k | reasoning tokens left in the session per document | MEASURED | `2207` §Maximum size | — | read |
+| 64 | about 100k | planned source tokens per session | INFERRED (estimate) | `2207` §Maximum size; `OMAN` §Speed and capacity | do-not-claim honoured: called an estimate | read |
+| 65 | 113 MiB / 96 / 2048 / 220,000 / 220000 | free VRAM at peak on the probe; default headroom; the larger value booted once; the compaction window in the repository's settings | MEASURED (cause of the crash INFERRED); 220000 is a config value | `1746` §Consequences 6, §Legend, §Recommended config; `stack/serve/vllm/settings/settings-35b.json` line 25 and `2207` §Consequences 2 ("the repo's 220,000 window") | — | read; `2207`'s recommended config does not set the window |
+
+## Section: Haiku, limits, setup
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| 66 | 30 | fact lines malformed at low effort, six reports | MEASURED | `2207` §Results row "Haiku low L"; `HMAN` §Effort levels | — | read |
+| 67 | 128,000 / four | thinking tokens without output at max effort, four times | MEASURED | `HMAN` §Effort levels | — | read |
+| 68 | 26 of 40 | verdicts identical to Opus pass 2, Haiku high as grader | MEASURED | `HMAN` §As a grader | — | read |
+| 69 | 0.235 / 0.05 / 4 of 18 | repeat spread of one brief (single runs); tie threshold for means over repeats; tie threshold on verdicts | MEASURED / rule | `0814` §Does the system prompt matter (".235"), §System prompt repeats ("Pair scores are arm means. A difference under 0.05 counts as a tie"), §Blind grading | — | read |
+| 70 | five hours | Haiku medium ran about 5 hours after the other Haiku sessions | MEASURED | `2207` §Results note | — | read |
+| 71 | 32,624 / 3600 / 31 GB / 7.0.0-38 / `cfed0f8f` / `b1017ce0e615` / 2.1.312 / 80 | setup facts | MEASURED | `2207` header; `1746` header; `CLAUDE.md` fixpoints | — | read |
+| 72 | 3 draft tokens / 50.0% | draft head setting and acceptance (1522/3042) | MEASURED | `1746` §Legend | — | read |
+| 73 | 262,144 / 0.95 / 20 / 1.5 / 1.0 | window and sampler | MEASURED (config) | `2207` header; `0814` header | — | read |
+| 74 | 27k / 109k | content of the four- and six-report sessions | MEASURED | `2207` §Results | — | read |
+| 75 | 219.9 / 205.4 / 175.2 | the engine's own decode counters, means | MEASURED | `RAD` `decode_tok_s`; `V2L` row 58 | — | carried from `V2L` (matches S5.4's method section) |
+| 76 | 32,059 to 32,531 / 127 to 300 | VRAM and GTT peaks over the 67 sessions, MiB | MEASURED | `SUM` `vram`, `gtt` | — | recomputed |
+| 77 | 29,239 to 29,914 | VRAM peaks in the prompt repeats | MEASURED | `0814` §System prompt repeats | — | read |
+| 78 | 840 / 600 to 720 | where the excluded sessions were cut, seconds | MEASURED | `0814` §Summary, §Limits | — | read |
+| 79 | 4,711,322 / 2,090,972 / 3,983,004 / 1,887.8 | Haiku totals (17 sessions), paired totals | MEASURED rows; INFERRED sums | `HAIKU`, `SUM` | — | recomputed |
+| 80 | 7 to 15 | permission denials per session on code from a specification | MEASURED | `0814` §System prompt repeats; `OMAN` §Limits | — | read |
+| 81 | 71 / 405 / 73 | effort probe: prompt and reasoning tokens | MEASURED | `TV` | — | read |
+| 82 | 2026-11-04 / 2026-11-05 / 2026-11-06 / 2026-12-03 / 2026-12-04 | run dates, the date of the rewrite and of this revision | MEASURED | report headers | — | read |
+| 83 | 8 / 2048 / 3 (launch flags) | `--max-num-seqs`, `--max-num-batched-tokens`, `--num-speculative-tokens` | MEASURED (config) | `1746` §Recommended config; `V2L` row 13 | — | carried from `V2L` |
+
+## Appendix tables
+
+| # | number as printed | meaning | provenance | source | skeleton status | how checked |
+|---|---|---|---|---|---|---|
+| A1 | Table A1, 15 rows, all cells | paired session times and scores of both models; ratio derived | MEASURED times and scores; INFERRED ratio | `SUM` (`score`, `wall_s`), `HAIKU` (`duration_ms` / 1000), `HSCORE` (`score`) | — | generated by script from the rows, 2026-12-04 (Haiku score column added) |
+| A2 | Table A2, 67 rows, all cells | every finished local task session | MEASURED | `SUM`; `summary.md` beside it | — | copied from version 2 (matched there line by line) |
+| A3 | Table A3, 17 rows, all cells | every Haiku task session | MEASURED | `HAIKU` | — | copied from version 2; totals recomputed |
+| A4 | Table A4, 9 rows, all cells | the multi-report sessions | MEASURED | `2207` §Results | — | copied from version 2; rows compared with `2207` §Results in this pass |
+| A5 | Table A5, 9 rows, all cells | every probe request; rate columns derived on the client clock | MEASURED times and tokens; INFERRED rates | `RAD`, labels `ornith15-w4a8-{10000,50000,100000}` | — | copied from version 2; times compared with `articles.py stat` values |

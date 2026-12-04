@@ -1,0 +1,143 @@
+{
+  "article": "S6.2",
+  "sources": {
+    "sum": "campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl",
+    "orn": "campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl"
+  },
+  "rounding": "half_up",
+  "figures": [
+    {
+      "id": "F2",
+      "form": "paired_bars",
+      "preset": "article",
+      "article_png": true,
+      "title": "With a shell and a brief that names the tool, the same JSON questions took 17 s, not 65",
+      "subtitle": "Ornith 1.5 on Radiance, 8k tokens of JSON · the first three sessions had no shell, the last could run jq and python3 · one session each, all scored 1.0",
+      "footer": "Wall time of the whole session and tokens the model generated, reasoning included · two things change in the last row, the tool list and the brief; the table under the figure separates them · single runs, so small gaps mean nothing",
+      "alt": "Horizontal bars for four sessions that answered the same questions over 8k tokens of JSON, all with full marks. Three sessions had no shell. Their session times: 64.9 seconds with the task only, 48.0 with added rules, 88.6 with an added self-check. The fourth session could run jq and python3 and its brief said to compute with them: 17.3 seconds. Generated tokens, in thousands, in the same order: 13.4, 11.4, 18.6 and 3.4.",
+      "where": {
+        "task": "json",
+        "size": "S",
+        "preset": "P0"
+      },
+      "x": {
+        "group": "brief",
+        "name": "brief and tools",
+        "values": [
+          "V0",
+          "V1",
+          "V2",
+          "V3"
+        ],
+        "labels": {
+          "V0": "task only · no shell",
+          "V1": "plus rules · no shell",
+          "V2": "plus a self-check · no shell",
+          "V3": "brief names the tool · shell allowed"
+        }
+      },
+      "series": [
+        {
+          "name": "local model",
+          "source": "sum",
+          "label_prefix": "",
+          "color": "accent1"
+        }
+      ],
+      "panels": [
+        {
+          "metric": "wall_s",
+          "stat": "mean",
+          "fmt": "{:.1f}",
+          "unit": "s",
+          "label": "session time"
+        },
+        {
+          "metric": "gen",
+          "stat": "mean",
+          "scale": 0.001,
+          "fmt": "{:.1f}",
+          "unit": "thousand",
+          "label": "generated tokens"
+        }
+      ],
+      "expect": {
+        "wall_s": {
+          "local model": {
+            "V0": "64.9",
+            "V1": "48.0",
+            "V2": "88.6",
+            "V3": "17.3"
+          }
+        },
+        "gen": {
+          "local model": {
+            "V0": "13.4",
+            "V1": "11.4",
+            "V2": "18.6",
+            "V3": "3.4"
+          }
+        }
+      },
+      "short_labels": {
+        "local model": ""
+      }
+    },
+    {
+      "id": "F3",
+      "form": "dot_strip",
+      "preset": "article",
+      "article_png": true,
+      "title": "One session decodes at about 220 tok/s at 10k context and 175 at 100k",
+      "subtitle": "Ornith 1.5 on native Radiance 1.16.0, one request at a time · hollow dots: each request · tick: mean of 3",
+      "footer": "Cold prompts, 256 generated tokens, power cap 210 W · rates are INFERRED from the request times: (generated − 1) ÷ (total − time to first token) · three depths, so no curve is fitted",
+      "alt": "Dot plot of nine requests of Ornith 1.5 on native Radiance 1.16.0 at 10k, 50k and 100k tokens of context, on an axis from 140 to 240 tokens per second. The means are 219.8, 205.0 and 174.5 tokens per second.",
+      "where": {
+        "kind": "request"
+      },
+      "x": {
+        "from_label": "-(\\d+)$",
+        "name": "context",
+        "fmt": "{:,.0f}k",
+        "scale": 0.001,
+        "values": [
+          10000,
+          50000,
+          100000
+        ]
+      },
+      "series": [
+        {
+          "name": "Ornith 1.5 on Radiance",
+          "source": "orn",
+          "label_prefix": "ornith15-w4a8-",
+          "color": "accent5"
+        }
+      ],
+      "panels": [
+        {
+          "id": "client_decode",
+          "derived": "client_decode",
+          "stat": "mean",
+          "reps": "dots",
+          "fmt": "{:.1f}",
+          "unit": "tok/s",
+          "label": "decode",
+          "domain": [
+            140,
+            240
+          ]
+        }
+      ],
+      "expect": {
+        "client_decode": {
+          "Ornith 1.5 on Radiance": {
+            "10000": "219.8",
+            "50000": "205.0",
+            "100000": "174.5"
+          }
+        }
+      }
+    }
+  ]
+}

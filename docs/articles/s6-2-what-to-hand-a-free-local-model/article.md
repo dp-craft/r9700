@@ -1,183 +1,327 @@
 <!-- article
 id: S6.2
-version: 2
-updated: 2026-12-02
+version: 3
+updated: 2026-12-04
 published: none
 skeleton: docs/analysis/series-s6-local-in-practice.md
 plan: docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md
 -->
 
-# What to Hand a Free Local 35B Model, and What to Keep on Claude Haiku
+# Free local model: 32 of 35 facts cited exactly, 19 of 32 recorded problems missed
 
-**Routing Claude Code Sub-Tasks Between Local Ornith 1.5 on One AMD R9700 and Remote Claude Haiku**
+**Both numbers come from one session over seven reports. What decides where a sub-task goes is whether a script, a test or a grep can check the result.**
 
-*Peter Dajka · 2026-12-02 · independent, self-purchased hardware*
+*Peter Dajka · 2026-12-04 · independent, self-purchased hardware*
 
-Routing Claude Code sub-tasks to a free local model on one self-purchased 32 GB AMD R9700 cuts cloud API bills. Across 67 finished use-case sessions and three multi-report batches (mostly n=1 per condition), `Ornith 1.5` (`keptn/ornith-1.5-35b-a3b-w4a8` on native `stilldeadcode/radiance:1.16.0`) put 32 of 35 extracted facts on the exact cited line at 117.3k tokens with zero fabricated numbers.
+Claude Code hands small jobs to helper models: read these reports, query that log, write the tests. I pay for those helpers by the token, and a graphics card under my desk runs an open model for nothing. So I wanted to know which jobs I can move over.
 
-Over 15 matched pairs, local runs spent 0 API tokens instead of 1.72M `claude-haiku-5-5` tokens and cut median wall time 3.66× (API latency included). The catch is silent failure: without an automated check, `Ornith 1.5` emits clean Markdown that skips table-only faults, drops footnotes, flips a conclusion's sign, or loops ten minutes retyping a 6k file.
+I expected size to decide: small jobs local, big ones in the cloud. It did not. In one session over seven reports, my local model, Ornith 1.5, put 32 of 35 facts on the exact line it cited and invented none. In six of that session's seven notes it also missed 19 of the 32 incidents the graders counted, and one note reversed the sign of a result.
 
-The rule is checkability. Hand local `Ornith 1.5` jobs verified by `jq`, `python3`, `grep`, tests, or manifest scripts; keep exhaustive lists, footnoted sweeps, synthesis, prose rewrites, and unreviewed verdicts on `claude-haiku-5-5` (`high`) or human review.
+An incident here is a problem a report records about its own runs: a crash, an excluded measurement, a run that had to be redone.
 
-**Legend (mostly n=1; gaps <0.05 or <4/18 tie):** `S` 6k–27k (4 docs), `M` 15k–151k, `L` 25k–340k (6 docs), `X` 117.3k (7 docs), `P` 8.6k preamble, `HU` 6.6k Hungarian, `-` code.
-**Briefs/Arms:** `V0` task, `V1` rules, `V2` `grep`/check, `V3` manifest/script · `P0` (`temp 1.0`, `presence_penalty 1.5`), `P2` (`temp 0.6`, `0`), `dp` 285-tok (`data`/`code`) · Opus 0–3/report.
+What separates the two halves is not size. It is whether anything can check the answer. Most of what follows rests on one run per setting, so read the direction, not the decimals.
 
-| Job & Scope | Verdict | `keptn/ornith-1.5-35b-a3b-w4a8` (`Radiance 1.16.0`) | `claude-haiku-5-5` (`max` / `high`) | Sample & Note |
-|---|---|---|---|---|
-| JSON (`jq`/`python3`, to 130.5k) | ✓ Use | 1.0 S (17.3 s), M (14.1 s), L (18.9 s) | 1.0 S (67.8 s, `max`) | n=1/size; 3.92× S |
-| Python inventory (to 87.5k) | ✓ Use | 1.0 S (10.0 s), M (49.1 s), .995 L (76.0 s) | 1.0 S (65.7 s, `max`) | n=1/size |
-| Manifest split (to 54.5k) | ✓ Use | 0 lost 6 of 6 (S 38.7 s, L 51.1–76.0 s) | 0 lost S (141.5 s, `max`) | n=3 L; 3.66× median |
-| Topic sort (to 25.5k) | ✓ Use *(review >15k)* | Intact 6 of 6; 18/18 S, 20/20 M, 17, 19, 21 of 22 L | Intact 18/18 S (`max`) | n=2 S, n=1 M, n=3 L |
-| Tests, edits, clear bug fixes | ✓ Use *(run tests)* | Tests 1.0 (16 mutants, 40.5 s); edit 44.8 s; fix 14.3 s | 1.0 all 3 (`testgen` 515.2 s) | n=1 (`testgen` repeated) |
-| Line-cited facts (to 117.3k) | ✓ Use *(spot-check)* | Exact 20/20 S, 30/30 L, 32/35 X (0 fabricated); 9/9 needles | 20/20 S, 30/30 L (`high`/`medium`) | n=1/size; 3 nearby X |
-| Summaries & 1-doc notes | ⚠ Review | Summary 1.0 (6k–55k), 2–3/3; 1-doc 10/12 vs 7/12; config 4/8, 6/8→5/8 | Summary 1.0, 2–3/3; config 8/8 | n=1–2; 3 critical errors |
-| Spec code & bug triage | ⚠ Draft only | Spec 34/34 twice (`V0`/`V2`), 26/34, 29/34, hung `a=`; bugs .705/.579 | Spec 34/34; bugs .699/.706 | n=1–3; weak paths |
-| Deep verdicts (4 vs 6 reports) | ✕ Avoid unattended | 4 deep: 8/12 → 9/12; 6 deep: 13 → 14 of 18 | 4 deep: 12/12 → 11/12; 6 deep: 16 → 14 of 18 | 2 passes (n=1); 4 of 18 floor |
-| Lists, footnotes, conflicts, paths | ✕ Avoid | 340k log 16, 16, 21 of 21; 19/32 missed; 0/3 footnotes; 0 conflicts; paths .756/.569 | 340k log 21/21; 8–9 missed; 6/6 footnotes; 1/1 S, 4/4 L; paths .969/.941 | n=3 (`log.L`, `V5`/`V6`) |
-| Retyping prose (6k doc) | ✕ Avoid | Clean once 480.5 s (69,235 tok); 2 cut (600–720 s) | Clean 242.4 s (`max`) | n=1; `<think>` loops |
+## The short version
 
-## Why Cost and Checkability Split the Workload
+- Hand the local model work whose result a script, a test or a grep can confirm: questions over JSON, code inventories, tests, mechanical edits, line-cited facts.
+- On the 15 tasks both models finished, the local sessions took 31.5 minutes in total against 66.4 for Claude Haiku, and used no API tokens.
+- Keep incident lists, footnoted caveats, cross-report conflicts and verdicts on Haiku: in the largest sessions the local verdicts on four reports scored 8 and 9 of 12, Haiku's 12 and 11.
+- The failures are quiet. The output looks finished, and nothing in it tells you a caveat is missing.
+- The model's effort setting does nothing. What made it faster was a shell with `jq` and `python3`, together with a brief that says which tool computes the answer.
 
-Across 17 baseline arms, `claude-haiku-5-5` (`max`) burned 78.5 min and 2.09M tokens. Over 15 matched pairs (excluding 2 local 840 s timeouts: 6k retyping, 67k bug clustering), Haiku took 66.4 min and 1.72M tokens (derived) vs 31.5 min (derived) and 0 API tokens locally — 3.66× median speedup (1.1×–12.7×, derived, API latency included).
+```mermaid
+flowchart TD
+  T["A sub-task for a helper model"] --> Q1{"Can a script, test or grep check the result?"}
+  Q1 -- yes --> Q2{"Would it retype text?"}
+  Q2 -- no --> L["Free local model, then run the check"]
+  Q2 -- yes --> M["Ask for a manifest instead"]
+  M --> L
+  Q1 -- no --> Q3{"Does it need a complete list or a verdict?"}
+  Q3 -- no --> D["Local model, then read it against the source"]
+  Q3 -- yes --> H["Claude Haiku, high effort"]
+  L --- LE["JSON, inventories, tests, edits, cited facts"]
+  D --- DE["Summaries, notes on one document"]
+  H --- HE["Incident lists, footnotes, conflicts, verdicts"]
+```
 
-## Where Local Ornith 1.5 Matches Cloud Haiku
+> **Figure 1.** The routing rule I use now. The first question decides almost everything; the boxes at the bottom name the kinds of task I measured on each path. On the left path the check is part of the job: the result counts only after the script or the tests have run.
 
-**Goal:** Show how script offload and line-cited prompts preserve accuracy at depth.
+The local model is Ornith 1.5, a 35-billion-parameter mixture-of-experts model of which about 3 billion parameters work on any one token (`keptn/ornith-1.5-35b-a3b-w4a8`). It runs on Radiance, a native inference engine for AMD cards, on one 32 GB Radeon AI PRO R9700. The cloud helper is Claude Haiku 5.5. Both were driven the same way, as headless Claude Code sessions with a written brief.
 
-Offloading deterministic steps to `jq`, `python3`, or manifest scripts removed size drift and matched Haiku `max` on paired 6k–8.5k jobs and the 54.5k summary. Unassisted `json` dragged at `S`, whereas `V3` ran flat through `L`; `docsplit.V3` lost zero lines over 6 runs, and `docreorg.V3` kept content intact while sorting drifted above 15k.
+The work took three days. This is what ran:
 
-Edits and line-cited facts also held locally within two bounds: one `testgen dp` repeat hit 0.0 after `vitest` denials left 41 failing tests, accidental 147.6k compaction (180,000 window) on `L` left 7/8 needles before `X` hit 9/9 at 185.3k, and 3 `X` misses sat next to composite numbers like `+1.94/+1.69` (0 fabricated over 85 lines).
+| Round | Sessions | What it was for |
+|---|---|---|
+| Several reports in one session | 3 local, 6 Haiku | facts with line citations, notes and a synthesis; Claude Opus graded the notes blind for 2 local and all 6 Haiku sessions |
+| Single tasks with a scorer | 67 local, 17 Haiku | 13 kinds of task, from questions over JSON to code written from a specification |
+| Prompt tests | about 100 local | my own system prompt against Claude Code's: a first pass of 23 sessions, then a round of 79 with repeats |
+| One missed footnote | 14 prompt and brief combinations | a caveat the local model would not list |
 
-| Scaling Test | `S` | `M` | `L` / `X` | Behavior |
-|---|---|---|---|---|
-| `json.V3` (`jq`/`python3`) | 8.1k: 1.0 (17.3 s) | 40.5k: 1.0 (14.1 s) | 130.5k: 1.0 (18.9 s) | Flat vs 48.0–88.6 s raw |
-| `codeinv.V0` (`python3`) | 7.6k: 1.0 (10.0 s) | 35.8k: 1.0 (49.1 s) | 87.5k: .995 (76.0 s) | Near 1.0 to 87.5k |
-| `docsplit.V3` / `docreorg.V3` | 6.0k: 38.7 s / 8.5k: 18/18 | 15.1k: 20/20 (95.1 s) | 54.5k: 51.1–76.0 s / 25.5k: 17, 19, 21 of 22 (to 277.7 s) | Byte moves flat; sort drifts >15k |
-| Line-cited facts & needles | 27.0k: 20/20, 4/4 | — | 109.1k: 30/30, 7/8 / 117.3k: 32/35, 9/9 | Citations hold at 185.3k |
+## Where a script can check the result, the local model matched Haiku, and on single tasks it finished sooner
 
-**Takeaway:** Offload math and byte moves to scripts, spot-check composite values, and wrap generated tests in timeouts.
+I started with the jobs where a right answer can be verified by a machine. For each one I wrote a scorer first: a script that compares the output with a known answer, runs the tests, or counts lost lines.
 
-## Where Local Judgement and Completeness Fail Silently
+The table shows ten of the 15 tasks both models finished, one session per model on the same input. Both got full marks on the first seven rows; on the last three Haiku scored higher.
 
-**Goal:** Locate open-ended tasks where `Ornith 1.5` hides omissions, sign flips, or stalls inside clean Markdown.
-
-On 4 deep reports, blind Opus passes put Ornith behind Haiku `high`; adding 2 simpler reports tied all 6 at 14 of 18 in pass 2, inside our 4 of 18 noise floor (Opus shifted 7 of 30 notes by 1 pt; Haiku disagreed on 12–14 of 40). Across 6 deep notes, Ornith made 3 critical errors (2 Opus, 1 Haiku): conflating Qwen3.5's ~16 tok/s `EMULATION` rate onto Ornith, calling ~3% noise real, and flipping a −4.3 sign.
-
-Standalone open-ended tasks failed quietly too: `dp` broke `log.L` formatting, `bugs` dropped paths without `Grep` (20/45 with 4 invented at `L` vs 44/51 at `X`; kind .795/.723 vs .718/.664), `impl` hung on `a=` (`.824`), and retyping 6,029 tokens stalled twice in thinking loops after 1 clean run.
-
-| Failure Mode | Local Ornith 1.5 | Remote Haiku (`high` / `max`) | Guard |
-|---|---|---|---|
-| Deep verdicts (4 / 6 reports) | 8/12, 9/12 / 13 → 14 of 18 | 12/12, 11/12 / 16 → 14 of 18 (`high`) | Review conclusions |
-| Incidents & footnotes (`buildcmp`) | 19 missed of 32; 0/3 footnotes (6 at 0/1; `V5` 1/3, `rr3+V6` 2/3, 12+ tries) | 8–9 missed of 32–33; 6/6 footnotes (4–6/6 each) | Route to Haiku `high` |
-| Conflicts & configs | 0 valid (missed 1 S, 6 X; X rec 1/3); config 4/8 & 6/8 → 5/8 | 1/1 S, 4/4 L; config 8/8 (`high`/`medium`) | Synthesize on Haiku |
-| 340k log & `bugs` paths | `log.L`: 16, 16, 21 of 21 (`dp`: 21, 16, 0); paths .756 / .569 | `log.L`: 21/21 (`max`); paths .969 / .941 (`max`) | Require `Grep`; check counts |
-
-**Takeaway:** Keep `impl` and `bugs` draft-only under tests and `Grep`, and avoid local unattended lists, footnotes, synthesis, or retyping.
-
-## Harness Rules: Why Effort Flags Fail and Profiles Diverge
-
-**Goal:** Separate flags that change tokens and accuracy from inert settings.
-
-Effort flags are inert: `low`, `medium`, `high`, `xhigh`, and an invalid value at temp 0 emitted identical counts (71 prompt, 591 gen, 405 reasoning). `chat_template.jinja` checks only `enable_thinking` (off = 26 tokens, 0 reasoning, untested); `P2` (temp 0.6, 0) tied or trailed `P0` across 7 pairs (`bugs` .653 vs .705, `impl` .706 vs 1.0/.765, `testgen` .938 vs 1.0) and hit the 720 s / 80-turn retyping cap.
-
-Dropping `CLAUDE.md` and 48 extra tools (25 Playwright = 20.8k) cut prompts 33,154 → 3,026 tokens (33.2k → 3.0k), `MAX_TURNS=80` cleared caps, `Grep` doubled `S` paths (7/15 → 15/15), and 1-doc runs raised notes 7/12 (4 flags) → 10/12 (1 flag, n=1). Appending `dp` (285 tok; 0.83× tokens, 29/34 ties) split by profile (`sa` ~2,870 vs 3,062 tok tied `classify M` .931 vs .925; `dps` 60–111 tok tied 13 of 16); `impl` averaged 12.0 denials (7–15, 9 runs) on missing `node`/`npx --no-install`/pipe rules and external `node_modules` symlinks.
-
-| Profile | Tool Scope (`--tools` / `--allowedTools`) | Appending `dp` (285 tok) | Prompt Rule |
-|---|---|---|---|
-| `data` | `Read,Grep,Glob,Write,Bash` (`jq:*`, `python3:*`) | −33% tokens, +.02 (9 tasks) | Append `dp` (default) |
-| `code` | `Read,Grep,Glob,Write,Edit,Bash` (test/git list) | −15% tokens, tie (4 tasks); replacing cut `impl` .735 (1.0, .824, .382) vs .941 (+36% tok) | Append `dp` (never replace) |
-| `read` | `Read,Grep,Glob,Write` | +20% tokens, −.05 (12 tasks); conclusions 6–7 vs 8–9/12; more errors | Keep Claude Code prompt |
-
-**Takeaway:** Keep `P0` and thinking on, strip bloat (33.2k → 3.0k), run 1 doc per note, and append `dp` only on `data` and `code`.
-
-## Speed, Memory, and the Two Mechanisms Behind the Split
-
-**Goal:** Bound single-card speed and VRAM and explain the two mechanisms splitting outcomes.
-
-Cold probes (`2026-11-04`, 210 W cap, `MTP` `K=3` at 50.0% accepted, mean of 3) gave these client rates (server decode 219.9, 205.4, 175.2 tok/s); 3 depths cannot justify extrapolating past 100k.
-
-| Depth (actual tokens) | Decode (tok/s, derived) | Prefill (tok/s, derived) | TTFT (s) | Total 256 tok (s) |
+| Job | Local score | Haiku score | Local time (s) | Haiku time (s) |
 |---|---:|---:|---:|---:|
-| 10k (10,158) | 219.8 | 13,059 | 0.78 | 1.94 |
-| 50k (49,326–49,328) | 205.0 | 8,029 | 6.15 | 7.39 |
-| 100k (97,949–97,952) | 174.5 | 5,301 | 18.48 | 19.95 |
+| Questions over JSON, computed with a script | 1.0 | 1.0 | 17.3 | 67.8 |
+| Inventory of a Python code base | 1.0 | 1.0 | 10.0 | 65.7 |
+| Split a document through a manifest | 1.0 | 1.0 | 38.7 | 141.5 |
+| Write tests for given code | 1.0 | 1.0 | 40.5 | 515.2 |
+| Rename across a small repository | 1.0 | 1.0 | 44.8 | 174.4 |
+| Fix a clearly described bug | 1.0 | 1.0 | 14.3 | 109.9 |
+| Summary in a fixed form | 1.0 | 1.0 | 18.7 | 149.5 |
+| Every error class in an 18k-token log | 0.897 | 1.0 | 61.1 | 325.5 |
+| Every error class in a 340k-token log | 0.798 | 1.0 | 137.8 | 186.6 |
+| Bug reports sorted by kind, severity and file | 0.579 | 0.706 | 759.2 | 949.9 |
 
-Base generation spanned 89.0–240.8 tok/s (67 runs); 3 parallel sessions (`--max-num-seqs 3`, 79 arms) hit 254 vs 174 tok/s serial (1.46× derived, ~85 tok/s each; 4th queues).
+Of the other five pairs, three also scored 1.0 on both sides and two were within 0.05 of each other, so the scores were level on 12 of 15 (all pairs: Appendix A1). On the other three the job asked for a complete list: every error class in a log, every file path in a bug report.
 
-At `--gpu-headroom-mib 96`, Radiance allocated 992,288 KV tokens (3.8 windows at 262,144): agents hit 29,239–29,914 MiB parallel (43–91 MiB GTT) and 32,059–32,539 MiB single (87–300 MiB GTT, 0 spills), while the probe hit 32,511 MiB (113 MiB free) before Chrome/GNOME crashed 7 min later (inferred VRAM squeeze; 596 or 2048 MiB shrinks KV 11.37 → ~9.5 GiB, ~3.1 windows, derived).
+Each of those three gaps is one run and smaller than the spread I saw between repeats of one brief. I count them because the repeats and a second input size point the same way: on the large log the local model listed every error class in only one of three runs. That weakness comes back below.
 
-1. **Thinking replay saturates context and time.** Multi-doc reads spent 82–88% of output inside `<think>` (88.4% `S`, 82.1% `L`, 83.3% `X` derived; 28.5%–97.5% over 67 runs, 41–97% manual), replaying 7.4–9.2k tok/doc (~56k of 185.3k at `X`). From 23 of 45 compactions at 187–196k (220,000 window), `content + 9.2k × docs + 3.8k + ~8k` ≤ ~187k (derived) sets safe caps around ~166k (1 doc), ~111k (7 docs), or ~100k. Script offload cuts `<think>` volume: `json.V3` dropped reasoning 64.0–79.2% → 28.5–35.7% (3.8× less output, 64.9 → 17.3 s), while `docsplit.V3` held 62.2–67.9% (6 runs) yet cut output 12.4× (480.5 → 38.7 s).
-2. **Relevance filtering and mixing drop caveats.** Ornith fabricated 0 numbers across 85 `FACT` lines, yet ignored table faults and footnotes (0/3) as outside `INCIDENT` until `rr3+V6` hit 2/3 (n=3, lead only); mixing files coincided with `EMULATION` (16 tok/s) conflation and the −4.3 sign flip.
+Size did little harm on the checkable jobs. The JSON score stayed at 1.0 all the way to 131k tokens of input, and the code inventory scored 0.995 at 88k. The tests it wrote caught all 16 deliberately broken versions of the code.
 
-**Takeaway:** Speed comes from keeping math and file bytes outside `<think>`, not tuning effort flags.
+On time, Haiku took between 1.1 and 12.7 times as long across the 15 pairs. The middle pair is the document split in the table, 38.7 s against 141.5 s, about 3.7 times.
 
-## Haiku's Own Effort Traps and Grader Limits
+*Is that a fair race?*
 
-**Goal:** Keep remote `claude-haiku-5-5` reliable on escalations and screening.
+Not quite. Haiku's time includes the trip to the API, and I ran it at its highest effort setting. The comparison says what I wait for and pay for, not which engine is faster.
 
-Haiku closed gaps at 1.1×–12.7× slower wall time (3.66× median, API latency included; `medium` ran ~5 hours later). Blind-grading 40 notes vs Opus pass 2, Haiku `high` matched 26 verdicts and scored 0.30 stricter (11 vs 14 of 18), flagging 1 real error (−4.3 sign) beside 5 false alarms and missing 2 real flags.
+The result that surprised me most came from the first day. I gave the local model seven reports in one session, 117k tokens of text, and asked for facts with the line each one stands on. It put 32 of 35 on the exact line. The other three were composite values, a pair of numbers written as one, not misplaced numbers. It invented none.
 
-| Effort | Tokens (`S` / `L`) | Tradeoff / Failure | Rule |
+It also found all 9 test sentences I had planted in the reports to check recall. By then the session's context had grown to 185k tokens.
+
+Haiku at high effort matched this on the sessions it ran, with every fact on the exact line at four and at six reports. On this job it was also the faster one: the four-report session took Haiku 132 s and the local model 170 s, one run each.
+
+## The time goes into reasoning, so give the model a tool and say which tool computes
+
+The local model thinks before it answers, and it thinks a lot. In the multi-report sessions, 82 to 88% of the tokens it generated were reasoning. A slow session was almost never slow decoding. It was a long argument with itself.
+
+So the fast session is the one where a tool does the exact work and the model only decides. I asked the same questions over the same 8k tokens of JSON in four sessions. The first three had no shell, so the model had to count by reasoning; they took 48 to 89 s. The fourth could run `jq` and `python3`, and its brief said to compute with them: 17 s, at the same score.
+
+![Horizontal bars for four sessions that answered the same questions over 8k tokens of JSON, all with full marks. Three sessions had no shell. Their session times: 64.9 seconds with the task only, 48.0 with added rules, 88.6 with an added self-check. The fourth session could run jq and python3 and its brief said to compute with them: 17.3 seconds. Generated tokens, in thousands, in the same order: 13.4, 11.4, 18.6 and 3.4.](img/F2.svg)
+
+> **Figure 2.** One JSON task, four sessions, one run each. Time follows the tokens the model generates: added rules took somewhat less and the self-check more, one run each; a shell with a brief that names the tool cost far less. The last row changes two things at once, so the figure cannot say which did the work; the table below can.
+
+I first read that figure as a lesson about wording. That was wrong: the fourth session also has a different tool list. In a later round I gave the plain task-only brief a shell, and the model scripted the work by itself.
+
+| Task and measure | No shell, task-only brief | Shell, task-only brief | Shell, brief names the method |
+|---|---:|---:|---:|
+| JSON questions, 8k tokens: time (s) | 64.9 | 37.6 | 17.3 |
+| JSON questions: generated tokens | 13,358 | 4,620 | 3,403 |
+| Document split, 6k tokens: time (s) | 480.5 | 86.1 | 38.7 |
+| Document split: generated tokens | 69,235 | 13,588 | 6,358 |
+
+The method in the last column is `jq` or `python3` for the JSON task and a manifest for the split. The middle column's sessions shared the card with two others, so their times include waiting.
+
+The token counts do not, and they say the same: the shell removed most of the generated tokens, and naming the method removed a further part. With single runs, that split between the two effects is a direction, not a measurement.
+
+The split rows are retyping at its worst. Without a shell the model copied the document out part by part, and the one clean run took 480 s. Two more retyping attempts were still running when I cut them after 10 to 12 minutes.
+
+The best version changes the job. The model writes a manifest, a list of line ranges and target files, and a script moves the text. That is the 39 s run in the table, and a 55k-token document took 51 to 76 s the same way. No line was lost in any of the 6 manifest runs.
+
+Asking the model to check itself usually cost time: on the 11 tasks where I ran a self-check brief beside the plain one, it took longer on 8. Added rules and self-checks rarely raised a score.
+
+I measured one model, but I expect this to carry to other reasoning models behind an agent: give it the tool, say which tool computes, and let it decide while the tool copies and counts.
+
+## Where nothing checks the answer, it missed things and did not say so
+
+The other half of the first day's sessions was notes: for each report a conclusion, the configuration, and every incident the report records. Claude Opus graded the notes against the sources in two blind passes, without knowing which model wrote which.
+
+The table compares the largest session each model ran: seven reports for the local model, six for Haiku at high effort, which did not run the seven. The first two rows are about four reports that both read.
+
+| What I asked for | Local model | Haiku | Graded by |
 |---|---|---|---|
-| `low` | 13,660 / 25.4k (42% fewer `S`, derived) | Merged 30 of 30 `FACT` lines at `L` | Avoid on big parses |
-| `medium` | 17.7k / 31.0k (16–25% fewer, derived) | Best paths (43/45 vs 39/45), 13 misses, 1 error | Path pulls only |
-| `high` | 23.5k / 36.7k | Best 4-deep (12/12, 11/12), 8–9 misses, 1 error | Default escalation |
-| `max` | Not isolated on all notes | Hung on 4-file (844-line) job at 128,000 thinking tok (4 tries) | Single-doc / finalist |
+| Verdicts on the four shared reports | 8 and 9 of 12 | 12 and 11 of 12 | Opus, two passes |
+| Full configuration, same four reports | 6 and 5 of 8 | 8 and 8 of 8 | Opus, two passes |
+| Incidents in six notes | 13 listed, 19 missed | 24 listed, 8 and 9 missed | Opus, two passes |
+| Conflicts between the reports | none listed | 4 listed, all valid | Opus, two passes |
+| One exclusion stated in two footnotes and the summary | listed in 0 of 3 notes | listed in 6 of 6 notes | a script that looks for the cited lines |
+| Every error class in a 340k-token log | all 21 once, 16 of 21 twice | all 21, one run at highest effort | the task's scorer |
 
-**Takeaway:** Default Haiku to `high`, keep `low` off big parses and `max` off multi-file batches, and verify critical flags against source lines.
+The third row is the headline number: 13 listed and 19 missed make the 32 incidents the graders counted. The footnote row counts notes on one report: the local model wrote three, one per session, and Haiku six, two at each of low, medium and high effort. The last row is from the single-task round.
 
-## Practical Routing Recipe
+The notes read well. That is the problem. The six graded notes of the largest local session carried three errors that would change a decision. One applied another model's speed to this one. One said a result ruled out a cause where the report called the evidence strong but not final.
 
-1. **Route by checkability.** Send `jq`/`python3` queries, inventories, `V3` splits, line-cited facts, edits, and timed tests to `Ornith 1.5`; route lists, footnotes, synthesis, rewrites, and verdicts to Haiku `high` or human review.
-2. **Keep `P0` and thinking on.** Set `temp 1.0`, `presence_penalty 1.5`, `enable_thinking: true`; ignore effort flags.
-3. **Strip bloat and scope `--tools`.** Pass `--strict-mcp-config --setting-sources "" --disable-slash-commands`, `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1`, `MAX_TURNS=80`; append `dp` on `data` (`--tools "Read,Grep,Glob,Write,Bash"`, `jq`/`python3`) and `code` (`--tools "Read,Grep,Glob,Write,Edit,Bash"`, test/git allow-list); keep Claude Code's prompt on `read` (`--tools "Read,Grep,Glob,Write"`, `Grep` required; Appendix B).
-4. **Cap context at ~100k tokens (estimated).** Batch 1 doc per note; use 3 parallel sessions (1.46× derived) for throughput.
-5. **Protect Haiku and desktop.** Default Haiku to `high`, verify flags, raise `--gpu-headroom-mib` above 96 (2048 MiB unmeasured) on display GPUs.
+The third reversed a sign: the report says the larger reasoning budget gained about 4.3 points, and the note said it lost them. Neither Opus pass caught that one. A later check by Haiku did.
 
-## Limits & Open Questions
+I have to be careful with the verdict gap. On the four shared reports it is clear. Counting all six reports of the largest sessions, the second pass scored both models 14 of 18. So the local model does not lose every verdict. It loses on the hard ones, and I cannot tell in advance which those are.
 
-- **Mostly n=1 at temp 1.0:** Repeat spread hit .235; gaps <0.05 and <4/18 tie (`docsplit.V3`, `docreorg.L.V3`, `log.L`, prompt/recall repeated).
-- **Harness asymmetry:** Haiku started at 43.7k tokens vs 3.0–3.8k locally; matched prompts (`sa`/`dp`) closed `classify M` (.925–.931) without fixing 0/3 footnotes.
-- **API latency:** Speedups (3.66× median) include network latency; `medium` ran ~5 hours later.
-- **Fixtures & language:** Repo reports, synthetic English tasks, and one 6.6k Hungarian summary; repos without external `node_modules` symlinks should cut `code` denials (estimated).
-- **3 probe depths (10k, 50k, 100k):** Too sparse to fit past 100k; prefix caching untested.
-- **No TypeScript TDD score yet:** Synthetic `impl`/`testgen` runs do not settle coding quality for `Ornith 1.5` (distinct from `Ornith-1.0-35B`).
-- **Untested toggles:** Thinking-off (26 vs 591), `--thinking-token-budget`, `radiance:2.3.0` (promoted 2026-11-27).
-- **Desktop headroom:** 96 MiB crashed Chrome/GNOME (596 MiB starter, 2048 MiB unmeasured).
+*Can a better prompt fix the missed incidents?*
 
-## Methodology, Hardware & Disclosures
+I tried. The test case was the exclusion in the table: a report comparing two builds says its first measurement ran cold, without a warm-up, and should be left out of the comparison. It says so in two footnotes and once in its summary.
 
-Every number was measured on our R9700 (or logged remotely) unless marked derived, estimated, or vendor-claimed, matching committed campaigns and the repository's number ledger.
+I ran 14 combinations of system prompt and brief on that report: skeptical re-reading, a map of the source, a self-check, a rule to check every footnote. The best listed the exclusion in 2 of 3 runs, and it needed two things together: four rules of my own in place of Claude Code's prompt, and a brief that told it to check every footnote. Either one alone scored 0 of 3.
 
-| Layer | Specification (2026-11-04 to 2026-11-06) |
+Every other combination scored 0 or 1, seven of them over a single run. Three runs on one report are a lead, not a result.
+
+The model does read the whole file. My reading is that it judges those passages as not relevant. The plain test sentences I planted it found 20 of 21 times across the three multi-report sessions, so a planted recall test flatters every model: real incidents hide in tables and footnotes.
+
+One job does not fit the rule cleanly. Code written from a specification can be checked by tests and is still only a draft: it passed 34, 26 and 29 of 34 hidden tests in three runs, and one parser it wrote looped forever. So I run the tests myself, with a timeout.
+
+## The effort setting does nothing, and my own prompt helped only where a tool does the work
+
+My first idea for the weak verdicts was the obvious one: make it think harder. Claude Code sends an effort level with each request, and I planned a run at the highest one.
+
+It never happened, because the setting is not connected to anything. I sent the same prompt at temperature 0 with one effort value after another, an invalid one included, and the token counts were identical. On the probe I kept, every reply has exactly 591 generated tokens. The model's chat template reads one switch only, thinking on or off.
+
+Thinking off does change something: 26 tokens instead of 591 on that probe. I have not tested what it does to quality, so I leave it on.
+
+The second knob was my own system prompt, 285 tokens of working rules that I append to Claude Code's prompt. Here I got something wrong. After a round of repeats I made it the default for every kind of task, because pooled over all tasks it tied on score and generated 17% fewer tokens. My analysis by kind of task a day later said that was right for two kinds and wrong for the third.
+
+| Kind of task | Generated tokens with my prompt | Score with my prompt | What I run now |
+|---|---|---|---|
+| Data: questions answered with `jq` or `python3` | 33% fewer | 0.02 higher, 9 tasks | my prompt added |
+| Code: edits, tests, fixes | 15% fewer | no difference, 4 tasks | my prompt added |
+| Reading: documents and logs | 20% more | 0.05 lower, 12 tasks | Claude Code's prompt alone |
+
+By my own rule a gap under 0.05 between means is a tie, so the first two score differences are ties and the third sits exactly on the line. What decides is the generated tokens.
+
+One cheaper change is measured on the wire: a clean session. As deployed, my local agent sent 33,154 tokens before any work: unused tool descriptions, project instructions, a skill list. A handful of flags cut that to 3,026. Every local session here ran clean, so I have no separate number for its effect on time or score.
+
+A second change is not settled: one report per session for notes. One Haiku grading scored the conclusions 10 of 12 that way, against 7 of 12 with several reports in a session. A second grading of the same one-report notes gave 8 of 12, so the gap is at the edge of grader noise. I still do it, because a small session cannot run into compaction.
+
+## One card decodes at about 220 tok/s for one session, and three sessions share it well
+
+How fast is free? I measured the engine alone, with cold prompts at three context depths.
+
+![Dot plot of nine requests of Ornith 1.5 on native Radiance 1.16.0 at 10k, 50k and 100k tokens of context, on an axis from 140 to 240 tokens per second. The means are 219.8, 205.0 and 174.5 tokens per second.](img/F3.svg)
+
+> **Figure 3.** Decode speed of the local model, every request and the mean per depth; the axis starts at 140, not zero. The rates are computed from measured request times, and three depths are not enough to fit a curve.
+
+Decode falls from about 220 tok/s at 10k tokens of context to about 175 at 100k. The wait before the first token grows much faster, from 0.78 s to 18.5 s for a cold prompt. In a real session most of the prompt is cached from the turn before, a pattern I did not measure here.
+
+For batches I have a number from real agent sessions, not from this probe: in the prompt tests, three sessions in parallel produced 254 tok/s in total, against a mean of 174 for sessions that ran alone, 1.46 times the throughput. Each session is slower, so I do it for a queue of jobs, not for one urgent task.
+
+Capacity is set by the reasoning again. Every document the model works through leaves 7.4k to 9.2k tokens of reasoning in the session. With seven reports, Claude Code compacted the context at about 185k, before the final synthesis. My estimate from that is to plan about 100k tokens of source per session.
+
+> Side note: the loaded model fills the card. With the engine's defaults 113 MiB were free at peak, and my desktop crashed minutes after the speed test. If the card also drives your screen, see the flag in Appendix B.
+
+## Haiku has its own traps, and they sit in its effort setting
+
+On Haiku the effort setting is real, and more is not always better. The first three rows are from the multi-report job, the last from a separate extraction job.
+
+| Effort | What happened | What I use it for |
+|---|---|---|
+| low | fewest tokens; with six reports all 30 fact lines came back malformed | small jobs with no strict format |
+| medium | best file-path recall, most incidents missed | pulling paths |
+| high | most incidents listed and most valid conflicts; verdicts level with low | the default for notes, lists and synthesis |
+| max | one four-file job spent 128,000 thinking tokens and wrote nothing, four times in a row | grading, or one file at a time |
+
+Haiku is also a usable second reader, though not a referee: at high effort, grading the same 40 notes blind, it gave the same verdict as Opus on 26. So a flag from it is a reason to open the source, not a ruling.
+
+## What to run
+
+This holds for what I measured: Ornith 1.5 on Radiance on one R9700, Claude Code as the client, English reports and synthetic coding tasks, mostly one run per setting.
+
+| Kind of sub-task | Where it goes | How I check it |
+|---|---|---|
+| Questions over JSON, code inventories, finding faults in a log | local: use | the script's own output; a count |
+| Tests, renames, clear bug fixes | local: use | run the tests myself, with a timeout |
+| Splitting or sorting documents | local: use, through a manifest | a script that counts lost lines |
+| Facts with line citations | local: use | a script that looks up each cited line |
+| Summaries, notes on one document | local: review | read the conclusion against the source |
+| Code from a specification, bug triage | local: draft only | my own tests decide; paths with `grep` |
+| Incident lists, footnoted caveats, conflicts, verdicts | Haiku at high effort | open the source for anything that decides |
+| Every error class in a large log | Haiku; I measured it at the highest effort | open the source for anything that decides |
+| Rewriting or retyping prose | avoid locally | |
+
+A clean local session for reading tasks looks like this.
+
+```bash
+MAX_TURNS=80 CLAUDE_CODE_AUTO_COMPACT_WINDOW=220000 \
+  local-agent.sh "$(cat brief.txt)" \
+  --tools "Read,Grep,Glob,Write" --strict-mcp-config --setting-sources "" --disable-slash-commands
+# and CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 in the settings the wrapper passes on
+```
+
+`local-agent.sh` is my own wrapper and not in the repository: it starts a headless `claude -p` session against the local server and passes the extra arguments on, so the flags after the brief are Claude Code's own. The 220,000 compaction window is my repository's setting.
+
+For data tasks add `Bash` to the tools and allow only `jq` and `python3`. For code tasks add `Edit` and `Bash` and allow the test runners. Appendix B has the three tool lists, the engine flags and the sampler.
+
+Three rules I keep:
+
+1. Give the session the tool, say in the brief which tool computes the answer, and ask for a manifest whenever text has to move.
+2. Keep a session to about 100k tokens of source. One report per session for notes is my habit, not a proven gain.
+3. Give fixed output fields and one real example line, and validate the format with a script.
+
+## What I did not measure
+
+- **Repeats.** Most settings ran once at temperature 1.0, and one brief repeated three times spread by 0.235 in score. A single-run gap smaller than that is not a finding, and on verdicts I count a gap under 4 of 18 as a tie.
+- **Money.** I did not price it. Haiku's sessions are logged as one token total each, 1.72 million over the 15 pairs, without the split into input, cached and output tokens that a price needs. On the local side I have 31.5 minutes of card time and no energy figure for those sessions.
+- **A matched setup.** Haiku ran with its own prompt, tools and effort, and started each session with far more context. The wall times include API latency, and one Haiku batch ran about five hours later.
+- **Coding quality.** The coding tasks were small and written for this test. They say nothing about real repository work, and nothing here applies to the older Ornith 1.0.
+- **Thinking switched off, or a reasoning budget.** Both exist and both are untested, so I cannot say thinking off is safe.
+- **Depth beyond 100k, or a speed curve.** Three depths, cold prompts only.
+- **Other languages, real repositories, the engine's newer release.** One Hungarian summary; everything else is English, on my own reports and on fixtures, and on the Radiance version named below.
+
+## So, to sum up
+
+1. **Route by checkability, not by size.** If a script, a test or a grep can confirm the result, the free model is the cheap and fast choice, at 8k tokens and at 131k.
+2. **Give the model the tool and say which tool computes.** That is what made sessions faster. The effort setting bought nothing, because nothing reads it.
+3. **I reserve the right to be wrong on the judgement gap.** It rests on a handful of reports and one run each, and with all six reports the second grading pass was a tie.
+
+What is still missing for me: a coding-quality score for this model on real test-driven tasks. That comes later in this series.
+
+## How I measured
+
+| Part | What ran |
 |---|---|
-| **GPU** | Self-purchased AMD Radeon AI PRO R9700 (`gfx1201`), 32,624 MiB VRAM (32 GB vendor), 210 W cap (logged 2026-11-04; unlogged 2026-11-05), PCIe 8 GT/s x16 |
-| **Host & OS** | 31 GB RAM, 4.7 GiB swap, `powersave` governor, Ubuntu 24.04, kernel `7.0.0-38-generic` |
-| **Local Engine** | `stilldeadcode/radiance:1.16.0` (`sha256:b1017ce0e615…`, `.rad`, superseded 2026-11-27 by 2.3.0), `--max-model-len 262144`, `fp8` KV, `MTP` `K=3` (50.0% accepted), `--max-num-batched-tokens 2048`, `--max-num-seqs 3`/`8`, `--gpu-headroom-mib 96` |
-| **Model & Sampler** | `keptn/ornith-1.5-35b-a3b-w4a8@cfed0f8f` (19.74 GiB, 35B MoE / ~3B active), `P0` (`temp 1.0`, `top_p 0.95`, `top_k 20`, `presence_penalty 1.5`, `min_p 0.00`), `enable_thinking: true` |
-| **Client & Remote** | Claude Code 2.1.312 headless (`MAX_TURNS=80`, compact 180,000 on `L` by mistake vs 220,000 on `X`; `read`/`data`/`code`) vs `claude-haiku-5-5` (`low`/`medium`/`high`/`max`) |
+| GPU | AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`), 32 GB, 32,624 MiB reported, power cap 210 W on the first day (not logged on the second) |
+| Host | Ryzen 5 3600, 31 GB RAM, kernel 7.0.0-38-generic, CPU governor `powersave` |
+| Engine | `stilldeadcode/radiance:1.16.0` (`sha256:b1017ce0e615…`), native, no vLLM inside |
+| Local model | `keptn/ornith-1.5-35b-a3b-w4a8` at `cfed0f8f`; built-in draft head with 3 draft tokens, 50.0% accepted |
+| Serving | window 262,144 tokens, fp8 KV cache, thinking on, temperature 1.0, top_p 0.95, top_k 20, presence penalty 1.5 |
+| Client | Claude Code 2.1.312, headless, at most 80 turns per session |
+| Cloud helper | `claude-haiku-5-5` as Claude Code subagents; highest effort on the 17 task sessions, low, medium and high on the multi-report sessions |
+| Graders | scripts with known answers for the task sessions; Claude Opus, blind, two passes, for the notes and syntheses of the multi-report sessions; Haiku, blind: at highest effort for the one-report notes, at high effort as a third grader on the 40 multi-report notes; a script that looks for the cited lines in the footnote case |
+| Dates | 2026-11-04 to 2026-11-06 |
 
-Cold probes (10k/50k/100k, 256 gen, 1 warm-up) ran separately from 67 finished arms, 23 repeats, and 3 batches across 2 blind Opus passes plus Haiku `high`/`max`; 4 timed-out arms (`classify.M.V2.P0`, `docsplit.S.V1.P0`, `docsplit.S.V1.P2`, `docreorg.S.V1.P2`) were quarantined.
+**Method.** Each task has a fixture with a known answer and a scorer written before the runs. A local session is one headless Claude Code run against the local server. A Haiku session is one subagent call on the same brief and fixture. Sessions that were cut or timed out are not results: four local sessions are excluded for that reason and named in Appendix A. The two Haiku sessions paired with them are excluded from the 15-pair comparison.
 
-**Disclosure:** Self-purchased hardware by Peter Dajka (`dp-craft`), zero affiliation with AMD, Anthropic, Radiance, or model publishers. Independent harnesses and conclusions; LLM-assisted drafting (Claude) used committed reports in [`github.com/dp-craft/r9700`](https://github.com/dp-craft/r9700), with full human editing, verification, and ownership by Peter Dajka (`dp-craft`).
+**The multi-report sessions.** Four, six and seven of my own benchmark reports in one session (27k, 109k and 117k tokens), with fictional test sentences planted in copies of the reports. The six-report local session ran with a compaction window I set too low by mistake; I keep it as data on compaction and do not use it for capacity. The grading table compares the largest session each model ran: the seven-report session for the local model, of which the graders scored six notes, and the six-report session for Haiku, which did not run the seven. The grading files I kept do not say whether the graders counted planted test sentences among the incidents a note listed; if they did, the share of real incidents the local model missed is higher than 19 of 32, not lower.
 
-## Corrections
+**Provenance.** Every number is measured on this machine, or logged from the remote sessions, unless the text calls it derived, an estimate or inferred. Derived values are sums, ratios and shares computed from the measured rows: the 15-pair totals and ratios, the count of level pairs, the reasoning shares, the 32 incidents (13 listed plus 19 missed), the 8 of 11 self-check sessions, and the decode rates in Figure 3, which I compute from request times (the engine's own counters give 219.9, 205.4 and 175.2 tok/s). The session-size advice is an estimate.
 
-Restructured 2026-12-02 (unchanged data). Speedup reconciliation: 2026-11-05 stated 3.9× over 15 pairs without listing them; recomputing the 15 matched `P0` pairs yields 3.66× (`docsplit.S.V3`: 141.5 vs 38.7 s, derived, below `edit` 3.89× and `json.S.V3` 3.92×). Pre-draft 2026-11-23 errata: `dp` goes on `data`/`code` only (`read` keeps Claude Code's prompt, replacing "every profile"), and Haiku `log.L` ran 16, 16, and 21 of 21 (not "16 of 21"). Scorer fixes (2026-11-04 to 2026-11-06): rejected multi-line `FACT` matches (exposing 18 of `low L`'s 30 of 30 errors), divided `impl` by 34 tests not 35, and added `L24` to `buildcmp`.
+**Memory.** Sampled VRAM peaked at 32,059 to 32,531 MiB of 32,624 across the 67 task sessions, with 127 to 300 MiB of shared system memory (GTT) and no growth, so nothing spilled. The prompt repeats, three sessions in parallel under my starter script, peaked at 29,239 to 29,914 MiB.
 
 ## Reproduce
 
-Scripts, campaigns, and reports live in [`github.com/dp-craft/r9700`](https://github.com/dp-craft/r9700): [doc analysis](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md) · [use cases](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-05-0814-ornith-use-cases.md) · [Ornith manual](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-06-0930-ornith-manual.md) · [Haiku manual](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-06-0930-haiku-manual.md) · [Radiance probe](https://github.com/dp-craft/r9700/blob/main/docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md); campaigns [`2026-11-04-2207-docanalysis-ornith-vs-haiku`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku) and [`2026-11-05-0320-ornith-usecases`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-05-0320-ornith-usecases). Forthcoming articles cover harness drivers, measurement rules, TypeScript coding, and the stack table.
+The repository is [dp-craft/r9700](https://github.com/dp-craft/r9700). The campaigns are [`campaigns/workers/2026-11-05-0320-ornith-usecases`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-05-0320-ornith-usecases) (task sessions, Haiku sessions, prompt repeats, the footnote review) and [`campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku) (multi-report sessions, blind grading, the effort probe). The speed probe is in [`campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly). The reports behind this article are under `docs/findings/workers/` and `docs/findings/radiance/`.
 
----
+## Appendix A: every session
 
-## Appendix A — Full arm tables
+Row names in these tables are the ones in the repository, so they can be searched. They read `task.size.brief.sampler`: sizes S, M and L are small, medium and large inputs (P and HU are a second small document and a Hungarian one, `-` is a fixed code fixture); brief V0 is the task and its format, V1 adds rules, V2 adds a check, V3 computes with a tool or uses a manifest; P0 is the default sampler and P2 a lower-temperature preset; `.r2` and `.r3` are repeats.
 
-### Table A1 — All 67 finished Ornith 1.5 use-case arms (`2026-11-05`)
+### A1. The 15 pairs both models finished
 
-Copied from [`summary.md`](https://github.com/dp-craft/r9700/blob/main/campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.md) (`summary.jsonl`, all `MEASURED`). Quarantined (did not finish): `classify.M.V2.P0` (840 s cut), `docsplit.S.V1.P0` (600–720 s cut), `docsplit.S.V1.P2` (720 s cut), `docreorg.S.V1.P2` (80-turn cap).
+Session time from the two tables below, Haiku's score from each session's score file in the repository; the ratio is derived.
 
 <!-- ledger: A1 -->
+| Task | Local score | Haiku score | Local (s) | Haiku (s) | Haiku ÷ local |
+|---|---:|---:|---:|---:|---:|
+| `classify.S.V2` | 0.9 | 0.925 | 178.3 | 188.4 | 1.06 |
+| `docreorg.S.V3` | 1.0 | 1.0 | 124.5 | 143.3 | 1.15 |
+| `bugs.M.V1` | 0.579 | 0.706 | 759.2 | 949.9 | 1.25 |
+| `log.L.V2` | 0.798 | 1.0 | 137.8 | 186.6 | 1.35 |
+| `bugs.S.V1` | 0.705 | 0.699 | 228.7 | 386.6 | 1.69 |
+| `impl.-.V0` | 1.0 | 1.0 | 163.1 | 400.5 | 2.46 |
+| `summary.L.V1` | 1.0 | 1.0 | 50.8 | 178.4 | 3.51 |
+| `docsplit.S.V3` | 1.0 | 1.0 | 38.7 | 141.5 | 3.66 |
+| `edit.-.V0` | 1.0 | 1.0 | 44.8 | 174.4 | 3.89 |
+| `json.S.V3` | 1.0 | 1.0 | 17.3 | 67.8 | 3.92 |
+| `log.S.V2` | 0.897 | 1.0 | 61.1 | 325.5 | 5.33 |
+| `codeinv.S.V0` | 1.0 | 1.0 | 10.0 | 65.7 | 6.57 |
+| `bugfix.-.V0` | 1.0 | 1.0 | 14.3 | 109.9 | 7.68 |
+| `summary.S.V1` | 1.0 | 1.0 | 18.7 | 149.5 | 7.99 |
+| `testgen.-.V0` | 1.0 | 1.0 | 40.5 | 515.2 | 12.72 |
+
+### A2. All 67 finished local task sessions
+
+Columns: score, whether the content came through intact, seconds, generated tokens, source tokens, source tokens per minute, generated tokens per 1k of source, peak context, dropped prompts, peak VRAM and GTT in MiB. Not finished and excluded: `classify.M.V2.P0` (cut at 840 s), `docsplit.S.V1.P0` and `docsplit.S.V1.P2` (cut at 600 to 720 s), `docreorg.S.V1.P2` (stopped at the 80-turn cap). The two task-only sessions with a shell in the story, `json.S.V0.P0.bdata` and `docsplit.S.V0.P0.bdata`, come from the prompt tests, which ran three sessions at a time; they are not among the 67.
+
+<!-- ledger: A2 -->
 | Arm | Score | Clean | s | Gen | Source tok | Source/min | Gen per 1k | Peak | Drops | VRAM MiB | GTT MiB |
 |---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | bugfix.-.V0.P0 | 1.0 |  | 14.3 | 2613 |  |  |  | 7810 | 0 | 32250 | 229 |
@@ -248,11 +392,11 @@ Copied from [`summary.md`](https://github.com/dp-craft/r9700/blob/main/campaigns
 | testgen.-.V1.P0 | 1.0 |  | 62.2 | 12636 |  |  |  | 19924 | 0 | 32304 | 150 |
 | testgen.-.V2.P0 | 1.0 |  | 85.6 | 12828 |  |  |  | 20309 | 0 | 32360 | 161 |
 
-### Table A2 — Haiku `max` remote baseline ledger (`2026-11-05`)
+### A3. All 17 Haiku task sessions
 
-All `17` arms from [`arms-haiku/ledger.jsonl`](https://github.com/dp-craft/r9700/blob/main/campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl) (`MEASURED`, remote subagent wall time including API latency). Total across all `17` arms: `4,711,322 ms` (`78.5 min`), `2,090,972` subagent tokens (`2.09M`). Across the `15` matched pairs where Ornith finished (`docsplit.S.V1` and `classify.M.V2` excluded as Ornith timeouts), Haiku `max` totaled `3,983,004 ms` (`66.4 min`) and `1,719,784` tokens (`1.72M`, `INFERRED` sums) against Ornith's `1,887.8 s` (`31.5 min`, `INFERRED` sum).
+Wall time of a remote subagent, API latency included. All 17 together: 4,711,322 ms and 2,090,972 tokens. The 15 paired ones: 3,983,004 ms and 1,719,784 tokens, against 1,887.8 s for the local model (derived sums).
 
-<!-- ledger: A2 -->
+<!-- ledger: A3 -->
 | Arm | Duration (ms) | Subagent tokens | Tool uses | Effort |
 |---|---:|---:|---:|---|
 | bugfix.-.V0.haiku | 109866 | 65660 | 14 | max |
@@ -273,12 +417,12 @@ All `17` arms from [`arms-haiku/ledger.jsonl`](https://github.com/dp-craft/r9700
 | bugs.M.V1.haiku | 949907 | 232606 | 8 | max |
 | summary.L.V1.haiku | 178379 | 151756 | 7 | max |
 
-### Table A3 — Document-analysis arms (`2026-11-04`)
+### A4. The multi-report sessions
 
-All `MEASURED` from [`2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md`](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md) §Results and `score-*.json` (`n=1` per cell; Haiku `medium` ran `~5 h` later).
+One run per row. The rows are the local model (Ornith) and Haiku at three effort levels; S, L and X are the four-, six- and seven-report sessions. Haiku at medium effort ran about five hours after the others.
 
-<!-- ledger: A3 -->
-| Arm | Content / docs | Wall | Generated (reasoning) | Peak context | Compaction | Facts exact / wrong line / fabricated | Needles | Exact paths (invented) | Run dirs | Peak VRAM MiB | Peak GTT MiB |
+<!-- ledger: A4 -->
+| Arm | Content / docs | Wall | Generated (reasoning) | Peak context | Compaction | Facts exact / wrong line / fabricated | Planted sentences found | Exact paths (invented) | Run dirs | Peak VRAM MiB | Peak GTT MiB |
 |---|---:|---:|---:|---:|---|---:|---:|---:|---:|---:|---:|
 | Ornith S | 27.0k / 4 | 170 s | 32,712 (28,919) | 64.4k | none | 20 / 0 / 0 | 4/4 | 7/15 (0) | 10/10 | 32,227 | 94 |
 | Ornith L (180k window) | 109.1k / 6 | 375 s | 63,130 (51,858) | 147.8k | at 147.6k | 30 / 0 / 0 | 7/8 | 20/45 (4) | 27/37 | 32,227 | 103 |
@@ -290,12 +434,12 @@ All `MEASURED` from [`2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.m
 | Haiku low S | 27.0k / 4 | 114 s | 13,660 | 93.6k | none | 20 / 0 / 0 | 4/4 | 15/15 (0) | 10/10 | n/a | n/a |
 | Haiku low L | 109.1k / 6 | 149 s | 25,374 | 199.5k | none | 30 malformed (30/30 first num on line) | 7/8 | 27/45 (0) | 26/37 | n/a | n/a |
 
-### Table A4 — Radiance 1.16.0 single-stream probe rows (`2026-11-04`)
+### A5. The speed probe, every request
 
-From [`ornith15-w4a8/results.jsonl`](https://github.com/dp-craft/r9700/blob/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl) (`kind=request`, `256` generated tokens each, `concurrency 1`, `unique` cold prompts). Prompt tokens, TTFT, and Total are `MEASURED`; client-clock rate columns (`prompt / ttft`, `(256 − 1) / (total − ttft)`) are `INFERRED` to match the reported table (`219.8 / 205.0 / 174.5` and `13,059 / 8,029 / 5,301` means).
+256 generated tokens each, one request at a time, cold prompts. The two rate columns are derived on the client clock: prompt tokens ÷ time to first token, and (256 − 1) ÷ (total − time to first token).
 
-<!-- ledger: A4 -->
-| Row label | Request | Prompt tokens | TTFT (s) | Total (s) | Prefill (tok/s, `INFERRED`) | Decode (tok/s, `INFERRED`) |
+<!-- ledger: A5 -->
+| Row label | Request | Prompt tokens | TTFT (s) | Total (s) | Prefill (tok/s, derived) | Decode (tok/s, derived) |
 |---|---:|---:|---:|---:|---:|---:|
 | `ornith15-w4a8-10000` | 0 | 10,158 | 0.775 | 1.912 | 13,107.1 | 224.27 |
 | `ornith15-w4a8-10000` | 1 | 10,158 | 0.7788 | 1.906 | 13,043.1 | 226.22 |
@@ -307,9 +451,9 @@ From [`ornith15-w4a8/results.jsonl`](https://github.com/dp-craft/r9700/blob/main
 | `ornith15-w4a8-100000` | 1 | 97,950 | 18.4511 | 20.067 | 5,308.6 | 157.81 |
 | `ornith15-w4a8-100000` | 2 | 97,949 | 18.4936 | 19.964 | 5,296.4 | 173.42 |
 
-## Appendix B — Server configuration, client flags, prompt rules, and probe values
+## Appendix B: configuration and commands
 
-**Native Radiance `1.16.0` launch flags (creator single-card config measured in the 2026-11-04 speed probe):**
+Radiance 1.16.0, the model creator's single-card configuration, as used for the speed probe:
 
 ```bash
 radiance --model /models/ornith-1.5-35b-a3b-w4a8.rad --host 127.0.0.1 --port 8000 \
@@ -318,68 +462,38 @@ radiance --model /models/ornith-1.5-35b-a3b-w4a8.rad --host 127.0.0.1 --port 800
   --temp 1.0 --top-p 0.95 --top-k 20 --presence-penalty 1.5
 ```
 
-**Starter wrapper flags (`ornith_rad_mtp.sh` at commit `5abbadd`, renamed `start_ornith_35b_vllm_rad.sh` on 2026-11-08; thinking-map change applied after the initial worker runs):**
+The default `--gpu-headroom-mib` is 96. With it the card had 113 MiB free at peak on the speed probe, and my browser and desktop shell crashed a few minutes later; I infer the cause from the timing. To leave the desktop more room, raise it, for example `--gpu-headroom-mib 2048`; I have booted with that value and not measured its effect on speed or capacity. For three parallel sessions I start the server with `--max-num-seqs 3`.
+
+Tool lists per kind of task, on top of `--permission-mode acceptEdits --strict-mcp-config --setting-sources "" --disable-slash-commands`:
 
 ```bash
---tp 1 --max-num-seqs 3 --max-model-len 262144 --kv-cache-dtype fp8 --gpu-headroom-mib 596 \
---num-speculative-tokens 3 --max-num-batched-tokens 2048 \
---temp 1.0 --top-p 0.95 --top-k 20 --presence-penalty 1.5 \
---chat-template-kwargs '{"enable_thinking":true}' --reasoning-effort-map none=high,minimal=high
+# reading: documents, logs, summaries (Claude Code's prompt alone)
+--tools "Read,Grep,Glob,Write" --allowedTools "Read,Grep,Glob,Write"
+# data: JSON questions, manifests (my prompt appended)
+--tools "Read,Grep,Glob,Write,Bash" --allowedTools "Read,Grep,Glob,Write,Bash(jq:*),Bash(python3:*)"
+# code: edits, fixes, tests (my prompt appended)
+--tools "Read,Grep,Glob,Write,Edit,Bash" \
+--allowedTools "Read,Grep,Glob,Write,Edit,Bash(python3 -m pytest:*),Bash(pytest:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(git diff:*),Bash(git status:*),Bash(ls:*)"
 ```
 
-**Clean Claude Code client flags for `read`-only extraction (2026-11-04 doc-analysis runs, cutting first prompt from `33,154` to `3,026` tokens):**
+`python3` on the data list can run anything, so use it only on material you trust. On the code list the model was denied 7 to 15 commands per session when writing code from a specification, mostly test-runner forms that are not on the list; run the tests yourself.
 
-```bash
-MAX_TURNS=80 CLAUDE_CODE_AUTO_COMPACT_WINDOW=220000 \
-  clients/local-agent/local-agent.sh "$(cat brief.txt)" \
-  --tools "Read,Grep,Glob,Write" --strict-mcp-config --setting-sources "" --disable-slash-commands
-# with CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 in LOCAL_AGENT_SETTINGS
-```
+The effort probe I kept, one prompt at temperature 0: the default and `reasoning_effort` none, minimal, high and xhigh each returned 71 prompt tokens, 591 generated tokens and 405 reasoning tokens. By then my starter script mapped none and minimal to high, so those two lines show the mapping and nothing about the values themselves. The identical counts for low, medium, high, xhigh and an invalid value come from an earlier probe that my report describes and whose output I did not keep. With `enable_thinking` false: 73, 26 and 0.
 
-**Worker profile tool flags (`ornith.sh`, adding `--permission-mode acceptEdits --strict-mcp-config --setting-sources "" --disable-slash-commands`):**
-- **`read` profile (default — documents, logs, summaries, classification; Claude Code prompt alone):**
-  ```bash
-  --tools "Read,Grep,Glob,Write" --allowedTools "Read,Grep,Glob,Write"
-  ```
-- **`data` profile (JSON/JSONL queries, manifest splits/sorts via `doc_apply.py` / `doc_check.py`; appends `dp`):**
-  ```bash
-  --tools "Read,Grep,Glob,Write,Bash" \
-  --allowedTools "Read,Grep,Glob,Write,Bash(jq:*),Bash(python3:*)"
-  ```
-- **`code` profile (edits, bug fixes, tests, specs inside target repo; appends `dp`):**
-  ```bash
-  --tools "Read,Grep,Glob,Write,Edit,Bash" \
-  --allowedTools "Read,Grep,Glob,Write,Edit,Bash(python3 -m pytest:*),Bash(pytest:*),Bash(npx vitest:*),Bash(npx tsc:*),Bash(git diff:*),Bash(git status:*),Bash(ls:*)"
-  ```
+## Glossary
 
-**Operational rules of the `dp` system prompt (`285` tokens, appended via `--append-system-prompt` on `data` and `code` only):**
-- *Adaptive mechanics tracing:* scale reasoning depth to task complexity; solve simple tasks directly, and for complex tasks trace concrete mechanics step-by-step across boundary/failure cases (empty, extreme, conflicting, aborted) and verify end-to-end continuity and operational behavior rather than surface checks.
-- *Priority:* accuracy, internal consistency, and completeness override brevity; keep solutions minimal without cutting verification depth; evaluate context verbatim without silent normalization; flag flawed premises, contradictions, or dead elements first; never truncate code, tables, or data with placeholders.
-- *Delivery:* zero filler; use the clearest structure; lead with the answer or artifact followed only by non-obvious constraints and causal reasoning; suppress all prose when strict format constraints apply.
-- *Ambiguity (minimize turns):* state uncertainties and root causes; state brief assumptions and solve minor gaps; rank options and immediately execute the optimal default when multiple viable paths exist; batch all critical clarifying questions at once if blocked.
+- **Mixture of experts (MoE):** a model whose layers hold many expert sub-networks and route each token through a few of them, here about 3 billion of 35 billion parameters.
+- **Draft head:** a small head inside the model that proposes the next few tokens, so the model checks several in one step.
+- **Compaction:** Claude Code summarising a session's context when it nears a set size.
+- **Manifest:** a list of line ranges and target files that the model writes and a script executes.
+- **Incident:** a problem a report records about its own runs: a crash, a fault, an interrupted, discarded, excluded or redone measurement. The graders counted these against the source.
+- **Planted test sentence:** a fictional sentence about such a problem that I added to a copy of a real report, to test recall against a known answer.
+- **GTT:** system memory the GPU driver maps in addition to the card's own memory.
 
-**Prompt and brief variant abbreviations across the worker campaigns:**
-- **`sa`:** replaces Claude Code's main session prompt with Claude Code's built-in subagent prompt (`~2,870` first-request tokens vs `3,062` baseline).
-- **`dps`:** `dp` plus a `60–111`-token profile-specific add-on (`read`, `data`, or `code`).
-- **`dpc` / `dpw`:** `code` test variants adding explicit allowed-command lists in the prompt (`dpc`) or widening the `code` allow-list (`dpw`: adds `npx --no-install`, `node_modules/.bin` runners, `node`, `python -m pytest`, `echo`, `head`, `tail`, `wc`).
-- **`dpr`, `gr`, `gr2`, `rd3s`, `rd4`, `rd5`:** early `buildcmp` incident-recall prompt variants (`dp` replacing rather than appending, grep-rule prompts, skeptical rereading `rd3s`, source-mapping `rd4`, draft-then-check `rd5`).
-- **`rr3` (4-rule document-processing prompt replacing Claude Code's prompt):** (1) *Meaning Over Keywords* (extract passive states, omissions, anomalies, caveats, not just active events), (2) *No Silent Drops / Borderline Bucket* (never drop unconfirmed or hedged items; label `Borderline / Suspected`), (3) *Peripheral Sweep* (scan footnotes, table notes, parenthetical asides, and final list items), (4) *Epistemic Fidelity* (keep exact certainty, causal links, and signs/polarities).
-- **`V5` / `V6`:** `docnotes` brief edits removing `"Think briefly."` (`V5`) and replacing step 2's `"real event in a run"` filter with checking every grep hit, footnote, table note, and caveat against the `INCIDENT` definition (`V6`).
+## Corrections
 
-**Thinking and effort verification probe (`thinking-verify.txt`, temp 0; model's `chat_template.jinja` checks `enable_thinking` only):**
-`default`, `reasoning_effort=none` (mapped), `minimal` (mapped), `high`, and `xhigh` all returned `prompt=71 gen=591 reasoning_tokens=405`; `enable_thinking=false` returned `prompt=73 gen=26 reasoning_tokens=0`.
+2026-12-03, before publication: my report of 2026-11-05 gives the median of the 15 time ratios as 3.9. Recomputed from the committed rows it is 3.66, the pair 38.7 s against 141.5 s, and this article uses the recomputed value. The same report made my system prompt the default for every kind of task after its repeats; my analysis by kind of task of 2026-11-06 limited it to data and code tasks, as described above.
 
-## Appendix C — Terms
+## Disclosure
 
-- **35B-A3B / MoE (mixture of experts):** A 35B-parameter model where only ~3B parameters are active per generated token.
-- **w4a8:** 4-bit quantized weights with 8-bit floating-point activations (`keptn/ornith-1.5-35b-a3b-w4a8`).
-- **MTP (`K=3`):** Multi-token prediction; the model's built-in head proposes 3 draft tokens per forward step for parallel verification.
-- **fp8 KV:** Key-value attention cache stored in 8-bit floating point (`--kv-cache-dtype fp8`).
-- **Compaction:** Claude Code's automatic context summarization when a session approaches its configured window threshold.
-- **Needle:** A fictional incident sentence injected into a benchmark copy of a real report to establish a lower bound on incident recall.
-- **Reasoning replay:** Resending prior turns' `<think>` tokens inside the conversation history on subsequent turns.
-- **GTT:** Graphics Translation Table; system RAM mapped by the GPU when VRAM saturates or via driver allocations.
-
----
-
-*Provenance.* Worker reports [`2026-11-04-2207`](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md), [`2026-11-05-0814`](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-05-0814-ornith-use-cases.md), [`2026-11-06-0930-ornith-manual`](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-06-0930-ornith-manual.md), [`2026-11-06-0930-haiku-manual`](https://github.com/dp-craft/r9700/blob/main/docs/findings/workers/2026-11-06-0930-haiku-manual.md), and [`2026-11-04-1746`](https://github.com/dp-craft/r9700/blob/main/docs/findings/radiance/2026-11-04-1746-ornith15-radiance-vs-sly-35b-27b.md); campaigns [`2026-11-04-2207-docanalysis-ornith-vs-haiku`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku) and [`2026-11-05-0320-ornith-usecases`](https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-05-0320-ornith-usecases). Local engine: `stilldeadcode/radiance:1.16.0` serving `keptn/ornith-1.5-35b-a3b-w4a8@cfed0f8f`.
+I bought the hardware myself and have no affiliation with AMD, Anthropic, the Radiance project or the model's publishers. The harnesses, scorers and conclusions are mine. An LLM agent (Claude) drafted this article from my committed reports and data; I edited it and I own the text.

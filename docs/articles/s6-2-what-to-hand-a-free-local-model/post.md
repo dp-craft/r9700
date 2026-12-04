@@ -1,21 +1,24 @@
-<!-- post · S6.2 · no image until G10 -->
+<!-- post · S6.2 -->
+My free local model cited 32 of 35 facts on the exact line across seven reports, and missed most of the problems those reports record.
 
-Handed seven reports at 117k tokens on one AMD R9700, a free local 35B-A3B put 32 of 35 facts on the exact cited line, zero fabricated.
+I wanted to know which Claude Code sub-tasks I can move from a paid helper, Claude Haiku, to an open 35B model on one Radeon AI PRO R9700. I expected size to decide. It did not.
 
-When a script, test suite, or grep checks the work, Ornith 1.5 (keptn/ornith-1.5-35b-a3b-w4a8) on native Radiance 1.16.0 matches Claude Haiku with zero API tokens and 3.66× faster median completion across 15 matched pairs (38.7 s vs 141.5 s on the median document split, remote latency included): JSON queries via jq or python3, code inventories, manifest splits with zero lost lines, edits, and unit tests.
+What decides is whether a script, a test or a grep can check the result.
 
-Ask it for judgement, exhaustive lists, prose paths, or retyping, and failures stay silent: table faults skipped, footnotes dropped, a conclusion sign flipped, truncated paths, or thinking loops. Effort flags do nothing; stripping tool bloat, adding a short task prompt only on data or code jobs, and batching one report per session decide the result.
+Questions over JSON, code inventories, tests, renames: the local model matched Haiku and usually finished sooner, with no API tokens. On facts with line citations it matched Haiku too, though Haiku was the faster one there.
 
-Caveat: mostly single runs (n=1) on repo reports and synthetic fixtures. Blind verdicts tied claude-haiku-5-5 across six reports at 14 of 18, yet Haiku high wins on completeness with fewer critical errors, fewer missed caveats, and real conflict checks. Route checkable work locally; keep lists, synthesis, and verdicts on Haiku high or human review.
+Complete lists, caveats in footnotes and side notes, conflicts between reports, verdicts: it wrote clean notes that left things out, and one note reversed the sign of a result. Nothing in the output said so.
 
-Setup: Ornith 1.5 on native Radiance 1.16.0 (MTP, fp8 KV, one 32 GB R9700), Claude Code headless.
+Two things I did not expect. The model's effort setting is connected to nothing. And what made it fast was not a cleverer brief alone: it was a shell with jq and python3, plus a brief that says which tool computes the answer.
 
-Full routing table and flags: https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/
+The caveat: most of this is one run per setting on my own reports. So I trust the direction, not the decimals, and the article says where the gap closed on a second grading pass.
 
-#LocalLLM #ROCm
+The routing rule, the figures and the commands: <ARTICLE-LINK>
+
+#LocalLLM #ClaudeCode
 
 ---
 
-**Image:** no image until G10 (F1 Unified Routing & Results Master Table: Job & Scope, Verdict as colour + symbol + word, Ornith 1.5 vs claude-haiku-5-5 evidence, Sample & Note; split across two 4:5 phone pages — Use locally / Review or Avoid — of at most 8 rows each).
+**Image:** Figure 1 (the routing rule), once the publish step renders the Mermaid block to a 1080×1350 PNG. Until then: no image. Figure 2 (`img/F2-2x.png`) is the fallback; it has no feed variant in `figures.json` yet.
 
-**Alt text:** Two-part routing table for Ornith 1.5 (keptn/ornith-1.5-35b-a3b-w4a8 on native Radiance 1.16.0) versus remote claude-haiku-5-5 on one AMD R9700 (mostly single runs, n=1): checkable work such as JSON queries, code inventories, manifest splits, unit tests, and line-cited fact pulls (32 of 35 exact at 117.3k tokens, zero fabricated) routes locally; exhaustive lists, footnoted caveats, prose retyping, and unreviewed verdicts stay on Haiku high or human review.
+**Alt text:** A decision path. A sub-task whose result a script, a test or a grep can check goes to the free local model, through a manifest if it would retype text, and the check is then run. A task nothing can check goes to Claude Haiku at high effort when it needs a complete list or a verdict, and otherwise to the local model, whose output I then read against the source.

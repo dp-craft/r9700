@@ -1,37 +1,47 @@
-# Figures — s6-2 "What to Hand a Free Local 35B Model, and What to Keep on Claude Haiku" (v2 rewrite 2026-12-02)
+# Figure manifest: S6.2, version 3 (rewrite 2026-12-03, revised 2026-12-04)
 
-Rules checked against plan §3 (C1–C20) and plan §4 (`### S6.2`). All paths verified on disk.
+Data figures are rendered by `bench/core/figures.py` from `figures.json` into `img/`; the diagram is a Mermaid block in `article.md`. Rendered and looked at on 2026-12-04.
 
-Neither worker campaign (`campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/`, `campaigns/workers/2026-11-05-0320-ornith-usecases/`) holds a `results.jsonl` or any committed SVG under `results/charts/` (plan §4 S6.2). Under plan §4 S6.2 (`Stays a table` / `Do not visualise`), everything stays a Markdown table: no `figures.json` is emitted because `bench/core/figures.py` lacks a table-to-SVG form (G10) and no chart should plot `n=1` worker arms as ranking bars, remote Haiku wall times as engine speed, three-depth speed (`10k/50k/100k`) as a curve (rule 16 requires ≥4 depths), or the derived `~100k` capacity ceiling as directly measured.
+Numbering changed in the revision, so that the reader sees Figures 1, 2 and 3 in order: the JSON bars are F2 (were F4), the decode strip is F3 (was F5), and the paired time figure that the tool cannot draw yet is F4 (was F3; it has no line in the article any more). The old F2, a left-to-right chain of eight boxes for the three days, was cut: at page width it rendered as a strip nobody could read, and a small scope table replaced it.
 
----
+## F1 — The routing rule (hero)
 
-## F1 — Hero: Unified Routing & Results Master Table (Screen 1)
+- **Status:** `ready` — Mermaid flowchart in `article.md`, directly under "The short version"; rendered to a PNG in the run's work dir with mermaid-cli 11 on 2026-12-04 and looked at: 11 nodes, top-down, about 770 px wide, every label readable.
+- **Question:** which kind of sub-task goes to the free local model, which stays on Claude Haiku, and what decides.
+- **Used in:** the first screen, as the hero figure. A candidate post image once the publish step renders Mermaid to PNG.
+- **Data:** none encoded. The leaf boxes name task kinds measured in `campaigns/workers/2026-11-05-0320-ornith-usecases` and `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku`.
+- **Form:** decision path, 11 nodes.
+- **Changed in the revision:** the second question on the right is now "Does it need a complete list or a verdict?" (it was "Will I review the draft?", which sent incident lists and verdicts to the local model for anyone willing to review, against the article's own warning). The draft leaf holds "Summaries, notes on one document", as the routing table does. "Code from a spec" left the leaves: tests can check it, so it sits on the left path, and the table carries its "draft only" status. The Haiku leaf says "Incident lists, footnotes, conflicts, verdicts", all measured at high effort; the complete class list of a big log was measured at the highest effort and is in the tables only.
+- **Phone variant:** the same block; top-down layout.
+- **Misreading risk:** it reads as a general rule. It is the rule for one model, one engine and mostly single runs; the caption and "What to run" say so.
 
-- **Status:** `gap` — G10 (decision needed on how decision tables become a post image: a `table_svg` helper in `bench/core/figures.py` / `bench/core/svgkit.py` or multi-page PDF document export; rendered inline as a Markdown table on Screen 1 of `article.md` under rule C17; `post.md` carries "no image until G10").
-- **Used in:** `article.md` Screen 1 (immediately after the 3-paragraph story intro and 2-line decoder legend); phone variant F1p for `post.md`.
-- **Data source:**
-  - `docs/findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md` (§Summary, §Results, §Blind quality grading) and `campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku/results/{S,L,X}/score-*.json`, `results/judge/{verdicts.json,pass2/verdicts.json}`;
-  - `docs/findings/workers/2026-11-05-0814-ornith-use-cases.md` (§Summary, §System prompt repeats) and `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/{summary.jsonl,arms-haiku/ledger.jsonl,review-incident-recall/README.md}`;
-  - `docs/findings/workers/2026-11-06-0930-ornith-manual.md` (§Strengths, §Weaknesses);
-  - `docs/findings/workers/2026-11-06-0930-haiku-manual.md` (§Strengths, including `CORRECTED 2026-11-23` log score `16, 16 and 21 of 21`).
-- **Form:** Unified 5-column decision & results table (C19): `Job & Scope` | `Verdict` (colour + symbol + word: `✓ Use`, `⚠ Review` / `⚠ Draft only`, `✕ Avoid`) | `keptn/ornith-1.5-35b-a3b-w4a8 (Radiance 1.16.0)` | `claude-haiku-5-5 (max / high)` | `Sample & Note`. Never colour-only verdicts (C10); sample sizes (`n=1`–`n=3`) stated in every row (C19).
-- **Takeaway title (C1):** `"Routing Claude Code Sub-Tasks Between Local Ornith 1.5 on One AMD R9700 and Remote Claude Haiku (mostly n=1)"`.
-- **Annotations:** `n` per cell (`n=1` vs `n=3` separated cleanly, including `n=1` on the first 6 incident-recall prompt variants and `n=3` on `V2`/`V5`/`V6` retests); both the 4-report verdict gap (`8/12, 9/12` vs `12/12, 11/12`) and the 6-report pass-2 tie (`13 → 14` vs `16 → 14` of `18`) displayed together so neither overstates the verdict result; explicit incident denominators (`19/32 missed`).
-- **Phone variant (F1p):** if rendered via G10, split at ≤8 rows per 4:5 page (`1080×1350` opaque light PNG via `bench/core/svg2png.py`, C12–C13): Page 1 = `✓ Use` rows (6 rows), Page 2 = `⚠ Review` and `✕ Avoid` rows (5 rows), footer pinning `keptn/ornith-1.5-35b-a3b-w4a8 · native Radiance 1.16.0 · AMD R9700 · mostly n=1`.
-- **Alt text:** Two-part routing table for Ornith 1.5 (`keptn/ornith-1.5-35b-a3b-w4a8` on native `Radiance 1.16.0`) versus remote `claude-haiku-5-5` on one AMD R9700 (mostly single runs, n=1): checkable work such as JSON queries, code inventories, manifest splits, unit tests, and line-cited fact pulls (32 of 35 exact at 117.3k tokens, zero fabricated) routes locally; exhaustive lists, footnoted caveats, prose retyping, and unreviewed verdicts stay on Haiku `high` or human review.
-- **Main misreading risks:** (1) green `✓ Use` rows read as a general model ranking over `n=1` cells (`n` stated in every row and in legend); (2) 4-report verdict row read as "loses on all verdicts" (6-report pass-2 tie placed immediately beside it); (3) `Ornith 1.5` confused with `Ornith-1.0-35B` (full checkpoint and engine named in column header and Screen 1).
+## F2 — With a shell and a brief that names the tool, the same JSON questions took 17 s, not 65
 
----
+- **Status:** `ready` — rendered to `img/F2.svg` and `img/F2-2x.png`, looked at: two-line title, four row labels that each name the brief and the shell state, both value columns, the footer; nothing overlaps. The repeated series label under each row is gone (`short_labels` maps the one series to an empty text).
+- **Question:** what changes the local model's session time on one task.
+- **Used in:** the section on reasoning and tools.
+- **Data:** `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl`, rows with `task=json`, `size=S`, `preset=P0`, grouped by `brief` (V0, V1, V2, V3); fields `wall_s` and `gen` (× 0.001); statistic: mean of the single row per brief.
+- **Form:** `paired_bars`, two panels (session time, generated tokens in thousands), one series.
+- **Phone variant:** none specified; the article PNG reads at phone width.
+- **Misreading risk:** the last row changes two things, the tool list (a shell with `jq` and `python3`) and the brief. The first three sessions had no shell. The row labels, the subtitle, the footer and the caption say so, and the table under the figure separates the two effects. One run per bar.
+- **What the figure cannot show:** the task-only brief with a shell allowed (`json.S.V0.P0.bdata`, 37.6 s, 4,620 generated tokens). That session is committed as one `result.json` under `arms/` and as a row of `inputs/2026-11-05-0320-ornith-usecases/prompts.md`, not as a row of a JSONL file, and the tool reads JSONL rows only. NEW (optional): commit the prompt-test rows as a JSONL file under `results/`, or let `figures.py` read per-session `result.json` files; then this figure can carry a fifth row.
 
-## F2 — Optional: Ornith 1.5 vs Haiku max per-use-case comparison
+## F3 — One session decodes at about 220 tok/s at 10k context and 175 at 100k
 
-- **Status:** `gap` — NEW: commit unified worker score + cost rows (`results.jsonl`) across `2026-11-04-2207` and `2026-11-05-0320` (replacing ad-hoc `summary.jsonl` + `arms-haiku/ledger.jsonl` + per-task folders that store Haiku scores only in report tables), and teach `bench/core/figures.py` / `bench/core/report.py` / `bench/quality/make_charts.py` to ingest worker task comparisons; not embedded in v1 (plan §4 S6.2: "Until then, no chart").
-- **Used in:** optional future Results chart if multi-rep worker rows are collected and committed; omitted in v1 per plan §4 S6.2.
-- **Data source:** `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl` (`arm`, `task`, `size`, `brief`, `preset`, `score`, `wall_s`) and `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl` (`arm`, `duration_ms`, `subagent_tokens`; note `ledger.jsonl` lacks Haiku scores today).
-- **Form:** paired zero-based horizontal bars (`paired_bars`) on a shared `0–1.0` task-score axis (with per-rep dots where `n ≥ 3`, C5), never a wall-time comparison framed as engine speed.
-- **Takeaway title (C1):** `"Script-verified worker tasks match Haiku at 1.0, while completeness and path tasks fall behind (Ornith 1.5 on Radiance 1.16.0 vs Haiku max)"`.
-- **Annotations:** mark `n=1` vs `n=3` rows explicitly; annotate the `0.05` tie band.
-- **Phone variant:** not planned (F1 remains the post hero).
-- **Alt text:** Pending committed unified `results.jsonl` rows and multi-rep runs; not rendered in v1.
-- **Main misreading risks:** `n=1` bars read as statistical ranking; remote Haiku API wall time read as inference speed.
+- **Status:** `ready` — rendered to `img/F3.svg` and `img/F3-2x.png`, looked at: nine hollow dots, three mean ticks, values in the right column, the footer says the rates are derived from the request times and names the power cap; the tool's generic key line is gone.
+- **Question:** how fast is the local model for one session, and how much does depth cost.
+- **Used in:** the section on speed and capacity.
+- **Data:** `campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl`, `kind=request`, labels `ornith15-w4a8-{10000,50000,100000}`; derived series `client_decode`, mean of 3 requests per depth.
+- **Form:** `dot_strip`, axis 140 to 240 tok/s (not zero-based; the caption says so).
+- **Phone variant:** none specified.
+- **Misreading risk:** three depths read as a trend line. No fit is drawn, and the footer and caption say why.
+
+## F4 — Session time per task, local model against Haiku, 15 pairs
+
+- **Status:** `gap` — NEW: `bench/core/figures.py` needs (1) a metric and scale per series (the local rows store `wall_s` in seconds, the Haiku rows `duration_ms`), and (2) an x that pairs the rows of two files by a shared task key taken from a named field (`arm` minus its `.P0` / `.haiku` suffix), since these rows have no `label`. Alternatively the campaign commits one paired rows file (`task`, `engine`, `wall_s`, `score`), which the existing `dumbbell_pair` or `paired_bars` form could read as it is.
+- **Question:** on which tasks is the local model faster, and by how much.
+- **Used in:** nowhere yet. The article has no placeholder line for it (removed in the revision at the owner's request); the values are in the story table (10 pairs, with both scores) and in Appendix A1 (all 15).
+- **Data:** `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl` (`wall_s`, `.P0` rows) and `campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl` (`duration_ms`); one run per bar.
+- **Form:** `dumbbell_pair` on a log axis, or `paired_bars`, 15 rows sorted by ratio.
+- **Phone variant:** the 7 checkable tasks only.
+- **Misreading risk:** Haiku's time includes API latency and its highest effort setting; it is not engine speed.
