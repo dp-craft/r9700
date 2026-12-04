@@ -16,7 +16,7 @@ The catch: the fastest weight format is the least faithful 4-bit one I measured,
 
 The fast end: Qwen3.8-27B in MXFP4 on the Sly vLLM image with a DFlash2 drafter, one request at a time, a power-capped card with my desktop on it, mean of two cold requests.
 
-<ARTICLE-LINK>
+https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/
 
 #LocalLLM #ROCm #vLLM
 

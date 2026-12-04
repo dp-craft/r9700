@@ -98,6 +98,10 @@ In September the next model generation arrived, Qwen3.8-27B, and I went looking 
 
 The exponent summarises a four-point fit; closer to zero is better. The decline is a step at 32,768 tokens (hipfire's dispatch ceiling), so read the exponent as a description of this range, not as a rate law. Each fit runs over four depths from 18K to 73K. Note the second row: the 8-bit KV penalty again, now as a steeper slope.
 
+![Four lines of prefill speed against conversation depth on log axes, 18K to 73K tokens. The two llama.cpp lines, each drawn between its two printed depths, sit highest and fall gently, the 8-bit KV line faster than the 16-bit one. The two hipfire lines start together at about half of llama.cpp's speed and separate after 18K: at its defaults hipfire falls steeply between 37K and 55K, with the two override settings it falls less.](img/F8.svg)
+
+> **Figure 8.** Prompt-reading speed of hipfire and llama.cpp against depth, from the September report's tables. Both hipfire lines start at about half of llama.cpp's speed and fall faster; at its defaults the fall is steepest in the middle of the range. The llama.cpp lines only join the two depths the report prints, so the table above carries their slopes.
+
 Two more findings ended it. hipfire keeps the cache of one conversation only: with two agents taking turns, adding 400 characters to one of them cost 52 s, the same as its cold first turn. And 7 of 19 boots without a draft head hung on a GPU memory fault while the server's health endpoint went on answering `ok`.
 
 **Stock vLLM** (0.29.0, installed on the host) failed differently. Its default attention backend was unusable at depth on this model. The alternative backend, Triton attention, decoded at 14 tok/s at 32K and read the prompt at 222 tok/s. One such request with a 2,048-token answer took about 292 s; llama.cpp did the same request in about 110 s.
@@ -209,14 +213,11 @@ The review is a whole agent session with tool calls, measured as the median of t
 
 *So is the fast setup the one to run?*
 
-That depends on a number I only measured in November: how far each 4-bit format drifts from the 8-bit reference model. I compared next-token probabilities on 128 prompts, mostly code. Lower is closer:
+That depends on a number I only measured in November: how far each 4-bit format drifts from the 8-bit reference model. I compared next-token probabilities on 128 prompts, mostly code, as a KL divergence. Lower is closer:
 
-| Weight format | Engine | KL divergence | Top-token agreement |
-|---|---|---:|---:|
-| Q6_K GGUF (6-bit, for scale) | llama.cpp | 0.0045 | 99.0% |
-| IQ4R-L-V4 | native Radiance | 0.0079 | 98.7% |
-| UD-Q4_K_XL GGUF | llama.cpp | 0.0164 | 98.1% |
-| MXFP4, six runs | Sly vLLM and native Radiance | 0.056 to 0.066 | 95.3 to 96.1% |
+![Eleven runs, one dot each with its 95% interval, on a KL divergence axis. The Q8_0 repeat sits at 0.0018, UD-Q6_K at 0.0045, IQ4R-L-V4 on Radiance at 0.0079 and the two UD-Q4_K_XL runs at 0.0164 and 0.0172. The six MXFP4 runs, from two publishers on two engines, sit between 0.0562 and 0.0662, with intervals from 0.0389 to 0.0878.](img/F9.svg)
+
+> **Figure 9.** How far each run's next-token probabilities sit from the 8-bit reference. The 6-bit Q6_K file is there for scale; the RedHat runs without a version ran on Sly 1.11, and "full head" keeps the output layer at full precision. Every MXFP4 interval sits clear of every GGUF and Radiance 4-bit interval. Top-token agreement per run is in Appendix C.
 
 IQ4R-L-V4 is the native Radiance engine's own 4-bit format. Its file is the closest 4-bit model I have, and MXFP4 sits 7 to 8 times further out.
 
@@ -270,7 +271,7 @@ Whatever you run, three habits carry over:
 
 - **The same model across the whole path.** July is Qwen3.6-27B, September onward is Qwen3.8-27B. I never ran the new model on the July build or the old one on vLLM, so the first two comparison rows mix model, format, engine and drafter.
 - **Anything past 145K on the final setup.** The window is 262K. A fill test on the earlier image reached 169K tokens with flat memory, but I have no speed curve there.
-- **Task quality across weight formats.** The fidelity table is a distance on short prompts. Whether MXFP4 writes worse code than the Radiance format is not answered.
+- **Task quality across weight formats.** The fidelity figure is a distance on short prompts. Whether MXFP4 writes worse code than the Radiance format is not answered.
 - **A depth curve for the faithful setup.** Radiance has one point at 98K, from two requests of a pilot. Its newer version is unmeasured at depth.
 - **More than one request at a time.** All probes are single requests, two or three per depth, and with a drafter two requests of the same shape can differ by a fifth. I run two sequences daily; that load is not in these numbers.
 
@@ -307,7 +308,7 @@ I reserve the right to be wrong on the KV thread: only the July pair is a contro
 
 ## Reproduce
 
-The repository is [dp-craft/r9700](https://github.com/dp-craft/r9700); it is not public yet. Each stage has a campaign folder with the request rows, and Appendix B lists them with the launch configuration. The projects: [llama.cpp](https://github.com/ggml-org/llama.cpp), [Sly vLLM](https://github.com/slybase/vllm-sly-radiance), [native Radiance](https://codeberg.org/StillDeadcode/radiance); the models are on Hugging Face under the ids in the setup table.
+The repository is [dp-craft/r9700](https://github.com/dp-craft/r9700). Each stage has a campaign folder with the request rows, and Appendix B lists them with the launch configuration. The projects: [llama.cpp](https://github.com/ggml-org/llama.cpp), [Sly vLLM](https://github.com/slybase/vllm-sly-radiance), [native Radiance](https://codeberg.org/StillDeadcode/radiance); the models are on Hugging Face under the ids in the setup table.
 
 The July server without my wrapper, on a Vulkan build of llama.cpp `b9950`:
 
@@ -523,4 +524,4 @@ None yet.
 
 ## Disclosure
 
-I bought the card myself and have no affiliation with AMD, the llama.cpp, hipfire, vLLM or Radiance projects, the image maintainers or any model publisher. The measurements, the analysis and the conclusions are mine. An LLM agent drafted this text from my own measurement reports; I edited it and I own every claim in it. The repository linked under Reproduce holds the data and is not public yet.
+I bought the card myself and have no affiliation with AMD, the llama.cpp, hipfire, vLLM or Radiance projects, the image maintainers or any model publisher. The measurements, the analysis and the conclusions are mine. An LLM agent drafted this text from my own measurement reports; I edited it and I own every claim in it. The repository linked under Reproduce holds the data.

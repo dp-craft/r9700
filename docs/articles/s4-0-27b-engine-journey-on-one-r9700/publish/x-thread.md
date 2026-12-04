@@ -1,28 +1,38 @@
-# X (Twitter) Thread — S4.0
+# X thread: S4.0 (version 3)
 
-Every post verified ≤280 characters.
+Five posts, each at most 280 characters as X counts them (a link counts as 23). Attach `img/F1-feed-1080x1350.png` to post 1, with the alt text from `post.md`. No hashtags, no thread emoji. Post them as one thread, replies in order.
 
-## Post 1 (248 chars)
-Moving a dense 27B coding agent from 27.8 to 80.5 tok/s on one 32 GB AMD R9700 took Qwen3.6 -> 3.8, DFlash2 drafting, and four stages across six runtimes (llama.cpp, hipfire, host vLLM, vllm-radiance, Sly vLLM, native Radiance).
+## Post 1 (252 characters)
 
-What broke at each step:
+One AMD Radeon AI PRO R9700 now serves a dense 27B coding model at about 80 tok/s decode with 145K tokens of context. In July, on llama.cpp, I had 28 tok/s at 32K.
 
-## Post 2 (268 chars)
-July (llama.cpp Vulkan b9950, Qwen3.6-27B): same-file MTP doubled 32K decode (27.8 -> 55.2 tok/s) and prefix reuse cut 32K TTFT 13.7× (42.66 -> 3.12 s).
+Qwen3.8-27B in MXFP4 on the Sly vLLM image with a drafter model, one request at a time.
 
-Sept (Qwen3.8-27B): hipfire hit a 73K prefill cliff + 37% GPU hangs; vllm-radiance proved flat decode to 98K.
+Image: `img/F1-feed-1080x1350.png`. Alt text: Line chart of decode speed against prompt size on one AMD Radeon AI PRO R9700. July, Qwen3.6-27B on llama.cpp without a draft head: 29.8 tokens per second at 8K falling to 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with its draft head: 67.4 at 8K falling to 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model: 100.2 at 10K and 80.5 at 145K.
 
-## Post 3 (267 chars)
-Oct (Sly vLLM + ROCm 10.1): MXFP4 + fp8 KV + DFlash2 hit 80.5 tok/s decode and 2,125 tok/s prefill at 145K.
+## Post 2 (271 characters)
 
-Two fixes made it usable:
-- HIP_FORCE_DEV_KERNARG=0 stopped bit-44 PCIe BAR memory faults.
-- CACTUS_DELTA=0 stopped loops (2.4× faster blind review wall time).
+What paid: a drafter model, 3.8 to 5.3 times the decode of the same server without it, and, as I read it, kernels that run the 4-bit weights on the card's 8-bit matrix units.
 
-## Post 4 (244 chars)
-Open Nov tradeoff: MXFP4 carries 7.1×-8.3× higher KL divergence than IQ4R-L-V4 on native Radiance (0.056-0.066 vs 0.0079).
+What lost: hipfire and stock vLLM. Their fast paths did not cover this model's attention shape.
 
-Full report, tables, exact flags, and raw data:
+## Post 3 (267 characters)
+
+Two things a short test got wrong.
+
+The first vLLM build lost to llama.cpp at 8K; the curves crossed near 38K.
+
+A relaxed draft-acceptance setting was 65% faster per token, and a real code review took 2.4 times as long. Half the output was the model repeating itself.
+
+## Post 4 (260 characters)
+
+The catch: every MXFP4 run sits 7 to 8 times further from the 8-bit reference (KL divergence, 128 prompts) than IQ4R-L-V4 on native Radiance, the closest 4-bit file I have.
+
+No coding-task comparison across formats yet. Single requests, two or three per depth.
+
+## Post 5 (233 characters)
+
+Setup: vllm-sly-radiance:1.9.1-rocm10.1, RedHatAI/Qwen3.8-27B-MXFP4, DFlash2 drafter with 7 draft tokens, fp8 KV, RADIANCE_CACTUS_DELTA=0, 210 W cap.
+
+Every request row, the launch config and what I got wrong:
 https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/
-
-#LocalLLM

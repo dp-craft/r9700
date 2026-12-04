@@ -1,8 +1,8 @@
 # Figures: s4-0 "A 27B coding model on one AMD card" (version 3, rewrite 2026-12-03/04, revise 2026-12-04)
 
-Seven figures in the article: five data figures drawn by `bench/core/figures.py` from `figures.json`, and two Mermaid
-diagrams in `article.md`. Figure n in the article is block F n here, and data figure F n is `img/F<n>.svg`. Two more
-blocks (F8, F9) are gaps: the article carries a small table where the tool cannot draw from committed rows. The
+Nine figures in the article: seven data figures drawn by `bench/core/figures.py` from `figures.json`, and two Mermaid
+diagrams in `article.md`. Figure n in the article is block F n here, and data figure F n is `img/F<n>.svg`. F8 and F9
+were gaps until 2026-12-04 and are drawn now (see their blocks). The
 manifest of version 2 (four gap figures, nothing drawn) is in git
 (`git show HEAD:docs/articles/s4-0-27b-engine-journey-on-one-r9700/figures.md`).
 
@@ -143,26 +143,43 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
 - **Misreading risk:** R² 0.92 on four points is a description, not a law; nothing is projected beyond 145K. The
   dip at 50K is acceptance on one reply pair, said in the text.
 
-## F8 — hipfire prefill against depth (small table in the story)
+## F8 — hipfire reads prompts at half llama.cpp's speed at 18K, and falls further behind with depth
 
-- **Status:** `gap` — NEW: `figures.py` input from a report table or from probe rows without a `label` (a `lines` figure of four series over 18K to 73K with fits). Rechecked 2026-12-04: the committed hipfire files under `campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation/results/` hold `meta`/`warmup`/`run`/`summary` rows with no label and no per-depth medians, so even a plain line (no fit) has no input.
+- **Status:** `ready` — `img/F8.svg`, `img/F8-2x.png` (drawn 2026-12-04 after `figures.py` learned the `md_table`
+  source; earlier status `gap`).
 - **Question:** how fast does each engine's prompt reading fall between 18K and 73K?
-- **Used:** September section, as a four-row table (engine, prefill at 18K, at 73K, fitted exponent); the full rows
-  are in Appendix A2.
-- **Data:** `docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md` §3.1 and §3.2 (medians of five runs,
-  exponents with R²). The depth rows of that evaluation are not committed as labelled request rows in a results file
-  the figure tool reads.
-- **Misreading risk:** the llama.cpp rows have two printed depths in the report (the fit has four); the table says
-  the fit range.
+- **Used:** September section, under the four-row table (engine, prefill at 18K, at 73K, fitted exponent), which
+  stays: the figure prints no values and has no fit, so the table carries the numbers and all four exponents.
+- **Data:** `docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md`, read with the `md_table` source:
+  §3.1 table 0 (hipfire `default` and `with both flags` at 18k/37k/55k/73k, melted to one row per depth) and §3.2
+  table 0 (llama.cpp f16 KV and q8_0 KV, columns `@18k` and `@73k`). Statistic: `mean` over the one row of each
+  series and depth, i.e. the report's printed value (the report calls the 73k cells medians of five runs). The
+  per-depth rows of the evaluation are not committed as labelled results rows, which the footer says.
+- **Form:** `lines`, log x and log y, `values: "none"` (`"ends"` collides at 18K, where the hipfire pair is 469 and
+  468.6 and the llama.cpp pair 901 and 853). End labels carry the series names. **No fit drawn:** a fit over the
+  printed values at the header depths gives −0.79 (R² 0.93) and −1.30 (R² 0.96), against the report's −0.797 and
+  −1.324 on its real depths, which the article prints; drawing both would put two exponents for one curve in front
+  of the reader. The llama.cpp series have two points, so the tool refuses a fit there anyway.
+- **Phone variant:** none (not a post image).
+- **Seen in the PNG:** four lines legible, end labels clear of each other, the two hipfire lines start on one point
+  and separate; the y axis runs to 10, leaving empty space under the lines; footer on three lines.
+- **Misreading risk:** the llama.cpp lines are straight segments between two printed depths, not measured shapes
+  (footer and caption say so); the depths are the report's rounded column headers.
 
-## F9 — KL distance of each 4-bit format from the 8-bit reference (small table in the story, campaign chart in Appendix C)
+## F9 — Every MXFP4 run sits 7 to 8 times further from the reference than the closest 4-bit file
 
-- **Status:** `gap` — NEW: `figures.py` reading the per-run score files (`kldf2-*.json`, multi-line JSON) for a dot with interval over a categorical axis, or a title and label override in `bench/perf/kld_charts.py`. Rechecked 2026-12-04: `figures.py` reads JSONL line by line, and the KL values exist only in the pretty-printed `kldf2-*.json` files and the appendix table, so a `dot_strip` or `paired_bars` of the fidelity trade (the reader's issue 15) cannot be drawn without a tool change.
+- **Status:** `ready` — `img/F9.svg`, `img/F9-2x.png` (drawn 2026-12-04 after `figures.py` learned whole-file JSON
+  sources with a glob and the `dot_strip` interval; earlier status `gap`).
 - **Question:** how far is each weight format from the reference, and is the engine or the format the cause?
-- **Used:** fidelity section as a four-row table; Appendix C embeds the committed campaign chart
-  `campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/charts/kld-scorecard.svg` with a caption that explains its
-  run codes, and a table of 11 runs.
-- **Data:** `campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/appendix.md`, tables K1 and K2.
-- **Why not in the story:** the committed chart carries my internal run letters and a fixed title, so it is not a
-  reader figure; it was looked at (rendered to PNG in the work dir) and is fine as an appendix reference.
-- **Misreading risk:** KL distance read as task quality (the text says it is not).
+- **Used:** fidelity section, replacing the four-row table there. Appendix C keeps the 11-run table (with top-token
+  agreement) and the committed campaign chart.
+- **Data:** `campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-*/kld-forced-final.d/kldf2-*.json` (15
+  files, hashed in `img/sources.json`), run name from the file name, rows `kind=kld_forced`; field
+  `kl_nats_per_tok` with the stored interval `ci95_nats.0`–`ci95_nats.1` (cluster bootstrap by prompt, B = 2000).
+  Statistic: `mean` of the one row per run (the stored score). Runs drawn: q8f, q6k, c, q4kxl, q4kxlf16, dfh, b, a,
+  d0, d, d181 (the Appendix C rows, in its order); not drawn: bf, d0f, q6kf16, e.
+- **Form:** `dot_strip`, one dot per run with whiskers for the 95% interval, value and interval in the right column.
+- **Phone variant:** none (not a post image).
+- **Seen in the PNG:** eleven labelled rows, intervals readable, the gap between the GGUF/Radiance group and the
+  MXFP4 group obvious, no overlap; the mean tick sits on the dot (one row per run).
+- **Misreading risk:** KL distance read as task quality (the text says it is not); "full head" needs the caption.

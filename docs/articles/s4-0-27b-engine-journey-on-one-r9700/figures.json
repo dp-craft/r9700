@@ -6,7 +6,59 @@
     "sep_vllm": "campaigns/perf/2026-09-12-1844-vllm-window-budgets/results/2026-09-12-1943-vllm-bigwindow-depthcurve/radiance-ctx114688-mtp3-kvauto/results.jsonl",
     "sly_df": "campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth/results/results.jsonl",
     "sly_mtp": "campaigns/perf/2026-10-30-2240-vllm-redhat-sly191-d0-mtp-depth/results/results.jsonl",
-    "sly_ar": "campaigns/perf/2026-10-30-1932-vllm-redhat-sly191-depth/results/results.jsonl"
+    "sly_ar": "campaigns/perf/2026-10-30-1932-vllm-redhat-sly191-depth/results/results.jsonl",
+    "kld": {
+      "glob": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-*/kld-forced-final.d/kldf2-*.json",
+      "format": "json",
+      "keys": {
+        "run": {
+          "file": "name",
+          "regex": "^kldf2-(.+)\\.json$"
+        }
+      }
+    },
+    "hip31": {
+      "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+      "format": "md_table",
+      "provenance": "MEASURED",
+      "heading": "3.1 The prefill blocker, and the fix",
+      "table": 0,
+      "melt": {
+        "columns": [
+          "18k",
+          "37k",
+          "55k",
+          "73k"
+        ],
+        "name": "depth",
+        "value": "prefill_tok_s"
+      },
+      "keys": {
+        "label": {
+          "field": "depth"
+        }
+      }
+    },
+    "hip32": {
+      "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+      "format": "md_table",
+      "provenance": "MEASURED",
+      "heading": "3.2 It still loses to llama.cpp, and by how much",
+      "table": 0,
+      "melt": {
+        "columns": [
+          "@18k",
+          "@73k"
+        ],
+        "name": "depth",
+        "value": "prefill_tok_s"
+      },
+      "keys": {
+        "label": {
+          "field": "depth"
+        }
+      }
+    }
   },
   "rounding": "half_up",
   "figures": [
@@ -542,6 +594,171 @@
             "50000": "73.7",
             "100000": "73.0",
             "150000": "68.0"
+          }
+        }
+      }
+    },
+    {
+      "id": "F8",
+      "form": "lines",
+      "preset": "article",
+      "article_png": true,
+      "x_scale": "log",
+      "title": "hipfire reads prompts at half llama.cpp's speed at 18K, and falls further behind with depth",
+      "subtitle": "Qwen3.8-27B prefill against conversation depth, both axes log · values as the September report's tables print them",
+      "footer": "hipfire final analysis 2026-09-10, tables of §3.1 and §3.2 (the per-depth rows are not committed) · llama.cpp: the report prints 2 of its 4 depths, so its lines are straight segments",
+      "alt": "Four lines of prefill speed against conversation depth on log axes, 18K to 73K tokens. The two llama.cpp lines, each drawn between its two printed depths, sit highest and fall gently, the 8-bit KV line faster than the 16-bit one. The two hipfire lines start together at about half of llama.cpp's speed and separate after 18K: at its defaults hipfire falls steeply between 37K and 55K, with the two override settings it falls less.",
+      "x": {
+        "from_label": "(\\d+)k$",
+        "name": "conversation depth (tokens)",
+        "fmt": "{:.0f}K"
+      },
+      "series": [
+        {
+          "name": "llama.cpp, 16-bit KV",
+          "source": "hip32",
+          "where": {
+            "arm": "llama.cpp f16 KV"
+          },
+          "color": "accent1"
+        },
+        {
+          "name": "llama.cpp, 8-bit KV",
+          "source": "hip32",
+          "where": {
+            "arm": "llama.cpp q8_0 KV"
+          },
+          "color": "accent2"
+        },
+        {
+          "name": "hipfire, two overrides",
+          "source": "hip31",
+          "where": {
+            "27B prefill, tok/s": "with both flags"
+          },
+          "color": "accent3"
+        },
+        {
+          "name": "hipfire, defaults",
+          "source": "hip31",
+          "where": {
+            "27B prefill, tok/s": "default"
+          },
+          "color": "accent6"
+        }
+      ],
+      "panels": [
+        {
+          "metric": "prefill_tok_s",
+          "stat": "mean",
+          "fmt": "{:g}",
+          "unit": "tok/s",
+          "label": "prefill",
+          "y_scale": "log",
+          "values": "none"
+        }
+      ],
+      "expect": {
+        "prefill_tok_s": {
+          "llama.cpp, 16-bit KV": {
+            "18": "901",
+            "73": "594"
+          },
+          "llama.cpp, 8-bit KV": {
+            "18": "853",
+            "73": "424"
+          },
+          "hipfire, two overrides": {
+            "18": "468.6",
+            "37": "326.4",
+            "55": "231.6",
+            "73": "146.7"
+          },
+          "hipfire, defaults": {
+            "18": "469",
+            "37": "260.5",
+            "55": "108.7",
+            "73": "80.5"
+          }
+        }
+      }
+    },
+    {
+      "id": "F9",
+      "form": "dot_strip",
+      "preset": "article",
+      "article_png": true,
+      "title": "Every MXFP4 run sits 7 to 8 times further from the reference than the closest 4-bit file",
+      "subtitle": "KL divergence per token against the Q8_0 GGUF, 128 prompts, lower is closer · whiskers: 95% interval",
+      "footer": "campaign 2026-11-09-1825-27b-arms-kld · cluster bootstrap by prompt, 2,000 resamples · the Q8_0 repeat shows the noise floor",
+      "alt": "Eleven runs, one dot each with its 95% interval, on a KL divergence axis. The Q8_0 repeat sits at 0.0018, UD-Q6_K at 0.0045, IQ4R-L-V4 on Radiance at 0.0079 and the two UD-Q4_K_XL runs at 0.0164 and 0.0172. The six MXFP4 runs, from two publishers on two engines, sit between 0.0562 and 0.0662, with intervals from 0.0389 to 0.0878.",
+      "where": {
+        "kind": "kld_forced"
+      },
+      "x": {
+        "group": "run",
+        "name": "run",
+        "values": [
+          "q8f",
+          "q6k",
+          "c",
+          "q4kxl",
+          "q4kxlf16",
+          "dfh",
+          "b",
+          "a",
+          "d0",
+          "d",
+          "d181"
+        ],
+        "labels": {
+          "q8f": "Q8_0 repeat (noise floor)",
+          "q6k": "UD-Q6_K, llama.cpp",
+          "c": "IQ4R-L-V4, Radiance 1.17",
+          "q4kxl": "UD-Q4_K_XL, llama.cpp",
+          "q4kxlf16": "UD-Q4_K_XL, 16-bit KV",
+          "dfh": "MXFP4 RedHat, full head",
+          "b": "MXFP4 Quark, Radiance 1.17",
+          "a": "MXFP4 Quark, Radiance 1.11",
+          "d0": "MXFP4 RedHat, no drafter",
+          "d": "MXFP4 RedHat, drafter",
+          "d181": "MXFP4 RedHat, Sly 1.8.1"
+        }
+      },
+      "series": [
+        {
+          "name": "KL",
+          "source": "kld",
+          "color": "accent1"
+        }
+      ],
+      "panels": [
+        {
+          "metric": "kl_nats_per_tok",
+          "stat": "mean",
+          "reps": "dots",
+          "fmt": "{:.4f}",
+          "label": "KL divergence, nats per token",
+          "interval": {
+            "lo": "ci95_nats.0",
+            "hi": "ci95_nats.1"
+          }
+        }
+      ],
+      "expect": {
+        "kl_nats_per_tok": {
+          "KL": {
+            "q8f": "0.0018 (0.0007–0.0033)",
+            "q6k": "0.0045 (0.0030–0.0063)",
+            "c": "0.0079 (0.0055–0.0107)",
+            "q4kxl": "0.0164 (0.0095–0.0251)",
+            "q4kxlf16": "0.0172 (0.0098–0.0266)",
+            "dfh": "0.0562 (0.0389–0.0757)",
+            "b": "0.0575 (0.0424–0.0745)",
+            "a": "0.0598 (0.0430–0.0791)",
+            "d0": "0.0607 (0.0433–0.0803)",
+            "d": "0.0638 (0.0461–0.0839)",
+            "d181": "0.0662 (0.0476–0.0878)"
           }
         }
       }

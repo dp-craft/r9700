@@ -6,9 +6,9 @@ One folder per article (`docs/articles/<id>-<slug>/`): `article.md` (meta block 
 
 | id | title | version | updated | published | words body / appendices / post | figures ready / tool-run / gap | owner items | check |
 |---|---|---|---|---|---|---|---|---|
-| S4.0 | [A 27B coding model on one AMD card: 80 tok/s at 145K tokens of context](s4-0-27b-engine-journey-on-one-r9700/article.md) | 3 | 2026-12-04 | none | 5464 / 3139 / 270 | 7 / 0 / 2 | 0 | ok |
+| S4.0 | [A 27B coding model on one AMD card: 80 tok/s at 145K tokens of context](s4-0-27b-engine-journey-on-one-r9700/article.md) | 3 | 2026-12-04 | none | 5652 / 3134 / 270 | 9 / 0 / 0 | 0 | ok |
 | S5.4 | [One vLLM flag took a 35B MoE from 16.6 to 110.2 tok/s at 10k context](s5-4-one-vllm-flag-moe-decode-gap/article.md) | 3 | 2026-12-03 | none | 3740 / 2167 / 244 | 7 / 0 / 0 | 0 | ok |
-| S6.2 | [Free local model: 32 of 35 facts cited exactly, 19 of 32 recorded problems missed](s6-2-what-to-hand-a-free-local-model/article.md) | 3 | 2026-12-04 | none | 5027 / 3489 / 236 | 3 / 0 / 1 | 0 | ok |
+| S6.2 | [Free local model: 32 of 35 facts cited exactly, 19 of 32 recorded problems missed](s6-2-what-to-hand-a-free-local-model/article.md) | 3 | 2026-12-04 | none | 5047 / 3489 / 236 | 4 / 0 / 0 | 0 | ok |
 
 ## Legacy (flat files, published before the folder layout)
 

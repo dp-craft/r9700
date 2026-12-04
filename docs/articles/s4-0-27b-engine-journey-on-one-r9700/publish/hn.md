@@ -1,14 +1,13 @@
-# Hacker News Submission Card — S4.0
+# Hacker News submission card: S4.0 (version 3)
 
-- **Submission type:** Normal link submission (NEVER "Show HN" — Show HN is for runnable tools/demos, not articles).
+- **Submission type:** a normal link submission. Never "Show HN": that is for things people can run or try, not for
+  articles.
 - **URL:** `https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/`
-- **Title (plain, factual, no exclamation marks or editorializing):**
-  `Four stages across six runtimes: dense 27B serving on one 32 GB AMD R9700`
+- **Title** (the article's own title, 70 characters, under HN's 80; no editorializing):
+  `A 27B coding model on one AMD card: 80 tok/s at 145K tokens of context`
 
-## Optional Author Comment (post only if submitting directly)
+## Optional author comment (only if I submit it myself)
 
-This documents five months of serving dense 27B coding models (`Qwen3.6-27B` in July, `Qwen3.8-27B` in Sept–Nov) on a single self-purchased AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`, 32 GB) across `llama.cpp`, `hipfire`, host `vLLM`, `vllm-radiance`, `Sly vLLM`, and native `Radiance`.
+This is five months of serving a dense 27B coding model on one self-purchased AMD Radeon AI PRO R9700 (32 GB, gfx1201), across llama.cpp, hipfire, stock vLLM, a vLLM build with Radiance kernels, the Sly vLLM image and the native Radiance engine. Where I ended: Qwen3.8-27B in MXFP4 on the Sly image with a separate drafter model, one request at a time, about 80 tok/s decode and about 2,100 tok/s prompt reading at 145K tokens; the gain came from the drafter and from kernels that run the 4-bit weights on the card's 8-bit matrix units, not from tuning.
 
-The biggest practical surprises were not raw peak tok/s: `HIP_FORCE_DEV_KERNARG=0` stopped random bit-44 PCIe BAR `HSA_STATUS_ERROR_MEMORY_FAULT` hangs (`3/3` clean Claude Code sessions on kernel `7.0.0-34`), and turning off lossy Cactus speculative acceptance (`CACTUS_DELTA=0`) dropped raw tok/s from 92.0 to 55.8 yet made blind multi-turn code reviews 2.4× faster in wall time (5,337 → 2,182 s) by eliminating repetition loops.
-
-Main open caveats: `Sly 1.9.1` is measured through `145K` (not yet `145K–262K` or `MAXSEQS=2` at depth), late-November `Sly 1.14.1` and `Radiance 2.3.0` numbers are `n=1` capped-clock smokes, and `MXFP4` vs `IQ4R-L-V4` has a 7.1×–8.3× KL divergence gap (`0.056–0.066` vs `0.0079`) without an end-to-end coding eval yet. All raw campaign rows and launch scripts are in `dp-craft/r9700`.
+The biggest caveat: every MXFP4 run sits 7 to 8 times further from the 8-bit reference model than the closest 4-bit file I measured (KL divergence on 128 short prompts), and I have not compared the formats on coding tasks. The rates are single requests, two or three per depth, and with a drafter two identical requests can differ by a fifth. Every request row and launch config is in the public repo (https://github.com/dp-craft/r9700); if you know why the llama.cpp decode fell with depth while the vLLM build stayed flat, I would like to hear it.

@@ -1,21 +1,157 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "8dc38b170cb5c137331ca6a0df9e8f301369a202",
-  "dirty": false,
+  "git_rev": "5327b72f409b1107b91b2f44049ff1f305142846",
+  "dirty": true,
   "python": "3.14.4"
  },
  "spec": {
   "path": "docs/articles/s4-0-27b-engine-journey-on-one-r9700/figures.json",
-  "sha256": "d9eb8a1af840733ff6b47d3575f82c79cf069eb13105e5dd3c7245b2f430a225"
+  "sha256": "d6338bf5c295143ef3edb0ebac4f7c4ac319aa6dc101c2b6a684b41514c9317c"
  },
  "draft": false,
  "inputs": [
+  {
+   "id": "hip31",
+   "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+   "sha256": "ea2030fd4751a206fcdc41bf4622b1f49d6bcfd93dc41f4eee83d9bdc977c26f",
+   "git": "tracked",
+   "format": "md_table",
+   "heading": "3.1 The prefill blocker, and the fix",
+   "table": 0,
+   "provenance": "MEASURED",
+   "melt": {
+    "columns": [
+     "18k",
+     "37k",
+     "55k",
+     "73k"
+    ],
+    "name": "depth",
+    "value": "prefill_tok_s"
+   },
+   "keys": {
+    "label": {
+     "field": "depth"
+    }
+   }
+  },
+  {
+   "id": "hip32",
+   "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+   "sha256": "ea2030fd4751a206fcdc41bf4622b1f49d6bcfd93dc41f4eee83d9bdc977c26f",
+   "git": "tracked",
+   "format": "md_table",
+   "heading": "3.2 It still loses to llama.cpp, and by how much",
+   "table": 0,
+   "provenance": "MEASURED",
+   "melt": {
+    "columns": [
+     "@18k",
+     "@73k"
+    ],
+    "name": "depth",
+    "value": "prefill_tok_s"
+   },
+   "keys": {
+    "label": {
+     "field": "depth"
+    }
+   }
+  },
   {
    "id": "jul",
    "path": "campaigns/perf/2026-07-13-0733-27b-serving-substrate/results/results.jsonl",
    "sha256": "04d09f68d1059643908a7f45b4f2d9444e5cd6d9cf6b9f0ab2f7fa966f93ec8b",
    "git": "tracked"
+  },
+  {
+   "id": "kld",
+   "glob": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-*/kld-forced-final.d/kldf2-*.json",
+   "format": "json",
+   "files": [
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-a.json",
+     "sha256": "49630003375eda3817fb1041ddfae22a33a806f720569fc24e746926f7534832",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-b.json",
+     "sha256": "5f0b0ddd4e82c8d040a36a2d57ae97a77f77436d1e4f85cbf70ae1f63aaaa865",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-bf.json",
+     "sha256": "3e86a5a21083427810b346bdbbf50665d026d413767d84d35153dc14861ee714",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-c.json",
+     "sha256": "cf33bad101e89d6023813b9944bd8e4dfbd993b42dc9e205dad2c817fd94d4f7",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-d.json",
+     "sha256": "2da4243dfbfe96ac24c2a0f6431013ac3d17c5400d0abfc1404379b82a8c05fd",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-d0.json",
+     "sha256": "08d63b7d5e8bf7a98713c809bc7be0f00e055d01922a54cf0422a6050b41d248",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-d0f.json",
+     "sha256": "3e91b02601b8b972d6bc4c8d83b28114e774d1b78f08caa3b112bcd7e1053b27",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-dfh.json",
+     "sha256": "3abf934a08c6d814286ad43a297a53c324ec1e13f8e58688744ecf5ebdfe83df",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-e.json",
+     "sha256": "a37eed1ccea4483a2941cad4ac7f958c1945617fe2284be438909412d4e09684",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-q4kxl.json",
+     "sha256": "eb4e625c7c865bca1d1cb5aaeb0445618d2d1724f262398cf44ab9b9964747ea",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-20261112-093746/kld-forced-final.d/kldf2-q8f.json",
+     "sha256": "7ff5f6d36c14c652caf218906b90ff143da59dc741eea3ae50f8e9c93205980e",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-r2-20261112-200238/kld-forced-final.d/kldf2-d181.json",
+     "sha256": "58493e9e928fd1b44a6d3982c6fad73d0c01f046b4302ef7e735aebb6a5e1725",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-r3-20261113-090142/kld-forced-final.d/kldf2-q4kxlf16.json",
+     "sha256": "1b09da8bf4133c595e1d73e2661aa40d977d7532835f0b7efc306a8f8f571964",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-r3-20261113-090142/kld-forced-final.d/kldf2-q6k.json",
+     "sha256": "ebdb6074a4b969f084bd9312d62b72a3d588c32f1902a6833b7b28d10fe73236",
+     "git": "tracked"
+    },
+    {
+     "path": "campaigns/perf/2026-11-09-1825-27b-arms-kld/results/forced-r3-20261113-090142/kld-forced-final.d/kldf2-q6kf16.json",
+     "sha256": "6d048390593a32585161a9364f82b0544c20246a045b408a3964d3b6a53042b7",
+     "git": "tracked"
+    }
+   ],
+   "keys": {
+    "run": {
+     "file": "name",
+     "regex": "^kldf2-(.+)\\.json$"
+    }
+   }
   },
   {
    "id": "sep_lcpp",
@@ -104,6 +240,26 @@
   {
    "path": "F7-table.md",
    "sha256": "2789f7c2c05b032341a9138266ddecfa1d9139b2850dcfe251e643689f1e8a20"
+  },
+  {
+   "path": "F8.svg",
+   "sha256": "4865cb3497fb4db3c53eb5d11adc11c69a390adb3694ffc01eb6b2b111578840",
+   "preset": "article",
+   "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
+  },
+  {
+   "path": "F8-table.md",
+   "sha256": "9649ce52c0c6da94d9e7453860b8b723f1395b64e8a9d27ef2ba50a875050914"
+  },
+  {
+   "path": "F9.svg",
+   "sha256": "8f9e8d5d55f76c01f5465e38a8368a73d5ef3de381172d29d9c004af1abb2a15",
+   "preset": "article",
+   "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
+  },
+  {
+   "path": "F9-table.md",
+   "sha256": "dc57e1191ade86d7807045a929cfec1572ef1496b68c89ea205494c3e2686e58"
   }
  ],
  "png": [
@@ -261,6 +417,62 @@
    "png_size": [
     1280,
     1534
+   ],
+   "scale": 2.0,
+   "target": null,
+   "theme": "light",
+   "margin_px": 28,
+   "surface": "#fcfcfb",
+   "chrome": "/usr/bin/google-chrome-stable",
+   "chrome_version": "Google Chrome 158.0.8127.36",
+   "font": "Noto Sans",
+   "font_file": "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+   "font_system_ui": "Noto Sans",
+   "fontconfig": "fontconfig version 2.17.1",
+   "pil": "12.1.1"
+  },
+  {
+   "tool": "bench/core/svg2png.py",
+   "svg": "F8.svg",
+   "png": "F8-2x.png",
+   "svg_sha256": "4865cb3497fb4db3c53eb5d11adc11c69a390adb3694ffc01eb6b2b111578840",
+   "png_sha256": "192a440d086869f8f17adc31302a21703192232ae3eadd33ba610b6219be25ab",
+   "png_bytes": 148095,
+   "svg_size": [
+    640,
+    511
+   ],
+   "png_size": [
+    1280,
+    1022
+   ],
+   "scale": 2.0,
+   "target": null,
+   "theme": "light",
+   "margin_px": 28,
+   "surface": "#fcfcfb",
+   "chrome": "/usr/bin/google-chrome-stable",
+   "chrome_version": "Google Chrome 158.0.8127.36",
+   "font": "Noto Sans",
+   "font_file": "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+   "font_system_ui": "Noto Sans",
+   "fontconfig": "fontconfig version 2.17.1",
+   "pil": "12.1.1"
+  },
+  {
+   "tool": "bench/core/svg2png.py",
+   "svg": "F9.svg",
+   "png": "F9-2x.png",
+   "svg_sha256": "8f9e8d5d55f76c01f5465e38a8368a73d5ef3de381172d29d9c004af1abb2a15",
+   "png_sha256": "1fdfd55ae2109352b45d1e7e4662ec0c3a0040884bb0b713731cdfdb5faf893b",
+   "png_bytes": 219277,
+   "svg_size": [
+    640,
+    527
+   ],
+   "png_size": [
+    1280,
+    1054
    ],
    "scale": 2.0,
    "target": null,
