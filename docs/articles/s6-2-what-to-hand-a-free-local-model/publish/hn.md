@@ -1,14 +1,14 @@
-# Hacker News Submission Card — S6.2
+# Hacker News submission card: S6.2 (version 3)
 
-- **Submission type:** Normal link submission (NEVER "Show HN" — Show HN is for runnable tools/demos, not articles).
+- **Submission type:** a normal link submission. Never "Show HN": that is for things people can run or try, not for
+  articles.
 - **URL:** `https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/`
-- **Title (plain, factual, no exclamation marks or editorializing):**
-  `What to hand a free local 35B-A3B worker, and what to keep on Claude Haiku`
+- **Title** (the article's own title is 81 characters, one over HN's 80; this drops its first word and changes
+  nothing else, 76 characters, no editorializing):
+  `Local model: 32 of 35 facts cited exactly, 19 of 32 recorded problems missed`
 
-## Optional Author Comment (post only if submitting directly)
+## Optional author comment (only if I submit it myself)
 
-We ran 67 finished standalone worker sessions and 9 multi-report extraction runs pairing Claude Code with a free local 35B-A3B (`keptn/ornith-1.5-35b-a3b-w4a8` on native `Radiance 1.16.0`, single self-purchased 32 GB AMD R9700) against remote `claude-haiku-5-5`.
+I wanted to know which Claude Code sub-tasks I can move from Claude Haiku to an open model on my own card: Ornith 1.5 (keptn/ornith-1.5-35b-a3b-w4a8, a 35B mixture-of-experts model with about 3B active) on the Radiance engine, one self-purchased AMD Radeon AI PRO R9700. Both ran as headless Claude Code sessions with the same written brief; on the single tasks a scorer written before the runs did the grading. Where a script, a test or a grep can check the result, the local model was level with Haiku on 12 of the 15 tasks both finished, and on every one of the 15 it finished sooner. Where nothing checks the answer, its notes left out caveats and conflicts without any sign in the output.
 
-The clean dividing line turned out to be checkability rather than model size: on tasks verified by a script, test suite, or grep (`jq`/`python3` JSON queries to 130.5k tokens, code inventories to 87.5k, manifest-driven file splits with 0/6 line loss, unit tests killing 16/16 mutants, and line-cited fact pulls), local Ornith matched Haiku max at 0 API tokens and 3.66× faster median completion across 15 matched pairs (API latency included). On exhaustive lists, table-buried or footnoted caveats, prose retyping, and unreviewed verdicts, failures were silent (0 fabricated numbers, yet 19/32 missed incidents, 0/3 footnoted exclusions, and 3 critical errors across 6 deep notes).
-
-Main caveat: most arms are `n=1` at temperature 1.0 on synthetic and repo-report fixtures, and Ornith 1.5 has no end-to-end TypeScript coding-quality eval yet. All 102 raw rows, tool flags, and prompt rules are in the article and public repo (`dp-craft/r9700`).
+The biggest caveat: most settings ran once at temperature 1.0, on my own reports and small synthetic coding tasks, and Haiku's times include API latency at its highest effort setting, so they say what I wait for, not which engine is faster. Every session row, the scorers and the commands are in the public repo (https://github.com/dp-craft/r9700). If you have found a prompt or brief that makes a reasoning model list caveats that sit in footnotes, I would like to hear what worked.

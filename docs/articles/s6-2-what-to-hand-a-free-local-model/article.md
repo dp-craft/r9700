@@ -61,32 +61,23 @@ The work took three days. This is what ran:
 
 I started with the jobs where a right answer can be verified by a machine. For each one I wrote a scorer first: a script that compares the output with a known answer, runs the tests, or counts lost lines.
 
-The table shows ten of the 15 tasks both models finished, one session per model on the same input. Both got full marks on the first seven rows; on the last three Haiku scored higher.
+Both models finished 15 tasks, one session per model on the same input. On 10 of them both got full marks, and on two more the scores were within 0.05 of each other, so they were level on 12 of 15 (every score: Appendix A1).
 
-| Job | Local score | Haiku score | Local time (s) | Haiku time (s) |
-|---|---:|---:|---:|---:|
-| Questions over JSON, computed with a script | 1.0 | 1.0 | 17.3 | 67.8 |
-| Inventory of a Python code base | 1.0 | 1.0 | 10.0 | 65.7 |
-| Split a document through a manifest | 1.0 | 1.0 | 38.7 | 141.5 |
-| Write tests for given code | 1.0 | 1.0 | 40.5 | 515.2 |
-| Rename across a small repository | 1.0 | 1.0 | 44.8 | 174.4 |
-| Fix a clearly described bug | 1.0 | 1.0 | 14.3 | 109.9 |
-| Summary in a fixed form | 1.0 | 1.0 | 18.7 | 149.5 |
-| Every error class in an 18k-token log | 0.897 | 1.0 | 61.1 | 325.5 |
-| Every error class in a 340k-token log | 0.798 | 1.0 | 137.8 | 186.6 |
-| Bug reports sorted by kind, severity and file | 0.579 | 0.706 | 759.2 | 949.9 |
-
-Of the other five pairs, three also scored 1.0 on both sides and two were within 0.05 of each other, so the scores were level on 12 of 15 (all pairs: Appendix A1). On the other three the job asked for a complete list: every error class in a log, every file path in a bug report.
+On the other three Haiku scored higher, and each of those jobs asked for a complete list: every error class in an 18k-token log and in a 340k-token log, every file path in the larger set of bug reports.
 
 Each of those three gaps is one run and smaller than the spread I saw between repeats of one brief. I count them because the repeats and a second input size point the same way: on the large log the local model listed every error class in only one of three runs. That weakness comes back below.
 
 Size did little harm on the checkable jobs. The JSON score stayed at 1.0 all the way to 131k tokens of input, and the code inventory scored 0.995 at 88k. The tests it wrote caught all 16 deliberately broken versions of the code.
 
-On time, Haiku took between 1.1 and 12.7 times as long across the 15 pairs. The middle pair is the document split in the table, 38.7 s against 141.5 s, about 3.7 times.
+On time the local model was ahead on every one of the 15.
+
+![Fifteen rows, one per task, each with a hollow dot for the local model's session time and a solid dot for Haiku's, sorted by how many times longer Haiku took. The ratio runs from 1.06 on grouping documents by type (178.3 seconds against 188.4) to 12.72 on writing tests (40.5 against 515.2). The middle row, splitting a document through a manifest, is 38.7 against 141.5 seconds, 3.66 times. In order between them: sorting sections into files 124.5 against 143.3; sorting 33k tokens of bug reports 759.2 against 949.9; error classes in a 340k-token log 137.8 against 186.6; sorting 9k tokens of bug reports 228.7 against 386.6; code from a spec 163.1 against 400.5; a summary of a 55k-token document 50.8 against 178.4; then after the middle row a rename across a repository 44.8 against 174.4; JSON questions with a script 17.3 against 67.8; error classes in an 18k-token log 61.1 against 325.5; a Python code inventory 10.0 against 65.7; a clear bug fix 14.3 against 109.9; a summary of a 6k-token document 18.7 against 149.5. Haiku took longer on every task.](img/F2.svg)
+
+> **Figure 2.** One task per row, hollow dot the local model, solid dot Haiku, sorted by how many times longer Haiku took. Haiku's time includes the trip to the API and its highest effort setting, so read it as my wait, not as engine speed.
 
 *Is that a fair race?*
 
-Not quite. Haiku's time includes the trip to the API, and I ran it at its highest effort setting. The comparison says what I wait for and pay for, not which engine is faster.
+Not quite. The API trip and the highest effort setting both sit on Haiku's side of every row, so the figure says what I wait for and pay for, not which engine is faster.
 
 The result that surprised me most came from the first day. I gave the local model seven reports in one session, 117k tokens of text, and asked for facts with the line each one stands on. It put 32 of 35 on the exact line. The other three were composite values, a pair of numbers written as one, not misplaced numbers. It invented none.
 
@@ -100,9 +91,9 @@ The local model thinks before it answers, and it thinks a lot. In the multi-repo
 
 So the fast session is the one where a tool does the exact work and the model only decides. I asked the same questions over the same 8k tokens of JSON in four sessions. The first three had no shell, so the model had to count by reasoning; they took 48 to 89 s. The fourth could run `jq` and `python3`, and its brief said to compute with them: 17 s, at the same score.
 
-![Horizontal bars for four sessions that answered the same questions over 8k tokens of JSON, all with full marks. Three sessions had no shell. Their session times: 64.9 seconds with the task only, 48.0 with added rules, 88.6 with an added self-check. The fourth session could run jq and python3 and its brief said to compute with them: 17.3 seconds. Generated tokens, in thousands, in the same order: 13.4, 11.4, 18.6 and 3.4.](img/F2.svg)
+![Horizontal bars for four sessions that answered the same questions over 8k tokens of JSON, all with full marks. Three sessions had no shell. Their session times: 64.9 seconds with the task only, 48.0 with added rules, 88.6 with an added self-check. The fourth session could run jq and python3 and its brief said to compute with them: 17.3 seconds. Generated tokens, in thousands, in the same order: 13.4, 11.4, 18.6 and 3.4.](img/F3.svg)
 
-> **Figure 2.** One JSON task, four sessions, one run each. Time follows the tokens the model generates: added rules took somewhat less and the self-check more, one run each; a shell with a brief that names the tool cost far less. The last row changes two things at once, so the figure cannot say which did the work; the table below can.
+> **Figure 3.** One JSON task, four sessions, one run each. Time follows the tokens the model generates: added rules took somewhat less and the self-check more, one run each; a shell with a brief that names the tool cost far less. The last row changes two things at once, so the figure cannot say which did the work; the table below can.
 
 I first read that figure as a lesson about wording. That was wrong: the fourth session also has a different tool list. In a later round I gave the plain task-only brief a shell, and the model scripted the work by itself.
 
@@ -186,9 +177,9 @@ A second change is not settled: one report per session for notes. One Haiku grad
 
 How fast is free? I measured the engine alone, with cold prompts at three context depths.
 
-![Dot plot of nine requests of Ornith 1.5 on native Radiance 1.16.0 at 10k, 50k and 100k tokens of context, on an axis from 140 to 240 tokens per second. The means are 219.8, 205.0 and 174.5 tokens per second.](img/F3.svg)
+![Dot plot of nine requests of Ornith 1.5 on native Radiance 1.16.0 at 10k, 50k and 100k tokens of context, on an axis from 140 to 240 tokens per second. The means are 219.8, 205.0 and 174.5 tokens per second.](img/F4.svg)
 
-> **Figure 3.** Decode speed of the local model, every request and the mean per depth; the axis starts at 140, not zero. The rates are computed from measured request times, and three depths are not enough to fit a curve.
+> **Figure 4.** Decode speed of the local model, every request and the mean per depth; the axis starts at 140, not zero. The rates are computed from measured request times, and three depths are not enough to fit a curve.
 
 Decode falls from about 220 tok/s at 10k tokens of context to about 175 at 100k. The wait before the first token grows much faster, from 0.78 s to 18.5 s for a cold prompt. In a real session most of the prompt is cached from the turn before, a pattern I did not measure here.
 
@@ -282,7 +273,7 @@ What is still missing for me: a coding-quality score for this model on real test
 
 **The multi-report sessions.** Four, six and seven of my own benchmark reports in one session (27k, 109k and 117k tokens), with fictional test sentences planted in copies of the reports. The six-report local session ran with a compaction window I set too low by mistake; I keep it as data on compaction and do not use it for capacity. The grading table compares the largest session each model ran: the seven-report session for the local model, of which the graders scored six notes, and the six-report session for Haiku, which did not run the seven. The grading files I kept do not say whether the graders counted planted test sentences among the incidents a note listed; if they did, the share of real incidents the local model missed is higher than 19 of 32, not lower.
 
-**Provenance.** Every number is measured on this machine, or logged from the remote sessions, unless the text calls it derived, an estimate or inferred. Derived values are sums, ratios and shares computed from the measured rows: the 15-pair totals and ratios, the count of level pairs, the reasoning shares, the 32 incidents (13 listed plus 19 missed), the 8 of 11 self-check sessions, and the decode rates in Figure 3, which I compute from request times (the engine's own counters give 219.9, 205.4 and 175.2 tok/s). The session-size advice is an estimate.
+**Provenance.** Every number is measured on this machine, or logged from the remote sessions, unless the text calls it derived, an estimate or inferred. Derived values are sums, ratios and shares computed from the measured rows: the 15-pair totals and ratios, the count of level pairs, the reasoning shares, the 32 incidents (13 listed plus 19 missed), the 8 of 11 self-check sessions, and the decode rates in Figure 4, which I compute from request times (the engine's own counters give 219.9, 205.4 and 175.2 tok/s). The session-size advice is an estimate.
 
 **Memory.** Sampled VRAM peaked at 32,059 to 32,531 MiB of 32,624 across the 67 task sessions, with 127 to 300 MiB of shared system memory (GTT) and no growth, so nothing spilled. The prompt repeats, three sessions in parallel under my starter script, peaked at 29,239 to 29,914 MiB.
 

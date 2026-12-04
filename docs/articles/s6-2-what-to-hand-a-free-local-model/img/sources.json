@@ -1,16 +1,48 @@
 {
  "tool": {
   "name": "bench/core/figures.py",
-  "git_rev": "62f39699d4955bd2f8183da24807a168284ca3b2",
-  "dirty": false,
+  "git_rev": "5327b72f409b1107b91b2f44049ff1f305142846",
+  "dirty": true,
   "python": "3.14.4"
  },
  "spec": {
   "path": "docs/articles/s6-2-what-to-hand-a-free-local-model/figures.json",
-  "sha256": "684e4ad6ea59d3c27de2da96001a1bac32a7b9fa2a9222dfff911f55d74c97b1"
+  "sha256": "d9b2f64d8c677873778ddf40e29cab462154379fe5405145abfa9291367b9f42"
  },
  "draft": false,
  "inputs": [
+  {
+   "id": "haiku",
+   "path": "campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/arms-haiku/ledger.jsonl",
+   "sha256": "01c368bbb8f5e7101b21f1903a3a5284ba088584a92593a8a05c3c1109a91fd4",
+   "git": "tracked",
+   "format": "jsonl",
+   "keys": {
+    "pair": {
+     "field": "arm",
+     "regex": "^(.+)\\.haiku$"
+    },
+    "label": {
+     "field": "arm"
+    }
+   }
+  },
+  {
+   "id": "local",
+   "path": "campaigns/workers/2026-11-05-0320-ornith-usecases/results/2026-11-05-0320-ornith-usecases/summary.jsonl",
+   "sha256": "e0a1ebad8e6af797c61615ed1ae99a9b9bd42e68e8afaea19df38d14ac1abbf8",
+   "git": "tracked",
+   "format": "jsonl",
+   "keys": {
+    "pair": {
+     "field": "arm",
+     "regex": "^(.+)\\.P0$"
+    },
+    "label": {
+     "field": "arm"
+    }
+   }
+  },
   {
    "id": "orn",
    "path": "campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly/results/2026-11-04-1730-ornith15-w4a8-radiance/ornith15-w4a8/results.jsonl",
@@ -27,22 +59,32 @@
  "outputs": [
   {
    "path": "F2.svg",
-   "sha256": "7045ff30fcd195d989b75fbe94866f506d7194361d3f4d143b2f130bcaffe275",
+   "sha256": "908add32e75a87c25ea743d8c9f3bc80ff164c35942686a94a66b222c77e737a",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F2-table.md",
-   "sha256": "d3dd6585c8fd596cd21f43b5b4007dbc9cc086aa9d2ab7adc38e30342ba65a67"
+   "sha256": "5a5d5756ec6cc98a9cb5cbb1f6d559299939bab5b594d188221cb1e9cad54a62"
   },
   {
    "path": "F3.svg",
-   "sha256": "ac0a0cd9495bfdcfdb927e6a8f6d11e7b50fd6f16a110fdfaa17c630da0ef8c5",
+   "sha256": "3eed2c862249cded7d4face395dd61640ac40334e61b4f377dc22f5241145c2e",
    "preset": "article",
    "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
   },
   {
    "path": "F3-table.md",
+   "sha256": "d3dd6585c8fd596cd21f43b5b4007dbc9cc086aa9d2ab7adc38e30342ba65a67"
+  },
+  {
+   "path": "F4.svg",
+   "sha256": "09bf19a5f95f011ac8e9eae05e5f5e17169173e8518e37aba62b160676891cb9",
+   "preset": "article",
+   "font": "'Noto Sans',system-ui,-apple-system,'Segoe UI',sans-serif"
+  },
+  {
+   "path": "F4-table.md",
    "sha256": "df4825e3f74ac256b25fb62a3a414e97f6a3d66fc998aa31d76cd6428bd68b2e"
   }
  ],
@@ -51,7 +93,35 @@
    "tool": "bench/core/svg2png.py",
    "svg": "F2.svg",
    "png": "F2-2x.png",
-   "svg_sha256": "7045ff30fcd195d989b75fbe94866f506d7194361d3f4d143b2f130bcaffe275",
+   "svg_sha256": "908add32e75a87c25ea743d8c9f3bc80ff164c35942686a94a66b222c77e737a",
+   "png_sha256": "44364890849a9126baa405451c88206df781c39f782149a6851a35358db51d3c",
+   "png_bytes": 263848,
+   "svg_size": [
+    640,
+    747
+   ],
+   "png_size": [
+    1280,
+    1494
+   ],
+   "scale": 2.0,
+   "target": null,
+   "theme": "light",
+   "margin_px": 28,
+   "surface": "#fcfcfb",
+   "chrome": "/usr/bin/google-chrome-stable",
+   "chrome_version": "Google Chrome 158.0.8127.36",
+   "font": "Noto Sans",
+   "font_file": "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+   "font_system_ui": "Noto Sans",
+   "fontconfig": "fontconfig version 2.17.1",
+   "pil": "12.1.1"
+  },
+  {
+   "tool": "bench/core/svg2png.py",
+   "svg": "F3.svg",
+   "png": "F3-2x.png",
+   "svg_sha256": "3eed2c862249cded7d4face395dd61640ac40334e61b4f377dc22f5241145c2e",
    "png_sha256": "662e0ceab822c4d51772d0a5820271996ba703ef1311acf9aa0b14b5dda3ab67",
    "png_bytes": 133781,
    "svg_size": [
@@ -77,9 +147,9 @@
   },
   {
    "tool": "bench/core/svg2png.py",
-   "svg": "F3.svg",
-   "png": "F3-2x.png",
-   "svg_sha256": "ac0a0cd9495bfdcfdb927e6a8f6d11e7b50fd6f16a110fdfaa17c630da0ef8c5",
+   "svg": "F4.svg",
+   "png": "F4-2x.png",
+   "svg_sha256": "09bf19a5f95f011ac8e9eae05e5f5e17169173e8518e37aba62b160676891cb9",
    "png_sha256": "f43fcbea7510389779cf76cba5f4bb5de7f17907a333ce726352c61893eacac8",
    "png_bytes": 101696,
    "svg_size": [

@@ -13,12 +13,12 @@ Two things I did not expect. The model's effort setting is connected to nothing.
 
 The caveat: most of this is one run per setting on my own reports. So I trust the direction, not the decimals, and the article says where the gap closed on a second grading pass.
 
-The routing rule, the figures and the commands: <ARTICLE-LINK>
+The routing rule, the figures and the commands: https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/
 
 #LocalLLM #ClaudeCode
 
 ---
 
-**Image:** Figure 1 (the routing rule), once the publish step renders the Mermaid block to a 1080×1350 PNG. Until then: no image. Figure 2 (`img/F2-2x.png`) is the fallback; it has no feed variant in `figures.json` yet.
+**Image:** `publish/img/M1-feed-1080x1350.png` (Figure 1, the routing rule: the Mermaid block rendered to `publish/img/M1.svg`, padded to 4:5 and rasterised with `bench/core/svg2png.py`, 2026-12-04).
 
 **Alt text:** A decision path. A sub-task whose result a script, a test or a grep can check goes to the free local model, through a manifest if it would retype text, and the check is then run. A task nothing can check goes to Claude Haiku at high effort when it needs a complete list or a verdict, and otherwise to the local model, whose output I then read against the source.

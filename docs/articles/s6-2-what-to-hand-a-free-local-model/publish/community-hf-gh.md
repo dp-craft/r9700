@@ -1,19 +1,86 @@
-# Hugging Face / GitHub Discussions Note — S6.2
+# Community note: S6.2 (version 3)
 
-Use only on directly relevant local-worker / Claude Code / Ornith 1.5 / Radiance threads. Lead with pinned versions, routing table, and caveats.
+**Where it fits.**
+
+- **Hugging Face:** the Community tab of `keptn/ornith-1.5-35b-a3b-w4a8`. The finding is specific to this checkpoint:
+  how it behaves as a Claude Code helper, which jobs it handles, and that its chat template ignores the effort value.
+  Paste from the rule below.
+- **GitHub:** only the short headroom note at the end, as a discussion on the Radiance engine's repository, if it has
+  one open for user reports. It is one observation with an inferred cause, so word it as a report, not as a bug.
+- Not for vLLM, ROCm or llama.cpp: none of them is involved in these runs.
 
 ---
 
-**Subject:** Pairing `keptn/ornith-1.5-35b-a3b-w4a8` (native Radiance 1.16.0, R9700 32 GB) with Claude Code vs `claude-haiku-5-5`: routing boundary and harness notes
+**Subject:** Ornith 1.5 W4A8 as a Claude Code helper on one Radeon AI PRO R9700: what it handled, what it missed, and the effort setting
 
-### Pinned Setup
-- **Local worker:** `keptn/ornith-1.5-35b-a3b-w4a8` (`19.74 GiB` `.rad`) on `stilldeadcode/radiance:1.16.0` (MTP `K=3`, fp8 KV, single AMD Radeon AI PRO R9700 32 GB)
-- **Cloud comparator:** `claude-haiku-5-5` (`max` on 17 standalone tasks; `high`/`medium`/`low` on multi-report extraction)
-- **Scope:** 67 finished standalone worker sessions + 9 multi-report runs (mostly `n=1`, temp `1.0`)
+**Environment**
 
-### Summary Findings
-- **Safe local routing (script/test/grep verified):** JSON queries via `jq`/`python3` (`1.0` to `130.5k`, `17.3 s` vs Haiku `67.8 s`), code inventories (`1.0` to `35.8k`, `.995` at `87.5k`), manifest file splits (`0` lost lines in `6/6` runs to `54.5k`, `38.7 s` vs `141.5 s`), unit tests (`16/16` mutants), line-cited fact pulls (`32/35` exact across `117.3k` tokens, `0` fabricated). Median across 15 matched pairs: `3.66×` faster wall time (`31.5 min` / `0` API tokens vs Haiku `max` `66.4 min` / `1.72M` tokens, API latency included).
-- **Keep on Haiku `high` or human review:** exhaustive lists (`16, 16, 21 of 21` log classes vs Haiku `21/21`), table-buried/footnoted caveats (`19/32` missed incidents; `0/3` footnoted exclusions vs `6/6`), cross-report conflicts (`0` listed vs `4/4`), prose retyping (`480.5 s` / timeouts vs `242.4 s`), and unattended verdicts (`3` critical errors across `6` deep notes).
-- **Harness tips:** effort flags (`low`..`xhigh`) are inert on Ornith (`591` gen / `405` reasoning at temp `0`); strip unused MCP/tool schemas (`33.2k → 3.0k` tokens); append concise `dp` prompt on `data`/`code` only (never `read`); batch 1 report per session when conclusions matter (`10/12` vs `7/12`).
+- Card: AMD Radeon AI PRO R9700 (RDNA4, gfx1201), 32 GB, one card, self-purchased
+- Engine: `stilldeadcode/radiance:1.16.0` (`sha256:b1017ce0e615…`), native
+- Model: `keptn/ornith-1.5-35b-a3b-w4a8` at `cfed0f8f`; built-in draft head, 3 draft tokens, 50.0% accepted
+- Serving: window 262,144 tokens, fp8 KV cache, thinking on, temperature 1.0, top_p 0.95, top_k 20, presence penalty 1.5
+- Client: Claude Code 2.1.312, headless, at most 80 turns per session; the comparison is `claude-haiku-5-5` as a
+  Claude Code subagent on the same brief and input
+- Dates: 2026-11-04 to 2026-11-06
 
-Full write-up, Appendix A–C tables, and raw JSONL ledgers: https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/ (repo: https://github.com/dp-craft/r9700).
+**What I measured** (one run per row unless stated; Haiku at its highest effort on the single tasks and at high
+effort on the multi-report sessions)
+
+| Sub-task | Ornith 1.5 | Haiku | Note |
+|---|---|---|---|
+| JSON questions, `jq` and `python3` allowed | score 1.0 up to 131k tokens of input; 17.3 s at 8k | 1.0; 67.8 s at 8k | checked by a scorer |
+| Python code inventory | 0.995 at 88k; 10.0 s small | 1.0; 65.7 s small | checked by a scorer |
+| Split a document through a manifest | 0 lost lines in 6 of 6 runs; 38.7 s at 6k | 141.5 s at 6k | a script moves the text |
+| Facts with line citations, seven reports, 117k tokens | 32 of 35 on the exact line, none invented | every fact exact at four and six reports | line lookup |
+| Incidents in six notes of that session | 13 listed, 19 missed | 24 listed, 8 and 9 missed (six reports) | Claude Opus, blind, two passes |
+| Every error class in a 340k-token log | all 21 once, 16 of 21 twice (three runs) | all 21 (one run) | the task's scorer |
+
+Over the 15 single tasks both models finished, the scores were level on 12, and the local sessions took 31.5 minutes
+in total against 66.4 for Haiku. Haiku's time includes API latency and its highest effort setting, so that is my
+wait, not engine speed.
+
+**The effort setting is not read by this model.** One prompt at temperature 0: the default and `reasoning_effort`
+none, minimal, high and xhigh each returned 71 prompt tokens, 591 generated tokens and 405 reasoning tokens (my
+starter script mapped none and minimal to high at the time, so those two show the mapping). With `enable_thinking`
+false: 73, 26 and 0. The chat template reads one switch, thinking on or off. I have not tested what thinking off does
+to quality.
+
+**What made sessions faster:** a shell with `jq` and `python3` plus a brief that says which tool computes the answer.
+The same JSON questions over 8k tokens took 64.9 s without a shell and 17.3 s with both, at the same score;
+generated tokens fell from 13,358 to 3,403. For moving text, a manifest (line ranges and target files) executed by a
+script, instead of retyping: 480.5 s retyping a 6k document against 38.7 s through a manifest.
+
+**A clean session.** As deployed, my agent sent 33,154 tokens before any work; these flags cut it to 3,026:
+
+```bash
+MAX_TURNS=80 CLAUDE_CODE_AUTO_COMPACT_WINDOW=220000 \
+  local-agent.sh "$(cat brief.txt)" \
+  --tools "Read,Grep,Glob,Write" --strict-mcp-config --setting-sources "" --disable-slash-commands
+# and CLAUDE_CODE_DISABLE_CLAUDE_MDS=1 in the settings the wrapper passes on
+```
+
+`local-agent.sh` is my own wrapper and not in the repository: it starts a headless `claude -p` session against the
+local server and passes the extra arguments on.
+
+**Caveats**
+
+- Most settings ran once at temperature 1.0; one brief repeated three times spread by 0.235 in score.
+- My own reports and small synthetic coding tasks; nothing on real repository work.
+- Haiku ran with its own prompt, tools and effort, and started each session with far more context.
+- On verdicts the gap is not settled: on four shared reports 8 and 9 of 12 against Haiku's 12 and 11, but over all six
+  reports the second grading pass scored both 14 of 18.
+
+**Links:** the full write-up with the routing table, tool lists and every session:
+https://dp-craft.github.io/r9700/articles/what-to-hand-a-free-local-model/ · data:
+https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-05-0320-ornith-usecases and
+https://github.com/dp-craft/r9700/tree/main/campaigns/workers/2026-11-04-2207-docanalysis-ornith-vs-haiku
+
+---
+
+**Optional GitHub note (Radiance), headroom:**
+
+With the creator's single-card configuration and the default `--gpu-headroom-mib 96`, my R9700 had 113 MiB of VRAM
+free at peak during a speed probe, and my browser and desktop shell crashed a few minutes later; I infer the link from
+the timing only. I now boot with `--gpu-headroom-mib 2048` on a card that also drives the screen, and have not
+measured its effect on speed or capacity. Radiance 1.16.0, `keptn/ornith-1.5-35b-a3b-w4a8`, `--max-model-len 262144`,
+`--kv-cache-dtype fp8`, `--num-speculative-tokens 3`.

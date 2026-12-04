@@ -1,0 +1,28 @@
+{
+ "tool": "bench/core/svg2png.py",
+ "svg": "/home/dev/work/dp-craft/amd-private/notes/tmp/2026-12-04-1318-11e98bbe/13-feed-s6-2/M1.svg",
+ "png": "/home/dev/work/dp-craft/amd/docs/articles/s6-2-what-to-hand-a-free-local-model/publish/img/M1-feed-1080x1350.png",
+ "svg_sha256": "02392883ab0a4d8cc4883b8960a7eca0fd59b9a83b81e6c7849632fba626d9b4",
+ "png_sha256": "ee1037b5ecf52d1f87cc0fb54dd082e300975b37fbf82f5e0fb1fa32fc656264",
+ "png_bytes": 81029,
+ "svg_size": [
+  1056,
+  1320
+ ],
+ "png_size": [
+  1080,
+  1350
+ ],
+ "scale": 1.0227272727272727,
+ "target": "1080x1350",
+ "theme": "light",
+ "margin_px": 40,
+ "surface": "#ffffff",
+ "chrome": "/usr/bin/google-chrome-stable",
+ "chrome_version": "Google Chrome 158.0.8127.36",
+ "font": "Noto Sans",
+ "font_file": "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+ "font_system_ui": "Noto Sans",
+ "fontconfig": "fontconfig version 2.17.1",
+ "pil": "12.1.1"
+}
