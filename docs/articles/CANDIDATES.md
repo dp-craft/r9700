@@ -339,7 +339,7 @@ reps=1 sweep of Qwen3.6-27B (MTP 2.25x, an MTP file vs a no-MTP file; thinking c
     decides a good result 4 (L44): one doc per session 10/12 vs 7/12 (`MEASURED`).
   - §5: manual §Speed and capacity (L58): decode 219.8 / 205.0 / 174.5 at 10k/50k/100k; 3 sessions 254
     tok/s total vs 174 alone (1.46x); reasoning 41–97% of output (`MEASURED`). 0814 §Ornith vs Haiku (L51):
-    Haiku max took 1.1–12.7x as long, median 3.9x, 15 paired arms (`MEASURED`, remote wall time).
+    Haiku max took 1.1–12.7x as long, median 3.9x, 15 paired arms (`MEASURED`, remote wall time); CORRECTED 2026-12-04: the median from the committed rows is 3.66x, not 3.9x.
   - §6: `docs/findings/workers/2026-11-06-0930-haiku-manual.md` §Strengths (L26): 21/21 error classes in a
     340k log vs Ornith 16, 16 and 21 of 21 over three runs; path recall .969/.941 vs .756/.569 (`MEASURED`); §As a grader (L67): verdict
     exact on 26/40 notes vs Opus; of 6 Haiku-only critical flags 1 real (`MEASURED`).

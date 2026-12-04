@@ -18,8 +18,9 @@ in git); the standard has a short form for when it is absent.
 The main session orchestrates: it routes, briefs, runs the free checks and looks at the result. It does not read
 sources or write article text. The agents live in `.claude/agents/`: `article-writer`, `article-fact-checker`,
 `article-reader-reviewer`. Routing (effort, parallel cap, result files) follows the `dp-fan-out-subagents` skill:
-load it first. Owner decision 2026-12-03: article work never goes to a local model. The writer runs on the strongest
-model the owner allows (Fable when allowed, else Opus `high`); both reviews run on Opus `high`, so a draft is not
+load it first. Owner decision 2026-12-03: article work never goes to a local model. The writer runs on Opus `high`;
+Fable only where the writing needs it and the result will be clearly better (owner 2026-12-04). The fact-check runs
+on Haiku `xhigh` (owner 2026-12-04: Haiku compares values better), the reader review on Opus `high`, so a draft is not
 judged by the model that wrote it.
 
 Plan of record: the series analysis `docs/analysis/2026-11-23-0830-article-series-analysis.md` (readiness,
