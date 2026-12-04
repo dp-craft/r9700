@@ -39,7 +39,7 @@ Inputs, all committed request rows (`kind=request`), statistic everywhere the me
   (Qwen3.8-27B MXFP4, Sly 1.9.1, DFlash2). Fields `decode_tok_s` and `prefill_tok_s`.
 - **Form:** `lines`, two panels (decode with every value printed, prefill with the line ends), linear depth axis.
   Linear and not log because the three series sit at different depths and the log ticks collided (layout check,
-  exit 6). No fit on this figure: the fits are on Figures 5 and 7, where one condition holds along a line.
+  exit 6). No fit on this figure: the fits are on Figures 6 and 8, where one condition holds along a line.
 - **Phone variant:** the decode panel alone, 1080×1350, title "A 27B on one AMD card: 80 tok/s at 145K context";
   three series (the July draft-head point is left out: with it the 20K label of the September line had no free spot,
   exit 6). The footer says the July line has no draft head.

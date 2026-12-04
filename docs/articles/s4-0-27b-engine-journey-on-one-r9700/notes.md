@@ -343,3 +343,7 @@ the drafter distance 0.064 to 0.066; A5 heading). Ledger rows 79 and 89 correcte
 ## Figures pass 2026-12-04
 
 - 2026-12-04: F8 (hipfire and llama.cpp prefill against depth, from the hipfire report's §3.1 and §3.2 tables via the new `md_table` source) and F9 (KL distance of 11 runs with 95% intervals, from the `kldf2-*.json` files) drawn and embedded as Figures 8 and 9; the fidelity section's four-row table was replaced by Figure 9 (its agreement values stay in Appendix C), the hipfire table stays because Figure 8 prints no values and draws no fit (a fit over the printed medians gives −0.79 and −1.30, not the report's −0.797 and −1.324 that the table prints). OWNER: the captions now run 1, 3, 2, 8, 4, 5, 6, 7, 9 in reading order; renumbering to reading order means renaming ids and image files, so it was left for your decision.
+- 2026-12-04 (publish): reader figure numbers renumbered to reading order in article.md, publish/syndication-devto.md
+  and figures.md (old → new: 3→2, 2→3, 8→4, 4→5, 5→6, 6→7, 7→8; 1 and 9 unchanged). File ids in img/ and
+  figures.json keep their F-numbers. Appendix C links the campaign chart instead of embedding it (the site build
+  could not resolve the `../../../campaigns/…` image path).

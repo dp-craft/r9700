@@ -61,7 +61,7 @@ The third row is the one to remember, because it keeps coming back in this story
 
 ![Paired horizontal bars for 32K and 64K tokens of context. Prefill with a 16-bit KV cache: 756 and 666 tokens per second. With an 8-bit KV cache: 667 and 539, which is 11.8 and 19.1 percent slower.](img/F3.svg)
 
-> **Figure 3.** Prompt-reading speed with a 16-bit and an 8-bit KV cache in llama.cpp. The penalty grows with depth.
+> **Figure 2.** Prompt-reading speed with a 16-bit and an 8-bit KV cache in llama.cpp. The penalty grows with depth.
 
 My reading, which I did not isolate: a quantised KV cache has to be unpacked on every attention read, and while the prompt is being read the model attends over everything read so far. The deeper the context, the more unpacking.
 
@@ -81,7 +81,7 @@ flowchart TD
   E -->|"November: how faithful?"| H["Radiance 4-bit: closest, slower"]
 ```
 
-> **Figure 2.** The route from July to November. Each arrow carries the finding that forced the next step.
+> **Figure 3.** The route from July to November. Each arrow carries the finding that forced the next step.
 
 ## Two more engines lost: fast paths that did not cover my model, and other problems
 
@@ -100,7 +100,7 @@ The exponent summarises a four-point fit; closer to zero is better. The decline 
 
 ![Four lines of prefill speed against conversation depth on log axes, 18K to 73K tokens. The two llama.cpp lines, each drawn between its two printed depths, sit highest and fall gently, the 8-bit KV line faster than the 16-bit one. The two hipfire lines start together at about half of llama.cpp's speed and separate after 18K: at its defaults hipfire falls steeply between 37K and 55K, with the two override settings it falls less.](img/F8.svg)
 
-> **Figure 8.** Prompt-reading speed of hipfire and llama.cpp against depth, from the September report's tables. Both hipfire lines start at about half of llama.cpp's speed and fall faster; at its defaults the fall is steepest in the middle of the range. The llama.cpp lines only join the two depths the report prints, so the table above carries their slopes.
+> **Figure 4.** Prompt-reading speed of hipfire and llama.cpp against depth, from the September report's tables. Both hipfire lines start at about half of llama.cpp's speed and fall faster; at its defaults the fall is steepest in the middle of the range. The llama.cpp lines only join the two depths the report prints, so the table above carries their slopes.
 
 Two more findings ended it. hipfire keeps the cache of one conversation only: with two agents taking turns, adding 400 characters to one of them cost 52 s, the same as its cold first turn. And 7 of 19 boots without a draft head hung on a GPU memory fault while the server's health endpoint went on answering `ok`.
 
@@ -121,7 +121,7 @@ flowchart TD
   TA -->|"tuned path only for Nvidia"| TB["slow prompt reading"]
 ```
 
-> **Figure 4.** One model shape, three fast paths that did not accept it. Both vLLM gates are read from the engines' source code; hipfire's gate is a 32,768-token ceiling certified on another head count.
+> **Figure 5.** One model shape, three fast paths that did not accept it. Both vLLM gates are read from the engines' source code; hipfire's gate is a 32,768-token ceiling certified on another head count.
 
 hipfire gives no runtime sign of this; I did not check vLLM's log for the attention fallback. Each engine was fast where it had been tested, and my model was somewhere else.
 
@@ -135,7 +135,7 @@ Had I stopped there, this article would end with llama.cpp. I had a rule by then
 
 ![Line chart of decode speed against prompt size on a log axis, 8K to about 98K tokens. llama.cpp: 67.4, 57.4, 49.5 and 35.4 tokens per second, a fitted exponent of minus 0.25 with R squared 0.96. The vllm-radiance build: 42.1, 43.4, 50.6 and 44.3, no trend (exponent 0.03, R squared 0.21). The lines cross near 38K.](img/F5.svg)
 
-> **Figure 5.** Decode speed of llama.cpp (with its draft head) and of vllm-radiance from 8K to 98K tokens. llama.cpp falls steadily; vllm-radiance has no depth trend, and past about 38K it is the faster one.
+> **Figure 6.** Decode speed of llama.cpp (with its draft head) and of vllm-radiance from 8K to 98K tokens. llama.cpp falls steadily; vllm-radiance has no depth trend, and past about 38K it is the faster one.
 
 At 98K vllm-radiance decoded at 44 tok/s and llama.cpp at 35. Where the lines cross, the two are within noise of each other.
 
@@ -153,17 +153,17 @@ The first run had no drafting at all, and it split my expectations in two. Promp
 
 Decode was the weak side: about half of September's llama.cpp, falling to 18 tok/s at 136K.
 
-Then I added a drafter: a small second model that proposes the next 7 tokens, which the 27B checks in one step. On that first image it ran under the image's relaxed acceptance rule, which I come back to below. Figure 6 is the fair version, from the final image and weights of the end of October: stock acceptance, with and without the drafter.
+Then I added a drafter: a small second model that proposes the next 7 tokens, which the 27B checks in one step. On that first image it ran under the image's relaxed acceptance rule, which I come back to below. Figure 7 is the fair version, from the final image and weights of the end of October: stock acceptance, with and without the drafter.
 
 ![Paired horizontal bars for three context depths. Decode without a drafter: 19.0, 19.5 and 19.1 tokens per second at 10K, 50K and 98K. With the drafter under stock acceptance: 100.2, 73.9 and 93.9, which is 5.3, 3.8 and 4.9 times faster.](img/F6.svg)
 
-> **Figure 6.** Decode speed of the same image and weights with and without the drafter model, stock acceptance. The dots are the two requests behind each bar; the server without the drafter had a smaller window.
+> **Figure 7.** Decode speed of the same image and weights with and without the drafter model, stock acceptance. The dots are the two requests behind each bar; the server without the drafter had a smaller window.
 
 Without the drafter this image decoded at about 19 tok/s at every depth; with it, at 74 to 100.
 
 That baseline is below the first image's, and the RedHat build was as slow without a drafter on the previous image too; I did not trace why. Prompt reading stayed within 2% of the run without the drafter. Its price was memory for context: on the first image the pool the server could reserve for the KV cache shrank by 20%, which still left more than twice the window.
 
-One thing changed in how to read the numbers. With a drafter, decode speed depends on how many drafted tokens the big model accepts, and that depends on the text being written. Look at the dots in Figure 6: two requests of the same shape at 10K decoded at 91 and 109 tok/s.
+One thing changed in how to read the numbers. With a drafter, decode speed depends on how many drafted tokens the big model accepts, and that depends on the text being written. Look at the dots in Figure 7: two requests of the same shape at 10K decoded at 91 and 109 tok/s.
 
 What an agent really produces is a conversation that grows turn by turn, and that gained too. On the first image a conversation that grew to 131K tokens took 185 s without the drafter (one repetition; the other faulted on its last turn) and 108 s with it, with the relaxed rule still on. The prefix cache did its job: the last turn waited 14 s, against 90 s for a cold prompt of that depth.
 
@@ -171,7 +171,7 @@ By the end of October I ran the final form: RedHat's MXFP4 build of the same mod
 
 ![Two line charts against prompt size on a log axis, 10K to 145K tokens. Prefill with the drafter: 3,236, 2,797, 2,416 and 2,125 tokens per second, a fitted exponent of minus 0.15 with R squared 0.92. Prefill with the built-in draft head: 2,964 falling to 2,017. Decode with the drafter: 100.2, 73.9, 93.9 and 80.5 tokens per second. Decode with the built-in draft head: 62.8, 73.7, 73.0 and 68.0.](img/F7.svg)
 
-> **Figure 7.** The final setup from 10K to 145K tokens, with the separate drafter model and with the checkpoint's own draft head. Prompt reading falls slowly with depth; decode follows the drafter's acceptance, so it has no clean depth trend.
+> **Figure 8.** The final setup from 10K to 145K tokens, with the separate drafter model and with the checkpoint's own draft head. Prompt reading falls slowly with depth; decode follows the drafter's acceptance, so it has no clean depth trend.
 
 At 145K it reads the prompt at 2,125 tok/s and decodes at 80.5. The dip at 50K is acceptance, not depth: the drafter landed fewer tokens per step on that reply. On decode, the separate drafter beat the built-in draft head at three of the four depths and tied at 50K.
 
@@ -185,7 +185,7 @@ I ruled out the kernel version, the context size, the image version and buffer o
 
 By default the runtime places a kernel's arguments in GPU memory that the CPU writes over PCIe. One environment variable, `HIP_FORCE_DEV_KERNARG=0`, keeps them in host memory. With it, 3 of 3 boots ran clean, plus a fourth through my model switcher, at the same speed.
 
-That proof is thin: four boots on one kernel version. Later images did not show the fault even without the variable, the runs behind Figure 7 among them, and I cannot say why. I keep it set, because I saw no speed cost in the three boots I measured. And I no longer trust a health endpoint that does not touch the GPU.
+That proof is thin: four boots on one kernel version. Later images did not show the fault even without the variable, the runs behind Figure 8 among them, and I cannot say why. I keep it set, because I saw no speed cost in the three boots I measured. And I no longer trust a health endpoint that does not touch the GPU.
 
 **The speed-up.** The Sly image ships with a relaxed rule for accepting drafted tokens, on by default. More drafts accepted means more tok/s, and tok/s was what I was looking at, so I left it on. This is the part I got wrong.
 
@@ -205,7 +205,7 @@ Stock drafting accepts a drafted token with the probability the big model gives 
 
 Setting the rule to zero restores stock acceptance. Neither of my two reviews at zero, this one and an earlier one on the previous image, looped. Since then I judge a serving setup by wall time and tokens generated on a real task. Tokens per second alone can go up while the work goes slower.
 
-The table holds one more lesson. Under stock acceptance the real review decoded at 55.8 tok/s, well below the 74 to 100 of the short probes in Figure 7. The drafter accepted about as many tokens per step as in the probes, so acceptance does not explain the gap; I have not measured the drafter's step cost on this task.
+The table holds one more lesson. Under stock acceptance the real review decoded at 55.8 tok/s, well below the 74 to 100 of the short probes in Figure 8. The drafter accepted about as many tokens per step as in the probes, so acceptance does not explain the gap; I have not measured the drafter's step cost on this task.
 
 The review is a whole agent session with tool calls, measured as the median of the server's own rate log, and I have not separated the causes. On this one review the rate was nearer 56 than 80; one task is not a forecast for real agent work.
 
@@ -372,7 +372,7 @@ Stock vLLM 0.29.0 with the alternative attention backend, a 32,768-token prompt 
 | vllm-radiance 0.9.3, 40K | 40,022 to 40,024 | 3 | 768.0 | 50.56 | 52.12 |
 | vllm-radiance 0.9.3, 98K | 97,989 to 97,993 | 3 | 661.8 | 44.32 | 148.07 |
 
-Whole-run memory peaks: llama.cpp 28,101 MiB VRAM with 2,283 MiB of host spill; vllm-radiance 30,534 MiB with 271 MiB. My report fits the same rows on real token counts and gets a decode exponent of −0.257 (R² 0.965) for llama.cpp and +0.035 (R² 0.208) for vllm-radiance; Figure 5 prints −0.25 and 0.03 from the nominal sizes.
+Whole-run memory peaks: llama.cpp 28,101 MiB VRAM with 2,283 MiB of host spill; vllm-radiance 30,534 MiB with 271 MiB. My report fits the same rows on real token counts and gets a decode exponent of −0.257 (R² 0.965) for llama.cpp and +0.035 (R² 0.208) for vllm-radiance; Figure 6 prints −0.25 and 0.03 from the nominal sizes.
 
 **A4. October 22, Sly vLLM 1.6.0, Quark MXFP4 build, window 150,000, with and without the drafter; the drafter ran under the image's relaxed draft acceptance.**
 
@@ -388,7 +388,7 @@ Whole-run memory peaks: llama.cpp 28,101 MiB VRAM with 2,283 MiB of host spill; 
 | drafter, 40K | 39,981 to 39,982 | 2 | 2,355.9 | 101.77 | 16.97 | 30,442 / 99 |
 | drafter, 136K | 135,691 to 135,692 | 2 | 1,499.2 | 100.53 | 90.51 | 30,442 / 98 |
 
-The first request at a new prompt size compiles kernels and reads slower: the 20K and 40K means without the drafter include one such request each (1,870 and 1,987 tok/s against 2,574 and 2,291 on the clean one). On clean repetitions the drafter's prefill is within 3% of the baseline at all four depths. The relaxed acceptance rule changes only how many drafted tokens are kept, so the decode gain here (2.8 to 5.6 times) is larger than it would be under stock acceptance; Figure 6 shows the stock version on the final image. The KV pool went from 433,957 to 345,297 tokens with the drafter loaded. The growing conversation: nine turns from about 10K to 131K tokens; 184.8 s without the drafter (the one repetition that finished; the other faulted on its last turn) and 108.3 s with it, both under the relaxed rule. With the drafter the last turn added 15,737 new tokens to 115,280 cached ones and waited 14.32 and 14.22 s in the two repetitions, against 90.83 and 90.20 s for the two cold prompts of 135,691 and 135,692 tokens. The fill test in a 170,000-token window peaked at 30,259 MiB during a cold prefill of 148,642 tokens and then held 29,774 MiB until 169.3K tokens.
+The first request at a new prompt size compiles kernels and reads slower: the 20K and 40K means without the drafter include one such request each (1,870 and 1,987 tok/s against 2,574 and 2,291 on the clean one). On clean repetitions the drafter's prefill is within 3% of the baseline at all four depths. The relaxed acceptance rule changes only how many drafted tokens are kept, so the decode gain here (2.8 to 5.6 times) is larger than it would be under stock acceptance; Figure 7 shows the stock version on the final image. The KV pool went from 433,957 to 345,297 tokens with the drafter loaded. The growing conversation: nine turns from about 10K to 131K tokens; 184.8 s without the drafter (the one repetition that finished; the other faulted on its last turn) and 108.3 s with it, both under the relaxed rule. With the drafter the last turn added 15,737 new tokens to 115,280 cached ones and waited 14.32 and 14.22 s in the two repetitions, against 90.83 and 90.20 s for the two cold prompts of 135,691 and 135,692 tokens. The fill test in a 170,000-token window peaked at 30,259 MiB during a cold prefill of 148,642 tokens and then held 29,774 MiB until 169.3K tokens.
 
 **A5. October 30, Sly vLLM 1.9.1, RedHat MXFP4 build, stock acceptance with a drafter; window 262,000 with a drafter, 110,000 without (that run's settings record the relaxed value 0.5, which has no effect without a drafter).**
 
@@ -457,9 +457,9 @@ hipfire config set developer.flash_prefill_min_ctx 1000000
 
 Each run was scored against the Q8_0 GGUF of Qwen3.8-27B on llama.cpp: 128 prompts with 32 scored positions each, the reference's own continuation forced on every run, KL divergence in nats per token. Of the prompts, 90 are TypeScript or Python source, the rest English reports and coding chat turns.
 
-![Committed campaign chart: KL divergence against the Q8_0 reference for fifteen runs, with 95% confidence bands, and top-token disagreement beside it. The runs fall into three groups: GGUF Q6_K, the Radiance IQ4R-L-V4 file and GGUF UD-Q4_K_XL below 0.02; six MXFP4 runs between 0.056 and 0.066; a fine-tuned MXFP4 model at 0.089.](../../../campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/charts/kld-scorecard.svg)
+The campaign's own chart of all fifteen runs, with 95% bands and top-token disagreement, is [`kld-scorecard.svg` in the repository](https://github.com/dp-craft/r9700/blob/main/campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/charts/kld-scorecard.svg); Figure 9 in the story draws the same distances.
 
-> The campaign's own chart, as its tool drew it. The short codes before each name are my run labels; hollow marks are repeat runs that show the noise floor. It has four runs more than the table below: two repeat boots, the Q6_K run with a 16-bit KV cache, and "heretic", a fine-tuned model from the Sly publisher in MXFP4, which sits furthest out. Its right panel plots top-token disagreement, which is 100% minus the agreement in the table.
+> In that chart, as its tool drew it, the short codes before each name are my run labels; hollow marks are repeat runs that show the noise floor. It has four runs more than the table below: two repeat boots, the Q6_K run with a 16-bit KV cache, and "heretic", a fine-tuned model from the Sly publisher in MXFP4, which sits furthest out. Its right panel plots top-token disagreement, which is 100% minus the agreement in the table.
 
 <!-- ledger: 206 -->
 | Run | KL divergence | 95% interval | Top-token agreement |

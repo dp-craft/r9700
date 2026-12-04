@@ -60,7 +60,7 @@ The third row is the one to remember, because it keeps coming back in this story
 
 ![Paired horizontal bars for 32K and 64K tokens of context. Prefill with a 16-bit KV cache: 756 and 666 tokens per second. With an 8-bit KV cache: 667 and 539, which is 11.8 and 19.1 percent slower.](https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/img/F3-2x.png)
 
-> **Figure 3.** Prompt-reading speed with a 16-bit and an 8-bit KV cache in llama.cpp. The penalty grows with depth.
+> **Figure 2.** Prompt-reading speed with a 16-bit and an 8-bit KV cache in llama.cpp. The penalty grows with depth.
 
 My reading, which I did not isolate: a quantised KV cache has to be unpacked on every attention read, and while the prompt is being read the model attends over everything read so far. The deeper the context, the more unpacking.
 
@@ -72,7 +72,7 @@ So I had a baseline that worked, a decode rate that fell with depth, and a memor
 
 ![Flowchart of the route from July to November. July, llama.cpp on Vulkan, leads with 'decode falls with depth' to September, three engines. From there 'slow past 32K' leads to hipfire and stock vLLM, dropped, and 'flat decode at depth' leads to vllm-radiance. vllm-radiance leads with 'flat, but only 44 tok/s' to October: Sly vLLM, MXFP4, drafter. Two arrows marked 'November: how faithful?' lead to 'MXFP4: fastest, furthest' and 'Radiance 4-bit: closest, slower'.](https://raw.githubusercontent.com/dp-craft/r9700/main/docs/articles/s4-0-27b-engine-journey-on-one-r9700/publish/img/M1.svg)
 
-> **Figure 2.** The route from July to November. Each arrow carries the finding that forced the next step.
+> **Figure 3.** The route from July to November. Each arrow carries the finding that forced the next step.
 
 ## Two more engines lost: fast paths that did not cover my model, and other problems
 
@@ -91,7 +91,7 @@ The exponent summarises a four-point fit; closer to zero is better. The decline 
 
 ![Four lines of prefill speed against conversation depth on log axes, 18K to 73K tokens. The two llama.cpp lines, each drawn between its two printed depths, sit highest and fall gently, the 8-bit KV line faster than the 16-bit one. The two hipfire lines start together at about half of llama.cpp's speed and separate after 18K: at its defaults hipfire falls steeply between 37K and 55K, with the two override settings it falls less.](https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/img/F8-2x.png)
 
-> **Figure 8.** Prompt-reading speed of hipfire and llama.cpp against depth, from the September report's tables. Both hipfire lines start at about half of llama.cpp's speed and fall faster; at its defaults the fall is steepest in the middle of the range. The llama.cpp lines only join the two depths the report prints, so the table above carries their slopes.
+> **Figure 4.** Prompt-reading speed of hipfire and llama.cpp against depth, from the September report's tables. Both hipfire lines start at about half of llama.cpp's speed and fall faster; at its defaults the fall is steepest in the middle of the range. The llama.cpp lines only join the two depths the report prints, so the table above carries their slopes.
 
 Two more findings ended it. hipfire keeps the cache of one conversation only: with two agents taking turns, adding 400 characters to one of them cost 52 s, the same as its cold first turn. And 7 of 19 boots without a draft head hung on a GPU memory fault while the server's health endpoint went on answering `ok`.
 
@@ -103,7 +103,7 @@ This model has an unusual shape: attention heads of size 256, and 24 query heads
 
 ![Flowchart: Qwen3.8-27B, head size 256, 24 query heads on 4, feeds three fast paths. hipfire fast prefill, tested to 32,768 tokens, falls to an older kernel beyond. vLLM default attention, whose fast kernel needs head size 128, falls to a slow fallback kernel. vLLM Triton attention, tuned path only for Nvidia, gives slow prompt reading.](https://raw.githubusercontent.com/dp-craft/r9700/main/docs/articles/s4-0-27b-engine-journey-on-one-r9700/publish/img/M2.svg)
 
-> **Figure 4.** One model shape, three fast paths that did not accept it. Both vLLM gates are read from the engines' source code; hipfire's gate is a 32,768-token ceiling certified on another head count.
+> **Figure 5.** One model shape, three fast paths that did not accept it. Both vLLM gates are read from the engines' source code; hipfire's gate is a 32,768-token ceiling certified on another head count.
 
 hipfire gives no runtime sign of this; I did not check vLLM's log for the attention fallback. Each engine was fast where it had been tested, and my model was somewhere else.
 
@@ -117,7 +117,7 @@ Had I stopped there, this article would end with llama.cpp. I had a rule by then
 
 ![Line chart of decode speed against prompt size on a log axis, 8K to about 98K tokens. llama.cpp: 67.4, 57.4, 49.5 and 35.4 tokens per second, a fitted exponent of minus 0.25 with R squared 0.96. The vllm-radiance build: 42.1, 43.4, 50.6 and 44.3, no trend (exponent 0.03, R squared 0.21). The lines cross near 38K.](https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/img/F5-2x.png)
 
-> **Figure 5.** Decode speed of llama.cpp (with its draft head) and of vllm-radiance from 8K to 98K tokens. llama.cpp falls steadily; vllm-radiance has no depth trend, and past about 38K it is the faster one.
+> **Figure 6.** Decode speed of llama.cpp (with its draft head) and of vllm-radiance from 8K to 98K tokens. llama.cpp falls steadily; vllm-radiance has no depth trend, and past about 38K it is the faster one.
 
 At 98K vllm-radiance decoded at 44 tok/s and llama.cpp at 35. Where the lines cross, the two are within noise of each other.
 
@@ -135,17 +135,17 @@ The first run had no drafting at all, and it split my expectations in two. Promp
 
 Decode was the weak side: about half of September's llama.cpp, falling to 18 tok/s at 136K.
 
-Then I added a drafter: a small second model that proposes the next 7 tokens, which the 27B checks in one step. On that first image it ran under the image's relaxed acceptance rule, which I come back to below. Figure 6 is the fair version, from the final image and weights of the end of October: stock acceptance, with and without the drafter.
+Then I added a drafter: a small second model that proposes the next 7 tokens, which the 27B checks in one step. On that first image it ran under the image's relaxed acceptance rule, which I come back to below. Figure 7 is the fair version, from the final image and weights of the end of October: stock acceptance, with and without the drafter.
 
 ![Paired horizontal bars for three context depths. Decode without a drafter: 19.0, 19.5 and 19.1 tokens per second at 10K, 50K and 98K. With the drafter under stock acceptance: 100.2, 73.9 and 93.9, which is 5.3, 3.8 and 4.9 times faster.](https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/img/F6-2x.png)
 
-> **Figure 6.** Decode speed of the same image and weights with and without the drafter model, stock acceptance. The dots are the two requests behind each bar; the server without the drafter had a smaller window.
+> **Figure 7.** Decode speed of the same image and weights with and without the drafter model, stock acceptance. The dots are the two requests behind each bar; the server without the drafter had a smaller window.
 
 Without the drafter this image decoded at about 19 tok/s at every depth; with it, at 74 to 100.
 
 That baseline is below the first image's, and the RedHat build was as slow without a drafter on the previous image too; I did not trace why. Prompt reading stayed within 2% of the run without the drafter. Its price was memory for context: on the first image the pool the server could reserve for the KV cache shrank by 20%, which still left more than twice the window.
 
-One thing changed in how to read the numbers. With a drafter, decode speed depends on how many drafted tokens the big model accepts, and that depends on the text being written. Look at the dots in Figure 6: two requests of the same shape at 10K decoded at 91 and 109 tok/s.
+One thing changed in how to read the numbers. With a drafter, decode speed depends on how many drafted tokens the big model accepts, and that depends on the text being written. Look at the dots in Figure 7: two requests of the same shape at 10K decoded at 91 and 109 tok/s.
 
 What an agent really produces is a conversation that grows turn by turn, and that gained too. On the first image a conversation that grew to 131K tokens took 185 s without the drafter (one repetition; the other faulted on its last turn) and 108 s with it, with the relaxed rule still on. The prefix cache did its job: the last turn waited 14 s, against 90 s for a cold prompt of that depth.
 
@@ -153,7 +153,7 @@ By the end of October I ran the final form: RedHat's MXFP4 build of the same mod
 
 ![Two line charts against prompt size on a log axis, 10K to 145K tokens. Prefill with the drafter: 3,236, 2,797, 2,416 and 2,125 tokens per second, a fitted exponent of minus 0.15 with R squared 0.92. Prefill with the built-in draft head: 2,964 falling to 2,017. Decode with the drafter: 100.2, 73.9, 93.9 and 80.5 tokens per second. Decode with the built-in draft head: 62.8, 73.7, 73.0 and 68.0.](https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/img/F7-2x.png)
 
-> **Figure 7.** The final setup from 10K to 145K tokens, with the separate drafter model and with the checkpoint's own draft head. Prompt reading falls slowly with depth; decode follows the drafter's acceptance, so it has no clean depth trend.
+> **Figure 8.** The final setup from 10K to 145K tokens, with the separate drafter model and with the checkpoint's own draft head. Prompt reading falls slowly with depth; decode follows the drafter's acceptance, so it has no clean depth trend.
 
 At 145K it reads the prompt at 2,125 tok/s and decodes at 80.5. The dip at 50K is acceptance, not depth: the drafter landed fewer tokens per step on that reply. On decode, the separate drafter beat the built-in draft head at three of the four depths and tied at 50K.
 
@@ -167,7 +167,7 @@ I ruled out the kernel version, the context size, the image version and buffer o
 
 By default the runtime places a kernel's arguments in GPU memory that the CPU writes over PCIe. One environment variable, `HIP_FORCE_DEV_KERNARG=0`, keeps them in host memory. With it, 3 of 3 boots ran clean, plus a fourth through my model switcher, at the same speed.
 
-That proof is thin: four boots on one kernel version. Later images did not show the fault even without the variable, the runs behind Figure 7 among them, and I cannot say why. I keep it set, because I saw no speed cost in the three boots I measured. And I no longer trust a health endpoint that does not touch the GPU.
+That proof is thin: four boots on one kernel version. Later images did not show the fault even without the variable, the runs behind Figure 8 among them, and I cannot say why. I keep it set, because I saw no speed cost in the three boots I measured. And I no longer trust a health endpoint that does not touch the GPU.
 
 **The speed-up.** The Sly image ships with a relaxed rule for accepting drafted tokens, on by default. More drafts accepted means more tok/s, and tok/s was what I was looking at, so I left it on. This is the part I got wrong.
 
@@ -187,7 +187,7 @@ Stock drafting accepts a drafted token with the probability the big model gives 
 
 Setting the rule to zero restores stock acceptance. Neither of my two reviews at zero, this one and an earlier one on the previous image, looped. Since then I judge a serving setup by wall time and tokens generated on a real task. Tokens per second alone can go up while the work goes slower.
 
-The table holds one more lesson. Under stock acceptance the real review decoded at 55.8 tok/s, well below the 74 to 100 of the short probes in Figure 7. The drafter accepted about as many tokens per step as in the probes, so acceptance does not explain the gap; I have not measured the drafter's step cost on this task.
+The table holds one more lesson. Under stock acceptance the real review decoded at 55.8 tok/s, well below the 74 to 100 of the short probes in Figure 8. The drafter accepted about as many tokens per step as in the probes, so acceptance does not explain the gap; I have not measured the drafter's step cost on this task.
 
 The review is a whole agent session with tool calls, measured as the median of the server's own rate log, and I have not separated the causes. On this one review the rate was nearer 56 than 80; one task is not a forecast for real agent work.
 
