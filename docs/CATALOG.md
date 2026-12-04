@@ -1105,7 +1105,7 @@ _serving setup, llama-swap, launch scripts, images, install, runbooks_
 _token economy, time-to-answer, cost vs cloud, efficiency trade-offs_
 
 - [2026-11-06 haiku-manual](findings/workers/2026-11-06-0930-haiku-manual.md) §Effort levels, cost seen L50 — one blind grading at max cost 227.5k subagent tokens and 462 s
-- [2026-11-05 ornith-use-cases](findings/workers/2026-11-05-0814-ornith-use-cases.md) §Ornith vs Haiku L51 — Haiku max took median 3.9x Ornith's wall time over 15 paired arms; Ornith uses no API tokens
+- [2026-11-05 ornith-use-cases](findings/workers/2026-11-05-0814-ornith-use-cases.md) §Ornith vs Haiku L51 — Haiku max took median 3.66× Ornith's wall time over 15 paired arms (corrected 2026-12-04 from 3.9×); Ornith uses no API…
 - [2026-11-04 sly-radiance-ornith-vs-haiku-high-effort](findings/workers/2026-11-04-2207-sly-radiance-ornith-vs-haiku-high-effort.md) §Results L58 — Haiku high faster in wall time (132 s vs 170 s at 27k; 209 s vs 375 s at 109k); Ornith costs no API tokens
 - [2026-11-01 redhat191-dp-sharp-w208-blind](findings/agentic/2026-11-01-0000-redhat191-dp-sharp-w208-blind.md) §Thinking / exploration (transcript-deri… L33 — V2 125 tool calls and 387,609 thinking chars vs V1 74 and 226,522.
 - [2026-10-31 redhat191-sharpsly2-w208-blind](findings/agentic/2026-10-31-0000-redhat191-sharpsly2-w208-blind.md) §What moved the needle (vs keep-all `r19… L90 — Wall +65%, generated tokens +40%, prompt tokens +50%, total tokens +47%.
