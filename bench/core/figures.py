@@ -45,14 +45,35 @@ INPUTS (decision O5): repo-relative paths. Refused: a `tmp/` or `var/` path segm
 that resolves outside the repo or into a tmp/ or var/ dir, and a file that is not committed (untracked, or
 tracked with uncommitted changes). `--draft` admits uncommitted files with one warning each and marks the
 outputs as a draft (values.md header, sources.json "draft": true). The repo is `--repo`, else the git
-top-level of the spec's directory. Inputs are JSONL (one JSON object per line; other lines are skipped, as in
-`docs/articles.py stat`).
+top-level of the spec's directory. A source given as a path string is JSONL (one JSON object per line; other lines
+are skipped, as in `docs/articles.py stat`). A source given as an object (owner-approved 2026-12-04) names:
+    "path": one file, or "glob": a repo-relative pattern (every match passes the same refusals, is hashed on its own
+        in sources.json "files", and a cell names the file(s) its rows came from; no match is exit 2; a match
+        committed at HEAD but deleted in the working tree is exit 2, a warning under --draft); "pool_files": true
+        (glob only) lets one cell average rows of several matched files, else such a cell is exit 2;
+    "format": "jsonl" (default) | "json" (a whole-file object = one row, an array of objects = rows; nested values
+        are also reachable by dotted keys, "ci95_nats.0", "kl_per_position.median") | "md_table" (a table in a
+        committed report: "provenance" (REQUIRED) = MEASURED | INFERRED | CLAIMED, stamped on every cell it gives;
+        "heading" = the heading text without #s, exactly once in the file; "table" = 0-based index of the tables
+        under it, up to the next # heading of the same or a higher level, fenced code (``` or ~~~) and <!-- -->
+        skipped, a pipe-less table is exit 2; one row per table line keyed by the header cells; a plain ASCII number
+        becomes a number (true minus, thousands commas, ** _ * ` around the whole cell), anything else stays text,
+        so "~476" is never 476; "melt": {"columns": [...], "name", "value"} turns each listed column into its own
+        row: name = the header, value = the cell, empty cells give no row; a cell is one row, its statistic "as
+        printed in the report table", its source "<path> § <heading>, table <index> (0-based)");
+    "keys": {"<new field>": {"field": "<row field>" | "file": "name"|"path", "regex": "…"}}: derived row fields,
+        the value as a string cut by regex group 1 (or the whole match); no value or no match = no field; a row that
+        already has the field is exit 2 (a key never overwrites). E.g. pair rows of two files by "arm" minus its
+        suffix, or set "label" from a field so from_label / label_prefix work on rows that have none.
+A categorical x refuses selected rows that lack the x.group field (they would pool under an x printed "None").
 
 FORMAT (figures.json) — every key below is implemented; unknown forms/stats/derived names/colours are spec errors:
 
 {
   "article": "S5.4",                                   # free text, printed in values.md
-  "sources": {"k7": "campaigns/…/dflash-k7/results.jsonl", "unf": "…"},   # id -> repo-relative JSONL
+  "sources": {"k7": "campaigns/…/dflash-k7/results.jsonl", "unf": "…",    # id -> repo-relative JSONL, or an
+              "kld": {"glob": "campaigns/…/kldf2-*.json", "format": "json",     #   object (INPUTS above)
+                      "keys": {"run": {"file": "name", "regex": "^kldf2-(.+)\\.json$"}}}},
   "rounding": "half_even",                             # half_even (default: Python's format, an exact binary tie
                                                        # goes to even: 3678.5 -> 3,678) | half_up (the row's decimal
                                                        # value rounded half up: 3678.5 -> 3,679); '.Nf' formats only
@@ -72,9 +93,14 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
           "values": [10000, 50000, 100000]},           # optional: which x, in this order (default: all)
     "x_scale": "log",                                  # lines only, REQUIRED there: log | linear (no default)
     "series": [{"name": "default (EMULATION)", "source": "k7", "label_prefix": "dflash-k7-", "color": "grey"},
-               {"name": "warm", "source": "w", "labels": ["warm-cr32000"], "color": "accent1"}],
+               {"name": "warm", "source": "w", "labels": ["warm-cr32000"], "color": "accent1"},
+               {"name": "Haiku", "source": "h", "where": {"effort": "max"}, "metric": "duration_ms", "scale": 0.001}],
                                                        # label_prefix (optional) or labels (exact list) select
-                                                       # the series' rows; colour: grey | accent1..8 | ink | ink2 | muted
+                                                       # the series' rows; colour: grey | accent1..8 | ink | ink2 | muted;
+                                                       # where: exact match over the figure's and panel's where;
+                                                       # metric / scale (one-panel figure, measured panel): this
+                                                       # series reads its own field, x scale (ms -> s); values.md
+                                                       # names the field and the scale; not with a panel scale
     "panels": [{"metric": "decode_tok_s",              # the row field (and the key of `expect`, unless "id")
                 "derived": "client_decode",            # instead of metric: a cell series of DERIVED (below)
                 "stat": "mean",                        # REQUIRED, never defaulted (STATISTICS below)
@@ -90,6 +116,10 @@ FORMAT (figures.json) — every key below is implemented; unknown forms/stats/de
                 "y_title": "request time (s)",         # crossing, panel 0 only: y-axis title (default "<label> (<unit>)"),
                 "n_title": "generated tokens n",       #   x-axis title (default "generated tokens n"; no formula added),
                 "line_label": "estimate",              #   legend "<series> (<line_label>, derived)" (default "estimate")
+                "interval": {"lo": "ci95_nats.0", "hi": "ci95_nats.1", "text": "{value} ({lo}–{hi})"},
+                                                       # dot_strip: a stored interval of a ONE-row cell, drawn as a
+                                                       # whisker and printed with the value (text needs {value} {lo}
+                                                       # {hi}; the cell's expect checks the whole text)
                 "values": "ends",                      # lines: printed values ends (default) | all | none
                 "y_scale": "log",                      # lines: log | linear (default linear, zero-based)
                 "fit": {"fn": "power_law", "series": ["…"], "project_to": 163840,   # lines: see FORMS
@@ -158,7 +188,8 @@ margin or on top of another label, and lists every value it prints for values.md
                  one shared axis (zero-based unless the panel sets a domain), "from → to" printed, optional `delta`
                  label, `missing_text` for a lone state. No annotations or refs. Panel keys: reps, domain.
   dot_strip      1 panel. Rep dots per row with a solid mean tick and the printed mean (always in the VALUE
-                 COLUMN), labelled reference lines (no ticks, no annotations). Panel keys: reps ("dots" only), domain.
+                 COLUMN), labelled reference lines (no ticks, no annotations). Panel keys: reps ("dots" only), domain,
+                 interval (a stored interval per one-row cell: a whisker with end caps, printed with the value).
   stacked_split  2–4 panels = segments (same unit) stacked per bar; legend; the total printed at the bar end;
                  annotations (written, or derived from one segment's cells, e.g. "difference" of two series' prompt
                  times) on their own line under their series' bar, checked like any annotation (unknown series,
@@ -262,10 +293,12 @@ Stdlib only for SVG; --png needs bench/core/svg2png.py's prerequisites (google-c
 Guide: docs/guides/figures.md.
 """
 import argparse
+import glob
 import hashlib
 import json
 import math
 import os
+import posixpath
 import re
 import shutil
 import statistics
@@ -769,6 +802,331 @@ def parse_jsonl(raw, rel):
     return rows
 
 
+# ---- source objects: "sources": {"id": "path.jsonl"} (a JSONL file, as always) or {"id": {...}} with the keys below
+SOURCE_KEYS = frozenset({"path", "glob", "format", "keys", "heading", "table", "melt", "pool_files",
+                         "provenance"})
+SOURCE_FORMATS = ("jsonl", "json", "md_table")
+KEY_KEYS = frozenset({"field", "file", "regex"})
+MELT_KEYS = frozenset({"columns", "name", "value"})
+
+
+def source_spec(sid, v):
+    """A source as a dict: a string is {"path": v} (JSONL). Validates the object form."""
+    w = f"source {sid!r}"
+    if isinstance(v, str):
+        return {"path": v}
+    if not isinstance(v, dict):
+        raise SpecError(f"{w}: a source is a repo-relative path string or an object with 'path' or 'glob'")
+    unknown = sorted(set(v) - SOURCE_KEYS)
+    if unknown:
+        raise SpecError(f"{w}: unknown key(s) {unknown}; a source takes {sorted(SOURCE_KEYS)}")
+    if ("path" in v) == ("glob" in v):
+        raise SpecError(f"{w}: give exactly one of 'path' (one file) or 'glob' (files matching a pattern)")
+    for k in ("path", "glob"):
+        _typed(v, k, str, w, "a string")
+    if "pool_files" in v and (v["pool_files"] is not True or "glob" not in v):
+        raise SpecError(f"{w}: pool_files is true or absent, on a 'glob' source only (it lets one cell average "
+                        f"rows of several matched files)")
+    fmt = v.get("format", "jsonl")
+    if fmt not in SOURCE_FORMATS:
+        raise SpecError(f"{w}: format {fmt!r} must be one of {SOURCE_FORMATS}")
+    md = ("heading", "table", "melt", "provenance")
+    if fmt == "md_table":
+        if "path" not in v:
+            raise SpecError(f"{w}: an md_table source reads one committed report: give 'path', not 'glob'")
+        if v.get("provenance") not in PROVENANCE:      # review 09 #3: a report table mixes provenance (iron rule 1)
+            raise SpecError(f"{w}: md_table needs 'provenance', one of {PROVENANCE}: what the table's cells read here "
+                            f"are (a measured column, a fit = INFERRED, a cited one = CLAIMED); got "
+                            f"{v.get('provenance')!r}")
+        if not isinstance(v.get("heading"), str) or not v["heading"].strip():
+            raise SpecError(f"{w}: md_table needs 'heading', the text of the heading the table sits under "
+                            f"(without the #s)")
+        t = v.get("table", 0)
+        if not isinstance(t, int) or isinstance(t, bool) or t < 0:
+            raise SpecError(f"{w}: table must be an integer >= 0 (0 = the first table under the heading)")
+        if "melt" in v:
+            m = v["melt"]
+            if not isinstance(m, dict) or sorted(set(m) - MELT_KEYS) or not (
+                    isinstance(m.get("columns"), list) and m["columns"] and all(isinstance(c, str) for c in m["columns"])
+                    and isinstance(m.get("name"), str) and isinstance(m.get("value"), str)):
+                raise SpecError(f"{w}: melt must be {{\"columns\": [header, …], \"name\": <new field for the "
+                                f"header>, \"value\": <new field for the cell>}}")
+    elif any(k in v for k in md):
+        raise SpecError(f"{w}: {[k for k in md if k in v]} belong to format md_table")
+    keys = v.get("keys", {})
+    _typed(v, "keys", dict, w, "an object {new field: {field|file, regex}}")
+    for name, k in keys.items():
+        kw = f"{w} keys[{name!r}]"
+        if not isinstance(k, dict):
+            raise SpecError(f"{kw}: must be an object {{\"field\": <row field>}} or {{\"file\": \"name\"|\"path\"}}, "
+                            f"with an optional \"regex\"")
+        if sorted(set(k) - KEY_KEYS):
+            raise SpecError(f"{kw}: unknown key(s) {sorted(set(k) - KEY_KEYS)}; a key takes {sorted(KEY_KEYS)}")
+        if ("field" in k) == ("file" in k):
+            raise SpecError(f"{kw}: give exactly one of 'field' (a row field) or 'file' (\"name\": the file's "
+                            f"basename, \"path\": its repo-relative path)")
+        _typed(k, "field", str, kw, "a string")
+        if "file" in k and k["file"] not in ("name", "path"):
+            raise SpecError(f"{kw}: file must be \"name\" (the basename) or \"path\" (repo-relative)")
+        if "regex" in k:
+            _typed(k, "regex", str, kw, "a string")
+            try:
+                rx = re.compile(k["regex"])
+            except re.error as e:
+                raise SpecError(f"{kw}: regex is not valid: {e}")
+            if rx.groups > 1:
+                raise SpecError(f"{kw}: regex has {rx.groups} groups; the key is group 1 (or the whole match without one)")
+    return v
+
+
+def apply_keys(rows, keys, file_of, sid):
+    """Derived row fields (source `keys`): each new field is a row field's value or the row's file name/path, cut
+    by an optional regex (group 1, else the whole match), as a string. A row whose input is missing or does not
+    match gets no field (select rows with a series `where` on another field). A row that already has the field is
+    a spec error: a key never overwrites a stored value."""
+    for name, k in keys.items():
+        rx = re.compile(k["regex"]) if "regex" in k else None
+        for r in rows:
+            if name in r:
+                raise SpecError(f"source {sid!r} keys[{name!r}]: a row already has the field {name!r} "
+                                f"({r[name]!r}); a key never overwrites a stored value, pick another name")
+            if "field" in k:
+                v = r.get(k["field"])
+                if v is None or isinstance(v, (dict, list)):
+                    continue
+                s = str(v)
+            else:
+                rel = file_of(r)
+                s = rel if k["file"] == "path" else rel.rsplit("/", 1)[-1]
+            if rx is not None:
+                m = rx.search(s)
+                if not m:
+                    continue
+                s = m.group(1) if rx.groups else m.group(0)
+            r[name] = s
+    return rows
+
+
+def _committed(repo, sid, rel, draft, warnings):
+    state = git_state(repo, rel)
+    if state != "tracked":
+        if not draft:
+            raise SpecError(f"REFUSED source {sid!r} {rel}: not committed ({state}). Figures read committed "
+                            f"inputs only; commit it, or pass --draft for a draft render.")
+        warnings.append(f"DRAFT: source {sid!r} {rel} is not committed ({state})")
+    return state
+
+
+def read_source(repo, sid, spec, draft, warnings, row_file):
+    """(input record for sources.json, rows) of one source. A string source is one JSONL file, read exactly as
+    before (same record). An object source names its file(s) and format and may derive row fields (`keys`)."""
+    src = source_spec(sid, spec)
+    if isinstance(spec, str):
+        full, rel = resolve(repo, spec, f"source {sid!r}")
+        state = _committed(repo, sid, rel, draft, warnings)
+        b = read_bytes(full)
+        return {"id": sid, "path": rel, "sha256": hashlib.sha256(b).hexdigest(), "git": state}, parse_jsonl(b, rel)
+    fmt = src.get("format", "jsonl")
+    files = (expand_glob(repo, sid, src["glob"], draft, warnings) if "glob" in src
+             else [resolve(repo, src["path"], f"source {sid!r}")])
+    rows, recs = [], []
+    for full, rel in files:
+        state = _committed(repo, sid, rel, draft, warnings)
+        b = read_bytes(full)
+        recs.append({"path": rel, "sha256": hashlib.sha256(b).hexdigest(), "git": state})
+        if fmt == "md_table":
+            frows = parse_md_table(b, rel, src["heading"], src.get("table", 0), src.get("melt"))
+            # review 09 #4: the index as the spec and sources.json give it; no backticks (values.md code span)
+            where_in = f"{rel} § {src['heading'].replace('`', '')}, table {src.get('table', 0)} (0-based)"
+            for r in frows:                           # a cell names the report section it was read from
+                row_file[id(r)] = where_in
+        else:
+            frows = parse_json(b, rel) if fmt == "json" else parse_jsonl(b, rel)
+        if src.get("keys"):
+            apply_keys(frows, src["keys"], lambda r, rel=rel: rel, sid)
+        if "glob" in src:                             # a cell names the files its rows came from
+            for r in frows:
+                row_file[id(r)] = rel
+        rows += frows
+    if "glob" in src:
+        rec = {"id": sid, "glob": src["glob"], "format": fmt, "files": recs,
+               **({"pool_files": True} if src.get("pool_files") else {})}
+    else:
+        rec = {"id": sid, **recs[0], "format": fmt}
+    if fmt == "md_table":
+        rec.update(heading=src["heading"], table=src.get("table", 0), provenance=src["provenance"],
+                   **({"melt": src["melt"]} if "melt" in src else {}))
+    if src.get("keys"):
+        rec["keys"] = src["keys"]
+    return rec, rows
+
+
+def deleted_glob_matches(repo, pattern, hits):
+    """Files committed at HEAD that the glob matches but that are missing from the working tree: a glob is
+    expanded on disk, so a deleted file would silently drop out of the source (review 09 #1)."""
+    pre = []
+    for part in pattern.split("/")[:-1]:           # the non-magic leading directories bound the listing
+        if glob.has_magic(part):
+            break
+        pre.append(part)
+    rc, out = git(repo, "ls-tree", "-r", "--name-only", "-z", "HEAD", "--", "/".join(pre) or ".")
+    if rc != 0:                                     # no git, or no commit yet: nothing is committed to miss
+        return []
+    rx = re.compile(glob.translate(posixpath.normpath(pattern), recursive=True, include_hidden=False, seps="/"))
+    return sorted(p for p in out.split("\0") if p and rx.fullmatch(p) and p not in hits)
+
+
+def expand_glob(repo, sid, pattern, draft=False, warnings=None):
+    """[(full, rel)] of the files a repo-relative glob matches, sorted; each passes resolve() (no tmp/ or var/, no
+    escape). A committed match deleted from the working tree is refused (a warning under --draft). No match is a
+    spec error."""
+    if os.path.isabs(pattern) or ".." in _parts(pattern):
+        raise SpecError(f"REFUSED source {sid!r} glob {pattern!r}: a glob is repo-relative, without '..'")
+    root = os.path.abspath(repo)
+    hits = sorted(posixpath.normpath(p.replace(os.sep, "/"))     # root_dir: glob characters in the repo's own path
+                  for p in glob.glob(pattern, root_dir=root, recursive=True)   # are not pattern syntax (review 09 #10)
+                  if os.path.isfile(os.path.join(root, p)))
+    for rel in deleted_glob_matches(repo, pattern, set(hits)):
+        if not draft:
+            raise SpecError(f"REFUSED source {sid!r} {rel}: committed and matched by glob {pattern!r}, but deleted "
+                            f"in the working tree (uncommitted); restore it or commit the deletion, or pass --draft "
+                            f"for a draft render.")
+        warnings.append(f"DRAFT: source {sid!r} {rel} matches the glob but is deleted (uncommitted)")
+    if not hits:
+        raise SpecError(f"source {sid!r}: glob {pattern!r} matches no file")
+    return [resolve(repo, h, f"source {sid!r} ({h})") for h in hits]
+
+
+def parse_json(raw, rel):
+    """A whole-file JSON input: an object is one row, an array of objects is one row each. Nested objects and
+    lists are also reachable by dotted keys ("ci95_nats.0", "kl_per_position.median"); the top-level keys stay."""
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+    except ValueError as e:
+        raise SpecError(f"{rel}: not valid JSON: {e}")
+    items = obj if isinstance(obj, list) else [obj]
+    if not isinstance(obj, (list, dict)) or not all(isinstance(i, dict) for i in items):
+        raise SpecError(f"{rel}: a JSON source must be an object (one row) or an array of objects (rows)")
+    return [flatten_row(i, rel) for i in items]
+
+
+_HEAD_RE = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
+_FENCES = ("```", "~~~")
+_SEP_RE = re.compile(r"^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
+_MD_NUM_RE = re.compile(r"[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)")   # ASCII digits only ("１２" stays text)
+_MD_WRAP_RE = re.compile(r"\*\*(.+)\*\*|__(.+)__|`(.+)`|\*(.+)\*|_(.+)_")
+
+
+def md_cells(line):
+    """The cells of one table line (outer pipes dropped, an escaped \\| kept as |)."""
+    t = line.strip()
+    t = t[1:] if t.startswith("|") else t
+    t = t[:-1] if t.endswith("|") and not t.endswith("\\|") else t
+    return [c.replace("\\|", "|").strip() for c in re.split(r"(?<!\\)\|", t)]
+
+
+def md_value(cell):
+    """A cell as a row value: emphasis and code marks dropped; a plain number (a true minus or thousands commas
+    allowed) becomes a number, anything else stays text (so "~476", an approximation, is never read as 476)."""
+    t = re.sub(r"\*\*|__|`", "", cell).strip()
+    m = re.fullmatch(r"\*(.+)\*|_(.+)_", t)
+    if m:
+        t = (m.group(1) or m.group(2)).strip()
+    n = cell.strip()                                  # review 09 #9: a number only when the marks wrap the whole
+    while (m := _MD_WRAP_RE.fullmatch(n)):            # cell ("**2**10" stays text, "**−0.294**" is −0.294)
+        n = next(g for g in m.groups() if g is not None).strip()
+    n = n.replace(MINUS, "-")
+    if re.fullmatch(r"[+-]?[0-9]{1,3}(,[0-9]{3})+(\.[0-9]+)?", n):  # thousands commas only ("1,2" stays text)
+        n = n.replace(",", "")
+    if _MD_NUM_RE.fullmatch(n):
+        return float(n) if any(ch in n for ch in ".") else int(n)
+    return t
+
+
+def parse_md_table(raw, rel, heading, index, melt=None):
+    """Rows of the index-th Markdown table under the heading (up to the next heading of the same or a higher
+    level; fenced code (``` or ~~~) and <!-- comments --> are skipped; a table without leading pipes is refused,
+    and an ATX heading (#) is the only kind that bounds a section): one row per table line, keyed by the header
+    cells. With `melt`, each listed column of a row becomes its own row: the other cells, plus melt.name = the
+    column header and melt.value = the cell (an empty cell gives no row)."""
+    text = raw.decode("utf-8")                       # review 09 #8: a commented-out table or heading does not count
+    text = re.sub(r"<!--.*?-->", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
+    lines = text.splitlines()
+    fence, heads = False, []
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith(_FENCES):
+            fence = not fence
+            continue
+        m = None if fence else _HEAD_RE.match(line)
+        if m:
+            heads.append((i, len(m.group(1)), m.group(2).strip()))
+    hit = [h for h in heads if h[2] == heading.strip()]
+    if len(hit) != 1:
+        raise SpecError(f"{rel}: heading {heading!r} found {len(hit)} times (give the exact heading text, without "
+                        f"the #s); headings: {[h[2] for h in heads][:40]}")
+    start, level, _ = hit[0]
+    end = next((i for i, lv, _ in heads if i > start and lv <= level), len(lines))
+    tables, cur, fence = [], None, False
+    for line in lines[start + 1:end] + [""]:
+        if line.lstrip().startswith(_FENCES):
+            fence = not fence
+        if not fence and "|" in line and not line.lstrip().startswith("|") and _SEP_RE.match(line.strip()):
+            raise SpecError(f"{rel} § {heading}: a table without leading pipes ({line.strip()!r}); table indexes "
+                            f"count tables whose lines start with '|': rewrite it with leading pipes")
+        if not fence and line.lstrip().startswith("|"):
+            cur = (cur or []) + [line]
+            continue
+        if cur:
+            tables.append(cur)
+        cur = None
+    tables = [t for t in tables if len(t) >= 2 and _SEP_RE.match(t[1].strip())]
+    if index >= len(tables):
+        raise SpecError(f"{rel} § {heading}: table {index} asked, the section has {len(tables)} table(s) (0-based)")
+    t = tables[index]
+    head = [md_value(c) for c in md_cells(t[0])]
+    head = [str(h) for h in head]
+    if len(set(head)) != len(head):
+        raise SpecError(f"{rel} § {heading}: table {index} has duplicate header cells {head}")
+    rows = []
+    for k, line in enumerate(t[2:], 1):
+        cells = md_cells(line)
+        if len(cells) != len(head):
+            raise SpecError(f"{rel} § {heading}: table {index} row {k} has {len(cells)} cells, the header {len(head)}")
+        rows.append({h: md_value(c) for h, c in zip(head, cells)})
+    if not melt:
+        return rows
+    miss = [c for c in melt["columns"] if c not in head]
+    if miss:
+        raise SpecError(f"{rel} § {heading}: melt columns {miss} are not header cells of table {index}: {head}")
+    if {melt["name"], melt["value"]} & (set(head) - set(melt["columns"])) or melt["name"] == melt["value"]:
+        raise SpecError(f"{rel} § {heading}: melt name/value {melt['name']!r}/{melt['value']!r} must be new fields")
+    out = []
+    for r in rows:
+        base = {k: v for k, v in r.items() if k not in melt["columns"]}
+        for c in melt["columns"]:
+            if r[c] != "":
+                out.append({**base, melt["name"]: c, melt["value"]: r[c]})
+    return out
+
+
+def flatten_row(d, rel):
+    out = dict(d)
+
+    def walk(prefix, v):
+        for k, sub in (v.items() if isinstance(v, dict) else enumerate(v)):
+            key = f"{prefix}.{k}"
+            if isinstance(sub, (dict, list)):
+                walk(key, sub)
+            elif key in out and out[key] != sub:
+                raise SpecError(f"{rel}: the dotted key {key!r} of a nested value collides with a stored field")
+            else:
+                out[key] = sub
+    for k, v in d.items():
+        if isinstance(v, (dict, list)):
+            walk(k, v)
+    return out
+
+
 # ============================================================ spec validation
 def _need(d, k, where):
     if not isinstance(d, dict) or k not in d:
@@ -856,7 +1214,9 @@ def panel_index(fig, ref, where):
 ITEM_KINDS = ("written annotation", "derived annotation", "crossing annotation", "reference line", "reference tick")
 LINES_ITEMS = ("line crossing annotation", "reference line", "x marker")   # what the lines form draws
 LINES_PANEL_KEYS = ("values", "fit", "y_scale")                # lines only
-FORM_PANEL_KEYS = ("reps", "domain", "color", "at", "y_title", "n_title", "line_label") + LINES_PANEL_KEYS
+FORM_PANEL_KEYS = ("reps", "domain", "color", "at", "y_title", "n_title", "line_label", "interval") + LINES_PANEL_KEYS
+INTERVAL_KEYS = frozenset({"lo", "hi", "text"})                # dot_strip: a stored interval per one-row cell
+INTERVAL_TEXT = "{value} ({lo}–{hi})"
 CROSSING_TEXT_KEYS = ("y_title", "n_title", "line_label")     # crossing, panel 0 (the rate_model panel) only
 # the keys an item may carry; anything else (a misspelt "expext") is a spec error, never silently ignored
 ITEM_KEYS = {"written annotation": frozenset({"panel", "series", "x", "text", "provenance"}),
@@ -1014,6 +1374,14 @@ def validate_figure(fig, i, sources):
             raise SpecError(f"{w} series {s['name']!r}: 'labels' must be a non-empty list of label strings")
         if "labels" in s and "label_prefix" in s:
             raise SpecError(f"{w} series {s['name']!r}: give 'labels' or 'label_prefix', not both")
+        sw = f"{w} series {s['name']!r}"
+        _typed(s, "where", dict, sw, "an object (exact match, merged over the figure's and panel's where)")
+        _typed(s, "metric", str, sw, "a string (the row field this series reads)")
+        if "scale" in s and (not _num(s["scale"]) or s["scale"] == 0):
+            raise SpecError(f"{sw}: scale must be a non-zero number (e.g. 0.001 for ms -> s)")
+        if ("metric" in s or "scale" in s) and len(fig.get("panels") or []) != 1:
+            raise SpecError(f"{sw}: a series 'metric' or 'scale' overrides the one panel's field; it needs a "
+                            f"one-panel figure")
         try:
             SK.color(s.get("color", "accent1"))
         except ValueError as e:
@@ -1072,9 +1440,37 @@ def validate_figure(fig, i, sources):
             except ValueError as e:
                 raise SpecError(f"{pw}: {e}")
         _fmt_ok(p.get("fmt", "{:g}"), f"{pw} fmt")
+        if "interval" in p:
+            iv = p["interval"]
+            if not isinstance(iv, dict) or not isinstance(iv.get("lo"), str) or not isinstance(iv.get("hi"), str):
+                raise SpecError(f"{pw}: interval must be {{\"lo\": <row field>, \"hi\": <row field>}} (+ optional "
+                                f"\"text\"), the stored bounds of each one-row cell")
+            if sorted(set(iv) - INTERVAL_KEYS):
+                raise SpecError(f"{pw}: interval: unknown key(s) {sorted(set(iv) - INTERVAL_KEYS)}; it takes "
+                                f"{sorted(INTERVAL_KEYS)}")
+            t = iv.get("text", INTERVAL_TEXT)
+            if not isinstance(t, str) or not all(f"{{{k}}}" in t for k in ("value", "lo", "hi")):
+                raise SpecError(f"{pw}: interval text must contain {{value}}, {{lo}} and {{hi}} (each is checked by "
+                                f"expect), got {t!r}")
+            try:                                      # review 09 #5: an unknown placeholder is exit 2, not a traceback
+                t.format(value="v", lo="l", hi="h")
+            except (KeyError, IndexError, ValueError, AttributeError) as e:
+                raise SpecError(f"{pw}: interval text {t!r} does not format with {{value}}, {{lo}} and {{hi}} only "
+                                f"({type(e).__name__}: {e}); write a literal brace as {{{{ or }}}}")
+            if "derived" in p or st == "aggregate_field":
+                raise SpecError(f"{pw}: an interval reads stored bounds of a measured row; this panel is "
+                                f"{'derived' if 'derived' in p else 'aggregate_field'}")
         keys.append(panel_key(p))
     if len(set(keys)) != len(keys):
         raise SpecError(f"{w}: two panels share the expect key {keys}; give one an 'id'")
+    over = [s["name"] for s in series if "metric" in s or "scale" in s]
+    if over and ("derived" in panels[0] or panels[0]["stat"] == "aggregate_field"):
+        raise SpecError(f"{w} series {over[0]!r}: 'metric' / 'scale' override a measured panel's field; panel 0 is "
+                        f"{'derived' if 'derived' in panels[0] else 'aggregate_field'}")
+    both = [s["name"] for s in series if "scale" in s]
+    if both and "scale" in panels[0]:                 # review 09 #7: two factors would multiply
+        raise SpecError(f"{w} series {both[0]!r}: a series 'scale' and the panel's 'scale' would multiply; give the "
+                        f"unit conversion once (on the series, or on the panel when every series shares it)")
     if FORMS[fm].check:                               # form shape first: its message is the useful one
         FORMS[fm].check(fig, w)
     for pk, by_s in (fig.get("expect") or {}).items():
@@ -1221,6 +1617,8 @@ def load(spec_path, repo=None, draft=False, only=None):
         raise SpecError(f"spec: rounding {rounding!r} must be one of {ROUNDINGS}")
     if not isinstance(sources, dict) or not isinstance(figs, list) or not figs:
         raise SpecError("spec: 'sources' must be an object and 'figures' a non-empty list")
+    for sid, v in sources.items():
+        source_spec(sid, v)
     ids = [validate_figure(f, i, sources) for i, f in enumerate(figs)]
     if len(set(ids)) != len(ids):
         raise SpecError("spec: duplicate figure ids")
@@ -1230,25 +1628,16 @@ def load(spec_path, repo=None, draft=False, only=None):
             raise SpecError(f"--only: unknown figure id(s) {unknown}; spec has {ids}")
         figs = [f for f in figs if f["id"] in only]
     used = sorted({s["source"] for f in figs for s in f["series"]})
-    inputs, rows, warnings = {}, {}, []
+    inputs, rows, warnings, row_file = {}, {}, [], {}
     for sid in used:
-        full, rel = resolve(repo, sources[sid], f"source {sid!r}")
-        state = git_state(repo, rel)
-        if state != "tracked":
-            if not draft:
-                raise SpecError(f"REFUSED source {sid!r} {rel}: not committed ({state}). Figures read committed "
-                                f"inputs only; commit it, or pass --draft for a draft render.")
-            warnings.append(f"DRAFT: source {sid!r} {rel} is not committed ({state})")
-        b = read_bytes(full)
-        inputs[sid] = {"id": sid, "path": rel, "sha256": hashlib.sha256(b).hexdigest(), "git": state}
-        rows[sid] = parse_jsonl(b, rel)
+        inputs[sid], rows[sid] = read_source(repo, sid, sources[sid], draft, warnings, row_file)
     try:
         spec_rel = os.path.relpath(os.path.abspath(spec_path), repo).replace(os.sep, "/")
     except ValueError:
         spec_rel = os.path.abspath(spec_path)
     D = {"spec": spec, "spec_path": os.path.abspath(spec_path), "spec_rel": spec_rel, "spec_sha": spec_sha,
          "repo": repo, "draft": draft, "inputs": inputs, "rows": rows, "warnings": warnings, "figures": [],
-         "rounding": rounding}
+         "rounding": rounding, "row_file": row_file}
     for f in figs:
         D["figures"].append(compute_figure(f, D))
     return D
@@ -1292,18 +1681,41 @@ def series_groups(fig, s, pan_where, pan_prefix, D, w):
     elif s.get("label_prefix"):
         sel = [r for r in sel if str(r.get("label", "")).startswith(s["label_prefix"])]
     out = {}
+    src = D["spec"]["sources"][s["source"]]
+    pool = not isinstance(src, dict) or "glob" not in src or src.get("pool_files")
+
+    def one_file(key, grp):                            # review 09 #2: a rerun's second file is no silent mean
+        files = sorted({D["row_file"][id(r)] for r in grp if id(r) in D["row_file"]})
+        if not pool and len(files) > 1:
+            raise SpecError(f"{w} series {s['name']!r} x {key}: the cell pools rows of {len(files)} files of glob "
+                            f"source {s['source']!r} ({', '.join(files)}); select one file per cell (a tighter glob, "
+                            f"a `keys` field from the path, a series 'where'), or set \"pool_files\": true on the "
+                            f"source to average across files on purpose")
     if is_cat(fig):
         g = fig["x"]["group"]
+        lack = [r for r in sel if g not in r]
+        if lack:                                       # they would pool under an x printed "None"
+            raise SpecError(f"{w} series {s['name']!r}: {len(lack)} of {len(sel)} selected rows have no field {g!r} "
+                            f"(x.group); select the rows that have it (a series 'where', or the figure's where), or "
+                            f"check the source's keys regex")
         for key, grp in group_rows(sel, g).items():
+            one_file(key, grp)
             labs = sorted({str(r["label"]) for r in grp if "label" in r}) or [f"{g}={key}"]
             out[key] = (labs, grp)
         return out
     for lab, grp in group_rows(sel, "label").items():
         x = x_of(lab, grp, fig["x"], w)
+        one_file(x, grp)
         if x in out:
             raise SpecError(f"{w} series {s['name']!r}: labels {out[x][0][0]!r} and {lab!r} give the same x {x}")
         out[x] = ([lab], grp)
     return out
+
+
+def cell_source(D, sid, grp):
+    """The source text of a cell: the input's path, or for a multi-file source (glob) the files its rows came from."""
+    files = sorted({D["row_file"][id(r)] for r in grp if id(r) in D["row_file"]})
+    return ", ".join(files) if files else D["inputs"][sid].get("path", D["inputs"][sid].get("glob"))
 
 
 def merged(fig, pan, agg=False):
@@ -1316,7 +1728,13 @@ def merged(fig, pan, agg=False):
     return where, prefix
 
 
-def cell_from(pan, grp, series, w):
+def table_provenance(D, sid):
+    """The declared provenance of an md_table source (its cells are values as printed in a report), else None."""
+    rec = D["inputs"][sid]
+    return rec["provenance"] if rec.get("format") == "md_table" else None
+
+
+def cell_from(pan, grp, series, w, ser=None, table=None):
     kinds = sorted({str(r["kind"]) if "kind" in r else "(none)" for r in grp})
     if len(kinds) > 1:                                 # review #6: the p50 trap through the back door
         raise SpecError(f"the cell mixes {' and '.join('kind=' + k for k in kinds)} rows (pooled into one "
@@ -1326,13 +1744,41 @@ def cell_from(pan, grp, series, w):
         c["provenance"] = "INFERRED"
         c["formula"] = DERIVED[pan["derived"]].formula
     else:
-        c = compute_stat(grp, pan["metric"], pan["stat"], pan.get("field"), pan.get("rep_field", "rep"))
+        ser = ser or {}
+        metric = ser.get("metric", pan["metric"])
+        c = compute_stat(grp, metric, pan["stat"], pan.get("field"), pan.get("rep_field", "rep"))
         c["provenance"] = "MEASURED"
+        if table:                                     # a report-table cell: one printed value, its declared provenance
+            if len(grp) != 1 or pan["stat"] == "n":
+                raise SpecError(f"a report-table cell is one printed value; the cell has {len(grp)} rows and stat "
+                                f"{pan['stat']!r} (select one row per cell; stat 'n' counts rows)")
+            c["provenance"], c["stat_text"] = table, "as printed in the report table"
+        if "metric" in ser or "scale" in ser:        # this series reads its own field / unit (e.g. ms -> s)
+            sc = ser.get("scale")
+            if sc:
+                c["value"] *= sc
+                c["dots"] = [(t, v * sc) for t, v in c["dots"]]
+            c["stat_text"] += f" of `{metric}`" + (f" ×{sc:g}" if sc else "")
+        iv = pan.get("interval")
+        if iv:                                        # a stored interval (e.g. a bootstrap CI) belongs to one row
+            if len(grp) != 1:
+                raise SpecError(f"interval {iv['lo']!r}–{iv['hi']!r}: the cell has {len(grp)} rows; a stored interval "
+                                f"belongs to one row (select one row per cell)")
+            lo, hi = grp[0].get(iv["lo"]), grp[0].get(iv["hi"])
+            if not (_num(lo) and _num(hi)) or lo > hi:
+                raise SpecError(f"interval: the row needs numeric {iv['lo']!r} <= {iv['hi']!r}, got {lo!r}, {hi!r}")
+            k = ser.get("scale") or 1
+            c["lo"], c["hi"] = lo * k, hi * k
+            c["stat_text"] += f"; interval `{iv['lo']}`–`{iv['hi']}` of the row"
     sc = pan.get("scale")
     if sc:
         c["value"] *= sc
         c["dots"] = [(t, v * sc) for t, v in c["dots"]]
         c["stat_text"] += f" ×{sc:g}"
+        if "lo" in c:
+            c["lo"], c["hi"] = c["lo"] * sc, c["hi"] * sc
+    if "lo" in c:                                     # review 09 #6: a negative scale swaps the bounds
+        c["lo"], c["hi"] = sorted((c["lo"], c["hi"]))
     return c
 
 
@@ -1342,16 +1788,25 @@ def compute_figure(fig, D):
     w = f"figure {fig['id']}"
     cells, xs_seen = {}, []
     for pi, pan in enumerate(fig["panels"]):
-        where, prefix = merged(fig, pan, pan["stat"] == "aggregate_field")
-        where_text = ", ".join(f"{k}={v}" for k, v in where.items()) or "all rows"
+        pwhere, prefix = merged(fig, pan, pan["stat"] == "aggregate_field")
         for s in fig["series"]:
+            where = {**pwhere, **(s.get("where") or {})}   # a series where (exact match) goes over the panel's
+            where_text = ", ".join(f"{k}={v}" for k, v in where.items()) or "all rows"
             for x, (labs, grp) in series_groups(fig, s, where, prefix, D, w).items():
                 try:
-                    c = cell_from(pan, grp, s["name"], w)
+                    c = cell_from(pan, grp, s["name"], w, s, table_provenance(D, s["source"]))
                 except SpecError as e:
                     raise SpecError(f"{w} series {s['name']!r} label {', '.join(labs)}: {e}")
-                c.update(printed=fmt_value(pan.get("fmt", "{:g}"), c["value"], D["rounding"]), label=labs[0], labels=labs,
-                         source=D["inputs"][s["source"]]["path"], where=where_text,
+                pf = pan.get("fmt", "{:g}")
+                printed = fmt_value(pf, c["value"], D["rounding"])
+                if "lo" in c:                          # the interval is printed with the value, one expect text
+                    printed = pan["interval"].get("text", INTERVAL_TEXT).format(
+                        value=printed, lo=fmt_value(pf, c["lo"], D["rounding"]), hi=fmt_value(pf, c["hi"], D["rounding"]))
+                    if not c["lo"] <= c["value"] <= c["hi"]:
+                        D["warnings"].append(f"{w} series {s['name']!r} x {x}: the value {c['value']:g} lies outside "
+                                             f"its interval {c['lo']:g}–{c['hi']:g}")
+                c.update(printed=printed, label=labs[0], labels=labs,
+                         source=cell_source(D, s["source"], grp), where=where_text,
                          stat_text=f"{c['stat_text']} ({where_text})", panel=pi, series=s["name"], x=x)
                 cells[(pi, s["name"], x)] = c
                 if x not in xs_seen:
@@ -1486,10 +1941,11 @@ def compute_totals(F, D):
             ssum = sum(c["value"] for c in segs)
             if t:
                 where, prefix = merged(fig, t)
+                where.update(s.get("where") or {})     # the series' own rows, as in its segments
                 g = series_groups(fig, s, where, prefix, D, w).get(x)
                 if g is None:
                     raise SpecError(f"{w} total: no rows for series {s['name']!r} at x {x}")
-                c = cell_from(t, g[1], s["name"], w)
+                c = cell_from(t, g[1], s["name"], w, table=table_provenance(D, s["source"]))
                 if abs(c["value"] - ssum) > 1e-6 * max(1.0, abs(c["value"])):
                     raise SpecError(f"{w} total: the segments of {s['name']!r} at x {x} do not add up to the total "
                                     f"({' + '.join(f'{v['value']:.6g}' for v in segs)} = {ssum:.6g}, "
@@ -2001,7 +2457,7 @@ def _strip_check(fig, w):
                         f"axis (use paired_bars without reps)")
 
 
-@form("dot_strip", panels=(1, 1), check=_strip_check, items=("reference line",), keys=("reps", "domain"))
+@form("dot_strip", panels=(1, 1), check=_strip_check, items=("reference line",), keys=("reps", "domain", "interval"))
 def form_dot_strip(F, var, series):
     """Rows = x (and series, when there is more than one): one dot per rep, a mean tick with the printed mean,
     labelled reference lines; zero-based axis (or the panel's domain)."""
@@ -2019,6 +2475,7 @@ def form_dot_strip(F, var, series):
     if not drawn:
         raise SK.LayoutError(f"{fig['id']}{var['suffix']}: nothing to draw")
     vals = [c["value"] for c in drawn] + [v for c in drawn for _, v in c["dots"]]
+    vals += [v for c in drawn if "lo" in c for v in (c["lo"], c["hi"])]   # the interval whiskers fit the axis
     ticks = axis_ticks(pan, vals, var["preset"], [r["value"] for r in refs])
     row_labels = [x_label(fig, var, x) for x in var["xs"]] if one else list(labels.values())
     G = SK.gutter(row_labels, ls, pad=0)
@@ -2062,6 +2519,14 @@ def form_dot_strip(F, var, series):
                 continue
             inf = c["provenance"] == "INFERRED"
             col = SK.color(s.get("color", "accent1"))
+            if "lo" in c:                              # the stored interval: a whisker with end caps, under the dots
+                iv, lo, hi, cap = pan["interval"], sc(c["lo"]), sc(c["hi"]), p["bar_h"] * 0.3
+                cv.el("path", dict(d=f"M{lo:.1f},{cy - cap:.1f}V{cy + cap:.1f}M{lo:.1f},{cy:.1f}H{hi:.1f}"
+                                     f"M{hi:.1f},{cy - cap:.1f}V{cy + cap:.1f}", fill="none", stroke=col,
+                                   stroke_width=p["stroke"] + 0.5, data_kind="interval", data_series=s["name"],
+                                   data_x=x, data_provenance=c["provenance"]),
+                      f"{s['name']} at {xt}: interval {iv['lo']}–{iv['hi']} {c['lo']:g}–{c['hi']:g} "
+                      f"{pan.get('unit', '')}".rstrip())
             px = [sc(v) for _, v in c["dots"]]
             if px:
                 cv.rep_dots(px, cy, p["bar_h"] * 0.5, [f"{s['name']} at {xt}, {t}: {v:g} {pan.get('unit', '')}".rstrip()
@@ -2754,8 +3219,9 @@ def values_md(D, rendered):
                         continue
                     per = ", ".join(f"{val:g}" for _, val in c["dots"]) or "—"
                     exp = f"ok ({c['expect']})" if c.get("expect") else "not in spec"
+                    raw = f"{c['value']:.6g}" + (f" ({c['lo']:.6g}–{c['hi']:.6g})" if "lo" in c else "")
                     L.append(f"| {c['printed']} | {pan.get('unit', '')} | {panel_key(pan)} | {s['name']} | "
-                             f"{x_text(fig, x)} | {c['stat_text']} | {c['n']} | {c['value']:.6g} | {per} | "
+                             f"{x_text(fig, x)} | {c['stat_text']} | {c['n']} | {raw} | {per} | "
                              f"{c['provenance']} | {', '.join(c['labels'])} | `{c['source']}` | {exp} |")
         extra = {}
         for _, _, printed in outs:

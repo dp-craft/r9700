@@ -2022,6 +2022,520 @@ class LinesTest(unittest.TestCase):
             self.assertEqual(rb(os.path.join(outs[0], name)), rb(os.path.join(outs[1], name)), name)
 
 
+# ==================================================================== source objects (owner-approved 2026-12-04)
+SRC_WL = "campaigns/workers/w1/results/summary.jsonl"     # local arms: no label, `arm` = <task>.<preset>[.<rep>]
+SRC_WH = "campaigns/workers/w1/results/arms-haiku/ledger.jsonl"   # haiku arms: `arm` = <task>.haiku, duration_ms
+WL_ROWS = [{"arm": "t1.P0", "preset": "P0", "rep": "", "wall_s": 10.0},
+           {"arm": "t1.P2", "preset": "P2", "rep": "", "wall_s": 99.0},
+           {"arm": "t1.P0.r2", "preset": "P0", "rep": "r2", "wall_s": 77.0},
+           {"arm": "t2.P0", "preset": "P0", "rep": "", "wall_s": 40.0}]
+WH_ROWS = [{"arm": "t1.haiku", "duration_ms": 35000}, {"arm": "t2.haiku", "duration_ms": 60000},
+           {"arm": "t3.haiku", "duration_ms": 5000}]
+
+
+def jsonl(rows):
+    return "".join(json.dumps(r) + "\n" for r in rows)
+
+
+def fig_pairs(**kw):
+    f = {"id": "W1", "form": "dumbbell_pair", "preset": "article", "title": "Session time: local against Haiku",
+         "footer": "synthetic campaign w1", "x": {"group": "pair", "name": "task", "values": ["t1", "t2"]},
+         "series": [{"name": "local", "source": "wl", "where": {"preset": "P0", "rep": ""}, "color": "accent1"},
+                    {"name": "Haiku", "source": "wh", "metric": "duration_ms", "scale": 0.001, "color": "accent3"}],
+         "panels": [{"metric": "wall_s", "stat": "mean", "fmt": "{:.1f}", "unit": "s", "label": "session time"}],
+         "expect": {"wall_s": {"local": {"t1": "10.0", "t2": "40.0"}, "Haiku": {"t1": "35.0", "t2": "60.0"}}},
+         "delta": {"fn": "ratio", "of": ["Haiku", "local"], "fmt": "{:.2f}×", "text": "{value} (INFERRED)",
+                   "expect": {"t1": "3.50×", "t2": "1.50×"}},
+         "alt": "Two tasks: t1 10.0 s local against 35.0 s Haiku (3.50×), t2 40.0 against 60.0 s (1.50×)."}
+    f.update(kw)
+    return f
+
+
+WKEYS = {"wl": {"path": SRC_WL, "keys": {"pair": {"field": "arm", "regex": "^(.+)\\.P0$"},
+                                         "label": {"field": "arm"}}},
+         "wh": {"path": SRC_WH, "keys": {"pair": {"field": "arm", "regex": "^(.+)\\.haiku$"},
+                                         "label": {"field": "arm"}}}}
+
+
+class SourcesTest(unittest.TestCase):
+    """Source objects: derived row keys (field or file name, regex), per-series where / metric / scale."""
+
+    @classmethod
+    def setUpClass(cls):
+        make_repo()
+        write(os.path.join(REPO, SRC_WL), jsonl(WL_ROWS))
+        write(os.path.join(REPO, SRC_WH), jsonl(WH_ROWS))
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "source-object fixtures")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(SCRATCH, ignore_errors=True)
+
+    def spec(self, fig, sources=None):
+        return {"article": "S9.9 sources", "figures": [fig], "sources": copy.deepcopy(sources or WKEYS)}
+
+    def run_spec(self, spec, name, cmd="check"):
+        sp = put_spec(spec, f"src-{name}.json")
+        args = [cmd, "--spec", sp] + (["--out", os.path.join(SCRATCH, "out-src-" + name)] if cmd == "render" else [])
+        rc, _, err = run_cli(*args)
+        return rc, err, sp
+
+    def refused(self, spec, name, needle, code=2):
+        rc, err, _ = self.run_spec(spec, name)
+        self.assertEqual(rc, code, (name, err))
+        self.assertIn(needle, err, name)
+
+    # ---------------------------------------------------------------- keys + series where/metric/scale
+    def test_keys_pair_rows_of_two_files_with_series_metric_and_scale(self):
+        rc, err, sp = self.run_spec(self.spec(fig_pairs()), "pairs", "render")
+        self.assertEqual(rc, 0, err)
+        D, rendered = FG.build(sp)
+        F = D["figures"][0]
+        c = F["cells"][(0, "Haiku", "t1")]
+        self.assertAlmostEqual(c["value"], 35.0)
+        self.assertEqual(c["labels"], ["t1.haiku"])                       # label derived from `arm`
+        self.assertIn("of `duration_ms` ×0.001", c["stat_text"])          # values.md names the field and the scale
+        loc = F["cells"][(0, "local", "t1")]
+        self.assertEqual(loc["labels"], ["t1.P0"])                        # P2 and the r2 rep are not pooled
+        self.assertEqual(loc["n"], 1)
+        self.assertIn("preset=P0", loc["stat_text"])
+        self.assertNotIn((0, "local", "t3"), F["cells"])                  # t3 has no local row
+        md = FG.values_md(D, rendered)
+        self.assertIn("mean of 1 rows of `duration_ms` ×0.001", md)
+        src = json.loads(rt(os.path.join(SCRATCH, "out-src-pairs", "sources.json")))
+        rec = {i["id"]: i for i in src["inputs"]}
+        self.assertEqual(rec["wh"]["keys"]["pair"]["regex"], "^(.+)\\.haiku$")
+        self.assertEqual(rec["wh"]["sha256"], hashlib.sha256(rb(os.path.join(REPO, SRC_WH))).hexdigest())
+
+    def test_string_source_record_is_unchanged(self):
+        D, _ = FG.build(put_spec(spec_of(fig_paired()), "src-plain.json"))
+        self.assertEqual(sorted(D["inputs"]["c"]), ["git", "id", "path", "sha256"])
+
+    def test_key_from_file_name(self):
+        src = copy.deepcopy(WKEYS)
+        src["wh"]["keys"]["engine"] = {"file": "name", "regex": "^(\\w+)\\.jsonl$"}
+        D, _ = FG.build(put_spec(self.spec(fig_pairs(), src), "src-file.json"))
+        self.assertEqual({r.get("engine") for r in D["rows"]["wh"]}, {"ledger"})
+        src["wh"]["keys"]["where_from"] = {"file": "path"}
+        D, _ = FG.build(put_spec(self.spec(fig_pairs(), src), "src-file2.json"))
+        self.assertEqual(D["rows"]["wh"][0]["where_from"], SRC_WH)
+
+    def test_key_errors_exit_2(self):
+        def bad(name, needle, **src_wl):
+            src = copy.deepcopy(WKEYS)
+            src["wl"].update(src_wl)
+            self.refused(self.spec(fig_pairs(), src), name, needle)
+        bad("overwrite", "never overwrites", keys={"arm": {"field": "preset"}})
+        bad("both", "exactly one of 'field'", keys={"k": {"field": "arm", "file": "name"}})
+        bad("filekind", "file must be", keys={"k": {"file": "stem"}})
+        bad("groups", "has 2 groups", keys={"k": {"field": "arm", "regex": "(a)(b)"}})
+        bad("badrx", "regex is not valid", keys={"k": {"field": "arm", "regex": "("}})
+        bad("unknownkey", "unknown key(s) ['regexp']", keys={"k": {"field": "arm", "regexp": "x"}})
+        bad("unknownsrc", "unknown key(s) ['paht']", paht="x")
+        src = copy.deepcopy(WKEYS)
+        src["wl"] = {"keys": {}}
+        self.refused(self.spec(fig_pairs(), src), "nopath", "exactly one of 'path'")
+        src["wl"] = {"path": SRC_WL, "format": "csv"}
+        self.refused(self.spec(fig_pairs(), src), "fmt", "format 'csv'")
+        src["wl"] = {"path": "campaigns/workers/w1/tmp/x.jsonl"}
+        self.refused(self.spec(fig_pairs(), src), "tmp", "tmp/ segment")
+
+    def test_rows_without_the_group_field_are_refused(self):
+        f = fig_pairs()
+        del f["series"][0]["where"]                   # P2 and rep rows have no `pair`: they would pool under "None"
+        self.refused(self.spec(f), "nogroup", "have no field 'pair'")
+
+    def test_series_metric_scale_where_validation(self):
+        f = fig_pairs()
+        f["series"][1]["scale"] = 0
+        self.refused(self.spec(f), "scale0", "scale must be a non-zero number")
+        f = fig_pairs()
+        f["series"][1]["where"] = ["x"]
+        self.refused(self.spec(f), "wherelist", "must be an object")
+        f = fig_pairs()                                # review 09 #7 (probe bothscale.json): no silent ×1000 ×1000
+        f["panels"][0]["scale"] = 1000
+        self.refused(self.spec(f), "bothscale", "a series 'scale' and the panel's 'scale' would multiply")
+        f = fig_paired(series=[dict(TWO_ARMS[0], metric="ttft_s"), TWO_ARMS[1]])
+        self.refused(spec_of(f), "twopanels", "needs a one-panel figure")
+        f = fig_strip(series=[dict(fig_strip()["series"][0], metric="ttft_s")])
+        self.refused(spec_of(f), "derived", "panel 0 is derived")
+
+    def test_series_where_selects_rows_in_a_numeric_x_figure(self):
+        f = fig_paired(panels=[fig_paired()["panels"][0]], feed=None)
+        del f["feed"]
+        f["series"] = [dict(TWO_ARMS[0], where={"rep": "0"}), TWO_ARMS[1]]
+        f["expect"] = {"decode_tok_s": {"base": {"1000": "10.2", "2000": "8.1"}, "flag": {"1000": "50.0", "2000": "25.0"}}}
+        f["annotations"][0]["expect"] = "4.9×"           # 50.0 / 10.2: the base cell is the one rep-0 row
+        rc, err, sp = self.run_spec(spec_of(f), "swhere")
+        self.assertEqual(rc, 0, err)
+        c = FG.build(sp)[0]["figures"][0]["cells"][(0, "base", 1000)]
+        self.assertEqual((c["n"], c["stat_text"]), (1, "mean of 1 rows (kind=request, rep=0)"))
+        f = fig_split(series=[dict(TWO_ARMS[0], where={"rep": "0"}), TWO_ARMS[1]])   # the total reads the same rows
+        f["total"]["expect"]["base"]["2000"] = "14.5"                                 # rep 0: 2.0 + 12.5
+        f["expect"]["ttft_s"]["base"]["2000"] = "2.0"
+        rc, err, _ = self.run_spec(spec_of(f), "swhere-split")
+        self.assertEqual(rc, 0, err)
+
+    # ---------------------------------------------------------------- glob + whole-file JSON + dot_strip interval
+    def kl_fig(self, **kw):
+        f = {"id": "K1", "form": "dot_strip", "preset": "article", "title": "KL divergence per run",
+             "footer": "synthetic campaign k1", "where": {"kind": "kld"},
+             "x": {"group": "run", "name": "run", "values": ["q8", "q4", "mx"],
+                   "labels": {"q8": "Q8 repeat", "q4": "Q4", "mx": "MXFP4"}},
+             "series": [{"name": "KL", "source": "kld", "color": "accent1"}],
+             "panels": [{"metric": "kl", "stat": "mean", "reps": "dots", "fmt": "{:.4f}", "label": "KL (nats/token)",
+                         "interval": {"lo": "ci95.0", "hi": "ci95.1"}}],
+             "expect": {"kl": {"KL": {"q8": "0.0018 (0.0007–0.0033)", "q4": "0.0164 (0.0095–0.0251)",
+                                      "mx": "0.0575 (0.0424–0.0745)"}}},
+             "alt": "Three runs: Q8 repeat 0.0018, Q4 0.0164, MXFP4 0.0575, each with its 95% interval."}
+        f.update(kw)
+        return f
+
+    KLSRC = {"kld": {"glob": "campaigns/perf/k1/results/*/kldf2-*.json", "format": "json",
+                     "keys": {"run": {"file": "name", "regex": "^kldf2-(.+)\\.json$"}}}}
+
+    @classmethod
+    def kl_files(cls):
+        files = {"campaigns/perf/k1/results/r1/kldf2-q8.json": {"kind": "kld", "kl": 0.00178, "ci95": [0.00071, 0.00331]},
+                 "campaigns/perf/k1/results/r1/kldf2-q4.json": {"kind": "kld", "kl": 0.01641, "ci95": [0.00949, 0.02512],
+                                                                "per_pos": {"median": 0.0004}},
+                 "campaigns/perf/k1/results/r2/kldf2-mx.json": {"kind": "kld", "kl": 0.057516, "ci95": [0.042422, 0.074537]}}
+        for rel, obj in files.items():
+            write(os.path.join(REPO, rel), json.dumps(obj, indent=1))  # pretty-printed: not JSONL
+        write(os.path.join(REPO, "campaigns/perf/k1/results/arr.json"),
+              json.dumps([{"kind": "kld", "run": "z1", "kl": 0.5}, {"kind": "kld", "run": "z2", "kl": 0.7}], indent=1))
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "kld fixtures")
+        return files
+
+    def test_glob_json_interval_render_and_provenance(self):
+        files = self.kl_files()
+        rc, err, sp = self.run_spec(self.spec(self.kl_fig(), self.KLSRC), "kl", "render")
+        self.assertEqual(rc, 0, err)
+        out = os.path.join(SCRATCH, "out-src-kl")
+        src = json.loads(rt(os.path.join(out, "sources.json")))["inputs"][0]
+        self.assertEqual(src["glob"], self.KLSRC["kld"]["glob"])
+        self.assertEqual({f["path"]: f["sha256"] for f in src["files"]},     # every globbed file, hashed
+                         {rel: hashlib.sha256(rb(os.path.join(REPO, rel))).hexdigest() for rel in files})
+        D, rendered = FG.build(sp)
+        c = D["figures"][0]["cells"][(0, "KL", "mx")]
+        self.assertEqual(c["source"], "campaigns/perf/k1/results/r2/kldf2-mx.json")   # the cell's own file
+        self.assertEqual((c["lo"], c["hi"]), (0.042422, 0.074537))
+        self.assertIn("interval `ci95.0`–`ci95.1` of the row", c["stat_text"])
+        q4 = [r for r in D["rows"]["kld"] if r["run"] == "q4"][0]
+        self.assertAlmostEqual(q4["per_pos.median"], 0.0004)                    # nested values by dotted key
+        self.assertEqual(q4["ci95"], [0.00949, 0.02512])                         # the top-level key stays
+        root, tx = svg_texts(os.path.join(out, "K1.svg"))
+        iv = [e for e in root.iter() if e.get("data-kind") == "interval"]
+        self.assertEqual(len(iv), 3)
+        self.assertTrue(all(e.find(SVG_NS + "title") is not None for e in iv))
+        self.assertIn("0.0575 (0.0424–0.0745)", tx)
+        md = FG.values_md(D, rendered)
+        self.assertIn("kldf2-q4.json", md)
+        self.assertIn("| 0.057516 (0.042422–0.074537) |", md)                 # raw value and raw bounds
+
+    def test_glob_refuses_a_committed_match_deleted_from_the_working_tree(self):   # review 09 #1
+        self.kl_files()
+        rel = "campaigns/perf/k1/results/r2/kldf2-mx.json"
+        full = os.path.join(REPO, rel)
+        saved = rb(full)
+        os.remove(full)                                # status " D": the glob would silently lose the mx cell
+        try:
+            self.refused(self.spec(self.kl_fig(), self.KLSRC), "deleted",
+                         f"REFUSED source 'kld' {rel}: committed and matched by glob")
+            f = self.kl_fig(x={"group": "run", "name": "run"}, expect={})
+            rc, _, err = run_cli("check", "--draft", "--spec", put_spec(self.spec(f, self.KLSRC), "src-deleted-d.json"))
+            self.assertEqual(rc, 0, err)
+            self.assertIn(f"DRAFT: source 'kld' {rel} matches the glob but is deleted (uncommitted)", err)
+        finally:
+            with open(full, "wb") as fh:
+                fh.write(saved)
+        rc, err, _ = self.run_spec(self.spec(self.kl_fig(), self.KLSRC), "restored")
+        self.assertEqual(rc, 0, err)
+
+    def test_glob_cell_from_two_files_is_refused_unless_pool_files(self):   # review 09 #2 (probe collide.json)
+        for rel, kl in (("r1/kldf2-a.json", 0.01), ("r2/kldf2-a.json", 0.05), ("r1/kldf2-b.json", 0.02)):
+            write(os.path.join(REPO, "campaigns/perf/k2/results", rel), json.dumps({"kind": "kld", "kl": kl}))
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "a rerun: two files derive run=a")
+        src = {"kld": {"glob": "campaigns/perf/k2/results/*/kldf2-*.json", "format": "json",
+                       "keys": {"run": {"file": "name", "regex": "^kldf2-(.+)\\.json$"}}}}
+        f = self.kl_fig(x={"group": "run", "name": "run"}, expect={"kl": {"KL": {"a": "0.030", "b": "0.020"}}},
+                        panels=[{"metric": "kl", "stat": "mean", "reps": "dots", "fmt": "{:.3f}"}])
+        self.refused(self.spec(f, src), "pool", "x a: the cell pools rows of 2 files of glob source 'kld' "
+                     "(campaigns/perf/k2/results/r1/kldf2-a.json, campaigns/perf/k2/results/r2/kldf2-a.json)")
+        pooled = copy.deepcopy(src)
+        pooled["kld"]["pool_files"] = True               # the opt-in: a cross-file mean on purpose
+        rc, err, sp = self.run_spec(self.spec(f, pooled), "pool-on")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(FG.build(sp)[0]["inputs"]["kld"]["pool_files"], True)   # recorded in sources.json
+        one = copy.deepcopy(src)                         # the remedy: a key from the file's path picks one rerun
+        one["kld"]["keys"]["rerun"] = {"file": "path", "regex": "/results/(r\\d)/"}
+        f["series"][0]["where"] = {"rerun": "r2"}
+        f["expect"] = {"kl": {"KL": {"a": "0.050"}}}
+        rc, err, _ = self.run_spec(self.spec(f, one), "pool-where")
+        self.assertEqual(rc, 0, err)
+        for name, bad in (("poolfalse", {"pool_files": False}), ("poolpath", {"path": "x.json", "pool_files": True})):
+            s = copy.deepcopy(src)
+            s["kld"].update(bad)
+            if "path" in bad:
+                del s["kld"]["glob"]
+            self.refused(self.spec(f, s), name, "pool_files is true or absent, on a 'glob' source only")
+
+    def test_glob_under_a_repo_path_with_glob_characters(self):   # review 09 #10
+        root = os.path.join(SCRATCH, "re[1]po")
+        write(os.path.join(root, "a", "x.json"), "{}")
+        self.assertEqual([rel for _, rel in FG.expand_glob(root, "s", "./a/*.json")], ["a/x.json"])
+
+    def test_json_array_and_errors(self):
+        self.kl_files()
+        src = {"arr": {"path": "campaigns/perf/k1/results/arr.json", "format": "json"}}
+        f = self.kl_fig(x={"group": "run", "name": "run"}, series=[{"name": "KL", "source": "arr"}],
+                        panels=[{"metric": "kl", "stat": "mean", "reps": "dots", "fmt": "{:.1f}"}],
+                        expect={"kl": {"KL": {"z1": "0.5", "z2": "0.7"}}})
+        rc, err, _ = self.run_spec(self.spec(f, src), "arr")
+        self.assertEqual(rc, 0, err)
+        write(os.path.join(REPO, "campaigns/perf/k1/results/bad.json"), "[1, 2]")
+        write(os.path.join(REPO, "campaigns/perf/k1/results/coll.json"),
+              json.dumps({"kind": "kld", "run": "c", "kl": 1, "a": {"b": 2}, "a.b": 3}))
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "bad json")
+        for name, rel, needle in (("notobj", "bad.json", "an object (one row) or an array of objects"),
+                                  ("coll", "coll.json", "collides with a stored field")):
+            self.refused(self.spec(f, {"arr": {"path": f"campaigns/perf/k1/results/{rel}", "format": "json"}}),
+                         name, needle)
+        self.refused(self.spec(f, {"arr": {"path": "campaigns/perf/k1/results/arr.json"}}),   # read as JSONL
+                     "asjsonl", "arr.json:2: not valid JSON")
+        for name, pat, needle in (("nomatch", "campaigns/perf/k1/results/*/none-*.json", "matches no file"),
+                                  ("dotdot", "../x/*.json", "without '..'"),
+                                  ("tmpglob", "campaigns/perf/c1/tmp/*.jsonl", "tmp/ segment")):
+            self.refused(self.spec(f, {"arr": {"glob": pat, "format": "json"}}), name, needle)
+        write(os.path.join(REPO, "campaigns/perf/k1/results/r2/kldf2-new.json"), json.dumps({"kind": "kld", "kl": 1}))
+        try:                                           # an uncommitted file that the glob matches is refused
+            self.refused(self.spec(self.kl_fig(), self.KLSRC), "uncommitted", "not committed (untracked)")
+        finally:
+            os.remove(os.path.join(REPO, "campaigns/perf/k1/results/r2/kldf2-new.json"))
+
+    def test_interval_checks(self):
+        self.kl_files()
+        f = self.kl_fig()
+        f["expect"]["kl"]["KL"]["mx"] = "0.0575 (0.0424–0.0746)"
+        self.refused(self.spec(f, self.KLSRC), "ivexpect", "expected '0.0575 (0.0424–0.0746)'", code=5)
+        f = self.kl_fig()
+        f["panels"][0]["interval"]["text"] = "{value} [{lo}]"
+        self.refused(self.spec(f, self.KLSRC), "ivtext", "must contain {value}, {lo} and {hi}")
+        f = self.kl_fig()
+        f["panels"][0]["interval"]["text"] = "{value}, 95% interval {lo} to {hi}"
+        f["expect"] = {"kl": {"KL": {"mx": "0.0575, 95% interval 0.0424 to 0.0745"}}}
+        rc, err, _ = self.run_spec(self.spec(f, self.KLSRC), "ivtext2")
+        self.assertEqual(rc, 0, err)
+        for name, text in (("ivkey", "{value} ({lo}–{hi}) {x}"), ("ivindex", "{value} ({lo}–{hi}) {0}"),
+                           ("ivbrace", "{value} ({lo}–{hi}) }")):   # review 09 #5 (probe ivbadtext.json): exit 2
+            f = self.kl_fig()
+            f["panels"][0]["interval"]["text"] = text
+            self.refused(self.spec(f, self.KLSRC), name, "does not format with {value}, {lo} and {hi} only")
+        for name, where in (("ivneg-series", "series"), ("ivneg-panel", "panel")):   # review 09 #6 (probe ivneg.json)
+            f = self.kl_fig(expect={"kl": {"KL": {"mx": "−0.0575 (−0.0745–−0.0424)"}}})   # bounds stay lo <= hi
+            (f["series"][0] if where == "series" else f["panels"][0])["scale"] = -1
+            rc, err, sp = self.run_spec(self.spec(f, self.KLSRC), name)
+            self.assertEqual(rc, 0, (name, err))
+            self.assertNotIn("outside its interval", err)
+            c = FG.build(sp)[0]["figures"][0]["cells"][(0, "KL", "mx")]
+            self.assertEqual((c["lo"], c["hi"]), (-0.074537, -0.042422))
+        f = self.kl_fig(expect={})                     # review 09 #11: the outside-interval warning
+        f["panels"][0]["interval"] = {"lo": "ci95.1", "hi": "ci95.1"}
+        rc, err, _ = self.run_spec(self.spec(f, self.KLSRC), "ivoutside")
+        self.assertEqual(rc, 0, err)
+        self.assertIn("x mx: the value 0.057516 lies outside its interval 0.074537–0.074537", err)
+        f = self.kl_fig()
+        f["panels"][0]["interval"] = {"lo": "ci95.0"}
+        self.refused(self.spec(f, self.KLSRC), "ivshape", "interval must be")
+        f = self.kl_fig()
+        f["panels"][0]["interval"]["hi"] = "kind"
+        self.refused(self.spec(f, self.KLSRC), "ivnum", "needs numeric")
+        f = self.kl_fig(x={"group": "kind", "name": "kind"}, expect={})   # three rows in one cell
+        self.refused(self.spec(f, self.KLSRC), "ivrows-files", "the cell pools rows of 3 files")
+        self.refused(self.spec(f, {"kld": dict(self.KLSRC["kld"], pool_files=True)}), "ivrows", "the cell has 3 rows")
+        f = fig_paired()
+        f["panels"][0]["interval"] = {"lo": "ttft_s", "hi": "total_s"}
+        self.refused(spec_of(f), "ivform", "does not use panel key 'interval'")
+
+    # ---------------------------------------------------------------- md_table: a table in a committed report
+    REPORT = "docs/findings/t/report.md"
+    REPORT_MD = "\n".join([
+        "# Report", "", "## 3. Results", "", "### 3.1 Prefill", "",
+        "```", "## 3.2 Fake heading in a fence", "| a | b |", "|---|---|", "| 1 | 2 |", "```", "",
+        "| arm | 1k | 2k | 4k | 8k |", "|---|---:|---:|---:|---:|",
+        "| **base** | 1,000 | 707.1 | 500 | 353.6 |", "| flag | 2,000.0 | 1,414.2 | | |", "",
+        "Text between the tables.", "",
+        "| arm | exponent | R² | proj. 16k |", "|---|---|---|---|", "| base | **−0.500** | 1.000 | ~250 |", "",
+        "### 3.2 Decode", "", "| arm | 1k |", "|---|---|", "| base | 9 |", ""]) + "\n"
+
+    def md_src(self, **kw):
+        s = {"path": self.REPORT, "format": "md_table", "heading": "3.1 Prefill", "table": 0, "provenance": "MEASURED",
+             "melt": {"columns": ["1k", "2k", "4k", "8k"], "name": "depth", "value": "prefill"},
+             "keys": {"label": {"field": "depth"}}}
+        s.update(kw)
+        return {"md": s}
+
+    def md_fig(self, **kw):
+        f = {"id": "M1", "form": "lines", "preset": "article", "x_scale": "log", "title": "Prefill against depth",
+             "footer": "synthetic report §3.1", "x": {"from_label": "(\\d+)k$", "name": "depth", "fmt": "{:.0f}k"},
+             "series": [{"name": "base", "source": "md", "where": {"arm": "base"}, "color": "accent1"},
+                        {"name": "flag", "source": "md", "where": {"arm": "flag"}, "color": "accent3"}],
+             "panels": [{"metric": "prefill", "stat": "mean", "fmt": "{:,.1f}", "unit": "tok/s", "values": "none",
+                         "fit": {"fn": "power_law", "series": ["base"],
+                                 "expect": {"base": {"exponent": "−0.50", "r2": "1.00"}}}}],
+             "expect": {"prefill": {"base": {"1": "1,000.0", "2": "707.1", "4": "500.0", "8": "353.6"},
+                                    "flag": {"1": "2,000.0", "2": "1,414.2"}}},
+             "alt": "Two lines from 1k to 8k: base 1,000.0 to 353.6 (exponent −0.50, R² 1.00), flag 2,000.0 to 1,414.2."}
+        f.update(kw)
+        return f
+
+    def commit_report(self):
+        write(os.path.join(REPO, self.REPORT), self.REPORT_MD)
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "report")
+
+    def test_md_table_rows_cells_and_melt(self):
+        raw = self.REPORT_MD.encode()
+        rows = FG.parse_md_table(raw, "r.md", "3.1 Prefill", 0)
+        self.assertEqual(rows[0], {"arm": "base", "1k": 1000, "2k": 707.1, "4k": 500, "8k": 353.6})
+        self.assertEqual(rows[1]["8k"], "")
+        self.assertEqual(FG.parse_md_table(raw, "r.md", "3.1 Prefill", 1),      # "~250", an approximation, stays text
+                         [{"arm": "base", "exponent": -0.5, "R²": 1.0, "proj. 16k": "~250"}])
+        m = FG.parse_md_table(raw, "r.md", "3.1 Prefill", 0, {"columns": ["1k", "8k"], "name": "d", "value": "v"})
+        self.assertEqual(m, [{"arm": "base", "2k": 707.1, "4k": 500, "d": "1k", "v": 1000},
+                             {"arm": "base", "2k": 707.1, "4k": 500, "d": "8k", "v": 353.6},
+                             {"arm": "flag", "2k": 1414.2, "4k": "", "d": "1k", "v": 2000.0}])   # empty cell: no row
+        self.assertEqual(FG.parse_md_table(raw, "r.md", "3.2 Decode", 0), [{"arm": "base", "1k": 9}])
+        self.assertEqual([FG.md_value(v) for v in ("1,2", "−3", "`7`", "*x*", "12,345.5")], ["1,2", -3, 7, "x", 12345.5])
+        for args, needle in ((("3.2 Fake heading in a fence", 0), "found 0 times"),
+                             (("3.1 Prefill", 2), "the section has 2 table(s)"),
+                             (("3.3", 0), "found 0 times")):
+            with self.assertRaises(FG.SpecError) as e:
+                FG.parse_md_table(raw, "r.md", *args)
+            self.assertIn(needle, str(e.exception))
+        bad = b"## H\n\n| a | b |\n|---|---|\n| 1 |\n"
+        with self.assertRaises(FG.SpecError) as e:
+            FG.parse_md_table(bad, "r.md", "H", 0)
+        self.assertIn("row 1 has 1 cells, the header 2", str(e.exception))
+        dup = b"## H\n\n## H\n"
+        with self.assertRaises(FG.SpecError) as e:
+            FG.parse_md_table(dup, "r.md", "H", 0)
+        self.assertIn("found 2 times", str(e.exception))
+        with self.assertRaises(FG.SpecError) as e:
+            FG.parse_md_table(raw, "r.md", "3.1 Prefill", 0, {"columns": ["16k"], "name": "d", "value": "v"})
+        self.assertIn("melt columns ['16k']", str(e.exception))
+
+    def test_md_table_parser_hardening(self):          # review 09 #8 (probe_md.py)
+        md = b"## H\n\na | b\n--|--\n1 | 2\n\n| a | b |\n|---|---|\n| 3 | 4 |\n"   # was: idx 0 read the 2nd table
+        with self.assertRaises(FG.SpecError) as e:
+            FG.parse_md_table(md, "r.md", "H", 0)
+        self.assertIn("a table without leading pipes ('--|--')", str(e.exception))
+        md = b"## H\n\n~~~\n## H\n~~~\n| a |\n|---|\n| 1 |\n"                     # a heading in a ~~~ fence
+        self.assertEqual(FG.parse_md_table(md, "r.md", "H", 0), [{"a": 1}])
+        md = b"## H\n\n<!--\n| a |\n|---|\n| 9 |\n-->\n\n| a |\n|---|\n| 1 |\n"    # a commented-out table
+        self.assertEqual(FG.parse_md_table(md, "r.md", "H", 0), [{"a": 1}])
+        md = b"<!-- ## H -->\n## H\n\n| a |\n|---|\n| 2 |\n"                        # a commented-out heading
+        self.assertEqual(FG.parse_md_table(md, "r.md", "H", 0), [{"a": 2}])
+        vals = ("2**10", "１２", "١٢", "**−0.294**", "__1__", "`1,000`", "*_5_*", "1`2`")   # review 09 #9
+        self.assertEqual([FG.md_value(v) for v in vals], ["210", "１２", "١٢", -0.294, 1, 1000, 5, "12"])
+
+    def test_md_table_lines_figure_with_fit_and_provenance(self):
+        self.commit_report()
+        rc, err, sp = self.run_spec(self.spec(self.md_fig(), self.md_src()), "md", "render")
+        self.assertEqual(rc, 0, err)
+        D, rendered = FG.build(sp)
+        c = D["figures"][0]["cells"][(0, "base", 8)]
+        self.assertEqual(c["source"], f"{self.REPORT} § 3.1 Prefill, table 0 (0-based)")   # review 09 #4
+        self.assertEqual(c["labels"], ["8k"])
+        src = json.loads(rt(os.path.join(SCRATCH, "out-src-md", "sources.json")))["inputs"][0]
+        self.assertEqual((src["path"], src["format"], src["heading"], src["table"]),
+                         (self.REPORT, "md_table", "3.1 Prefill", 0))
+        self.assertEqual(src["sha256"], hashlib.sha256(self.REPORT_MD.encode()).hexdigest())
+        self.assertIn(f"`{self.REPORT} § 3.1 Prefill, table 0 (0-based)`", FG.values_md(D, rendered))
+        s = self.md_src(table=1, melt={"columns": ["exponent", "proj. 16k"], "name": "what", "value": "v"})
+        s["md"]["keys"] = {"label": {"field": "what"}}       # a text cell ("~250") is never a value
+        f = self.md_fig(x={"group": "label", "name": "what"}, form="paired_bars", x_scale=None)
+        del f["x_scale"]
+        f.update(series=[{"name": "base", "source": "md"}], expect={},
+                 panels=[{"metric": "v", "stat": "mean", "fmt": "{:.2f}"}])
+        self.refused(self.spec(f, s), "mdtext", "no numeric `v` in the selected rows")
+
+    def test_md_table_provenance_and_statistic_text(self):   # review 09 #3
+        self.commit_report()
+        rc, err, sp = self.run_spec(self.spec(self.md_fig(), self.md_src()), "mdprov")
+        self.assertEqual(rc, 0, err)
+        D, rendered = FG.build(sp)
+        c = D["figures"][0]["cells"][(0, "base", 8)]
+        self.assertEqual((c["provenance"], c["stat_text"]), ("MEASURED", "as printed in the report table (arm=base)"))
+        self.assertEqual(D["inputs"]["md"]["provenance"], "MEASURED")        # recorded in sources.json
+        md = FG.values_md(D, rendered)
+        self.assertIn("as printed in the report table (arm=base)", md)
+        self.assertNotIn("mean of 1 rows", md)
+        f = self.md_fig(where={"arm": "flag"})        # review 09 #11: a series where wins over the figure's on a key
+        rc, err, _ = self.run_spec(self.spec(f, self.md_src()), "mdoverride")
+        self.assertEqual(rc, 0, err)                  # the expect still reads base's own rows for series base
+        s = self.md_src(table=1, provenance="INFERRED", melt={"columns": ["exponent"], "name": "what", "value": "v"})
+        s["md"]["keys"] = {"label": {"field": "what"}}       # the exponent column is a fit: INFERRED, not MEASURED
+        f = self.md_fig(x={"group": "label", "name": "what"}, form="dot_strip", expect={},
+                        series=[{"name": "base", "source": "md"}], panels=[{"metric": "v", "stat": "mean", "fmt": "{:.2f}"}])
+        del f["x_scale"]
+        D, rendered = FG.build(put_spec(self.spec(f, s), "src-mdprov-inf.json"))
+        c = D["figures"][0]["cells"][(0, "base", "exponent")]
+        self.assertEqual((c["printed"], c["provenance"]), ("−0.50", "INFERRED"))
+        self.assertIn("| as printed in the report table (all rows) | 1 | -0.5 | -0.5 | INFERRED |",
+                      FG.values_md(D, rendered))
+        f2 = self.md_fig(series=[{"name": "all", "source": "md", "color": "accent1"}], expect={})   # base + flag rows
+        f2["panels"][0].pop("fit")
+        self.refused(self.spec(f2, self.md_src()), "mdtworows", "a report-table cell is one printed value; the cell has 2")
+        for name, kw, needle in (("mdnoprov", {"provenance": None}, "md_table needs 'provenance'"),
+                                 ("mdbadprov", {"provenance": "measured"}, "md_table needs 'provenance'")):
+            src = self.md_src(**kw)
+            if kw["provenance"] is None:
+                del src["md"]["provenance"]
+            self.refused(self.spec(self.md_fig(), src), name, needle)
+        self.refused(self.spec(self.md_fig(), {"md": {"path": SRC_WL, "provenance": "MEASURED"}}), "provjsonl",
+                     "['provenance'] belong to format md_table")
+
+    def test_md_table_source_text_backticks_in_the_heading(self):   # review 09 #4: the values.md code span holds
+        rep = "docs/findings/t/ticks.md"
+        write(os.path.join(REPO, rep), "# R\n\n## 5.1 The `--kv` flag\n\n| arm | 1k |\n|---|---|\n| base | 9 |\n")
+        sh("add", "-A")
+        sh("commit", "-q", "-m", "report with backticks in a heading")
+        s = {"md": {"path": rep, "format": "md_table", "heading": "5.1 The `--kv` flag", "provenance": "MEASURED",
+                    "melt": {"columns": ["1k"], "name": "depth", "value": "prefill"}, "keys": {"label": {"field": "depth"}}}}
+        f = self.md_fig(series=[{"name": "base", "source": "md", "color": "accent1"}],
+                        expect={"prefill": {"base": {"1": "9.0"}}}, alt="One point: base 9.0 at 1k.")
+        f["panels"][0].pop("fit")
+        D, rendered = FG.build(put_spec(self.spec(f, s), "src-ticks.json"))
+        self.assertEqual(D["figures"][0]["cells"][(0, "base", 1)]["source"], f"{rep} § 5.1 The --kv flag, table 0 (0-based)")
+        self.assertIn(f"| `{rep} § 5.1 The --kv flag, table 0 (0-based)` |", FG.values_md(D, rendered))
+
+    def test_md_table_spec_errors(self):
+        self.commit_report()
+        f = self.md_fig()
+        for name, kw, needle in (("mdglob", {"glob": "docs/findings/t/*.md"}, "give 'path', not 'glob'"),
+                                 ("nohead", {"heading": ""}, "md_table needs 'heading'"),
+                                 ("tableneg", {"table": -1}, "table must be an integer >= 0"),
+                                 ("meltshape", {"melt": {"columns": "1k"}}, "melt must be"),
+                                 ("meltname", {"melt": {"columns": ["1k"], "name": "arm", "value": "v"}},
+                                  "must be new fields"),
+                                 ("nohit", {"heading": "3.9 None"}, "found 0 times")):
+            s = self.md_src(**kw)
+            if "glob" in kw:
+                del s["md"]["path"]
+            self.refused(self.spec(f, s), name, needle)
+        self.refused(self.spec(f, {"md": {"path": SRC_WL, "heading": "x"}}), "mdkeys", "belong to format md_table")
+        write(os.path.join(REPO, self.REPORT), self.REPORT_MD + "\nedited\n")
+        try:
+            self.refused(self.spec(f, self.md_src()), "mddirty", "not committed (modified)")
+        finally:
+            write(os.path.join(REPO, self.REPORT), self.REPORT_MD)
+
+
 class PngTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
