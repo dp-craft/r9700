@@ -1,260 +1,497 @@
 <!-- article
 id: S4.0
-version: 2
-updated: 2026-12-02
+version: 3
+updated: 2026-12-04
 published: none
 skeleton: notes/plans/2026-12-01-27b-engine-journey-draft-outline.md
 plan: docs/analysis/2026-11-24-0340-tier-a-writing-and-visual-plan.md
 -->
 
-# Qwen 27B Serving Evolution: From 28 tok/s at 32K to 80 tok/s at 145K on One AMD R9700
+# One AMD card, one 27B model: from 28 tok/s at 32K to 80 at 145K
 
-**Four Stages, Six Runtimes, Two Model Generations**
+**Five months and six runtimes on a Radeon AI PRO R9700: what made a dense 27B model fast at repository depth, what lost, and why the fastest setup is also the least faithful one.**
 
-*Peter Dajka · 2026-12-02 · independent, self-purchased hardware*
+*Peter Dajka · 2026-12-04 · independent, self-purchased hardware*
 
-We wanted a dense 27B coding agent running at real repository depth (100K+ tokens) on one self-purchased 32 GB AMD R9700 (32,624 MiB VRAM). In July 2026, our `llama.cpp` Vulkan baseline (`unsloth/Qwen3.6-27B-MTP-GGUF`) delivered 27.8 tok/s autoregressive decode at 32K, or 55.2 tok/s with same-file `MTP`.
+In July I put a dense 27B coding model on one 32 GB Radeon AI PRO R9700 and asked one question. Can this card serve it at the depth of a real repository, 100K tokens of context and more, fast enough to work with?
 
-Reaching 100K+ took five months across six runtimes (`llama.cpp`, `hipfire`, host `vLLM`, `vllm-radiance`, `Sly vLLM`, native `Radiance`). Along the way we hit a 32K+ prefill cliff, silent GPU hangs behind `/health` `ok`, PCIe BAR bit-44 faults, and a lossy sampler (`Cactus δ 0.5`) that raised raw tok/s 65% while slowing code reviews 2.4× in repetition loops. The speedup combines `Qwen3.6-27B` → `Qwen3.8-27B`, speculative drafting (`AR` → `MTP` / `DFlash2`), and runtime shifts.
+The first answer was llama.cpp, and it was modest: 28 tok/s at 32K tokens of context, and slower the deeper I went. Five months and six runtimes later the same card reads a 145K-token prompt at about 2,100 tok/s and generates at about 80 tok/s.
 
-By late October, `Sly vLLM 1.9.1` (`RedHatAI/Qwen3.8-27B-MXFP4`, `DFlash2`, `fp8` KV, `CACTUS_DELTA=0`, 262K window) sustained 80.5 tok/s decode and 2,125 tok/s prefill at 145K. November checks left one open tradeoff: `MXFP4` carries 7.1×–8.3× higher KL divergence vs `Q8_0` (0.056–0.066 vs 0.0079) than native `Radiance` running `StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad`, whose `2.3.0` (`i8` KV) depth curve remains open.
+Little of that came from tuning. It came from a second, small model that drafts tokens, and from kernels written for this card. On the way two engines lost for the same reason, one fault hid behind a healthy status page, and I chose a setting by its tok/s and paid for it.
 
-| Stage & Date | Concrete Model & Quant | Runtime & Key Setting | Context | Prefill (tok/s) | Decode (tok/s) | KLD (vs Q8_0) | Key Takeaway |
-|---|---|---|---|---:|---:|---|---|
-| Stage 1 · 2026-07-13 | `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `llama.cpp` `b9950`, `f16`, `AR` (n=3) | 32K | 756.3 | 27.8 | — | Baseline; warm reuse cut TTFT 13.7× (42.66 → 3.12 s) |
-| Stage 1 · 2026-07-13 | `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `llama.cpp` `b9950`, `f16`, `MTP-1` (n=3) | 32K | 716.7 | 55.2 | — | 2.0× decode for +1,465 MiB VRAM |
-| Stage 2 · 2026-09-10 | `hipfire qwen3.8-27b.mq4-pro` | `hipfire 0.3.0-beta`, `flash_prefill=1`, `DFlash` | 73K | 146.7 | 11.4 | — | Cliff >32,768 tok; 0 cache; 7/19 wedged |
-| Stage 2 · 2026-09-11 | `RedHatAI/Qwen3.8-27B-INT4 (W4A16)` | Host `vLLM 0.29.0`, `TRITON_ATTN`, `AR` | 32K | 222.4 | 14.12 | — | Avoided `ROCM_ATTN`; Blackwell gate 147.3 s TTFT |
-| Stage 2 · 2026-09-12 | `RedHatAI/Qwen3.8-27B-INT4 (W4A16)` | `vllm-radiance 0.9.3`, `auto`, `MTP-3` (n=3) | 98K | 661.8 | 44.32 | — | Flat decode (42.11 → 44.32); passed `b10909` at 40K |
-| Stage 2 · 2026-09-12 | `unsloth/Qwen3.8-27B-GGUF (UD-Q4_K_XL)` | `llama.cpp` `b10909`, `q8_0`, `MTP` (n=3) | 98K | 636.6 | 35.43 | 0.0164* | Decayed from 67.40 at 8K (+2,283 MiB GTT) |
-| Stage 3 · 2026-10-22 | `amd/Qwen3.8-27B-Quark-AWQ-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.6.0`, `fp8`, `DFlash2` (k=7), n=2 | 136K | 1,499 | 100.5 | 0.056–0.066* | 5.6× vs `AR` (17.9); kernarg flag fixed faults |
-| Stage 3 · 2026-10-30 | `RedHatAI/Qwen3.8-27B-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.9.1`, `fp8`, `DFlash2`, `CACTUS_DELTA=0` | 145K | 2,125 | 80.5 | 0.056–0.066* | 262K ctx, loop-free; 0 faults on `7.0.0-38` |
-| Stage 4 · 2026-11-27 | `RedHatAI/Qwen3.8-27B-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.14.1` (260,000/2, n=1†) | 10.7K turn 0 | 3,337 | 58.8 | 0.056–0.066* | Tied `1.9.1` (8K: 3,382/91.1); -2,381 MiB VRAM |
-| Stage 4 · 2026-11-27 | `StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad` | `Radiance 1.17.0` (`fp8`) → `2.3.0` (`i8`, n=1†) | 10.4K turn 0 | 2,614 → 2,256 | 81.3 → 72.3 | 0.0079* | Best 4-bit KLD (`1.17.0`); `2.3.0` -13.7% turn-0 pf |
+## The short version
 
-*\*KLD vs `unsloth/Qwen3.8-27B-GGUF (Q8_0)` (`f16` KV, Nov 128 × 32): `UD-Q4_K_XL` (`b11448`, `q8_0`) 0.0164; six `MXFP4` arms across `Sly`/`Radiance` 0.056–0.066; `IQ4R-L-V4` 0.0079 (`Radiance 1.17.0` `fp8`; `2.3.0` `i8` open).*
-*†Nov 27 n=1 smokes ran at capped clocks (2350/875 MHz) on 8K and ~10.5K turn 0; not comparable to uncapped sweeps.*
+- The setup I ended on decodes at about 80 tok/s with 145K tokens of context: Qwen3.8-27B in 4-bit MXFP4 weights, a vLLM image built for this card, and a separate drafter model.
+- Where I started, llama.cpp on Vulkan with Qwen3.6-27B, decoded at 28 tok/s at 32K. The two ends are different model generations, so this is the history of one setup, not an engine benchmark.
+- Two things paid: the drafter model, worth 2.8 to 5.6 times the decode speed of the same server without it, and the card-specific kernels, which read a prompt more than three times faster than llama.cpp did.
+- hipfire and stock vLLM lost because their fast paths did not fit this model's shape. Test a new engine at the depth you will work at; at 8K I would have picked the wrong one.
+- The fastest weight format sits 7 to 8 times further from the 8-bit reference model than the best 4-bit format I measured. If fidelity matters more to you than speed, the choice is different.
 
----
+![Two line charts against prompt size from 0 to 150K tokens. Decode: July, Qwen3.6-27B on llama.cpp without a draft head, 29.8 tokens per second at 8K, 27.8 at 32K and 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with its draft head, 67.4 at 8K, 57.4 at 20K, 49.5 at 40K and 35.4 at about 98K. October, Qwen3.8-27B MXFP4 on Sly vLLM with a drafter model, 100.2 at 10K, 73.9 at 50K, 93.9 at about 98K and 80.5 at 145K. Prefill: July 831 falling to 666 tokens per second, September 890 falling to 637, October 3,236 falling to 2,125.](img/F1.svg)
 
-## Stage 1 (July 2026): Establishing a Working Baseline on llama.cpp Vulkan
+> **Figure 1.** Decode speed (top) and prompt-reading speed (bottom) against prompt size, for July, September and October. The July line is an older model generation without a draft head, so compare shapes and depths reached before heights.
 
-**Goal:** Build a `llama.cpp` baseline on `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` (ctx 65,536, `-ub 2048 -b 4096 -fa on`) keeping prefill within 5% of `f16` KV and quality intact past 128K.
+Everything here was measured on the one card on my desk, between July and November 2026, with a desktop session running on it.
 
-ROCm failed 27B in July: `vLLM 0.19.1` failed `g32` weights (`ConchLinearKernel`), while `llama.cpp b9950` ROCm stalled at 8.06–8.23 tok/s (4K–12K) and aborted 32K near 25 minutes. Vulkan proved ~92× faster (756.3 vs 8.23 tok/s, derived).
+This is the path, with the reason for each step:
 
-With `f16` KV (n=3), `AR` held across 8K–64K (830.8 → 666.1 pf; 29.78 → 25.51 dec). Same-file `MTP-1` doubled 32K decode (2.0×) for 5.2% less prefill and +1,465 MiB (~1.4 GiB) VRAM, while warm reuse cut 32K TTFT 13.7× (n=4, `--cache-reuse 256 --cache-ram 8192`). We rejected `q8_0` KV after 11.8% (32K) and 19.1% (64K) prefill losses.
+```mermaid
+flowchart TD
+  A["July: llama.cpp on Vulkan"] -->|"decode falls with depth"| B{"September: three other engines"}
+  B --> C["hipfire"]
+  B --> D["stock vLLM 0.29"]
+  B --> E["vLLM with RDNA4 kernels"]
+  C -->|"prefill cliff past 32K"| X["dropped"]
+  D -->|"slow prefill at 32K"| X
+  E -->|"flat decode, but 44 tok/s"| F["October: Sly vLLM, MXFP4 weights"]
+  F -->|"fast prefill, slow decode"| G["add a drafter model"]
+  G -->|"random GPU memory fault"| H["kernel arguments to host memory"]
+  H -->|"loops with relaxed acceptance"| I["stock acceptance: 80 tok/s at 145K"]
+  I --> J{"November: how faithful is it?"}
+  J --> K["MXFP4: fastest, furthest from reference"]
+  J --> L["Radiance 4-bit: closest, slower"]
+```
 
-Quality sweeps fixed two rules: cap thinking at 2,048–4,096 tokens (ending 7.1% uncapped `MTP` shallow runaways; `f16` scored 68%–79% at 64K and 68%–73% at 128K vs a 2-point `q8_0` drop) and expect GTT spill past 128K. At ~132.9K (163,840 ctx, n=15), raising the cap 4,096 → 16,384 added +0.3 points (not significant) for +59.8 s while all 14 cells spilled 1,551–2,841 MiB GTT with 0 crashes (Appendix A).
+> **Figure 2.** The route from July to November. Each arrow carries the finding that forced the next step.
 
-| Concrete Model & Quant | Runtime & Key Setting | Workload / Depth | Prefill (tok/s) | Decode (tok/s) | Outcome / Key Metric |
-|---|---|---|---:|---:|---|
-| `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `b9950`, `f16`, `AR` (n=3/4) | 32K cold / warm | 756.3 / — | 27.8 | 21,484 MiB; TTFT 42.66 → 3.12 s |
-| `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `b9950`, `f16`, `MTP-1` (n=3) | 32K cold | 716.7 | 55.2 | 22,949 MiB (911 GTT); 2.0× dec |
-| `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `b9950`, `q8_0`, `AR` (n=3) | 32K / 64K | 666.9 / 539.0 | 28.2 / 26.3 | -11.8% / -19.1% pf (rejected) |
-| `unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)` | `b9950`, `f16`, `MTP-1` (n=15) | ~132.9K | — | — | 78.3% vs 78.6%; 1,551–2,841 GTT |
+## llama.cpp on Vulkan worked on day one, and its limits showed at depth
 
-**Why we moved on:** `llama.cpp` Vulkan ran reliably through ~133K, yet decode faded toward 25–35 tok/s at depth and spilled to GTT past 128K without `vLLM` continuous batching.
+I expected AMD's own compute stack, ROCm, to be the fast path. It was the first dead end. The ROCm build of llama.cpp read the prompt at about 8 tok/s where the Vulkan build read it at 756, same model, same flags. I stopped the ROCm run after 25 minutes and did not go back.
 
-> **FIGURE F1 (spec, not drawn yet):** `llama.cpp` `b9950` (`Qwen3.6-27B`): 8K–64K `f16` vs `q8_0` prefill (-11.8% / -19.1%), 32K warm TTFT (42.66 → 3.12 s), and `MTP` decode (27.8 → 55.2 tok/s).
+On Vulkan the model was the Q4_K_M file of Qwen3.6-27B with a built-in draft head (`Qwen3.6-27B-MTP-Q4_K_M.gguf`). A draft head lets the model propose a few tokens ahead and check them in one step. Three settings decided how usable it was at 32K tokens:
 
----
-
-## Stage 2 (September 2026): Three Dead Ends and One Proof (hipfire, Host vLLM, vllm-radiance)
-
-**Goal:** Beat `llama.cpp b10909` (`unsloth/Qwen3.8-27B-GGUF (UD-Q4_K_XL)`, `q8_0` KV, ctx 200,000, `MTP`: 67.40 → 35.43 tok/s) at depth with ROCm multi-agent serving.
-
-`hipfire 0.3.0-beta` (`qwen3.8-27b.mq4-pro`, 16.46 GB) led short bursts on `ROCm 7.13` (120.00 vs 66.32 tok/s, +81%, median of 3) yet stalled on `ROCm 10.0` (n=5 med). Past 32,768 tokens, prefill hit a 3.4× slower kernel (fitted -1.324 over 18K–73K vs -0.294 on `llama.cpp` `f16`; `flash_prefill=1` left 73K 4.0× behind `llama.cpp` 594 tok/s), while `DFlash` decode fell to 11.4 tok/s (below `AR` 23.2). Alternating turns missed cache (52.4 vs 53.4 s), and 7/19 (37%) draft-free boots wedged behind `/health` `ok`.
-
-Host `vLLM 0.29.0` (`RedHatAI/Qwen3.8-27B-INT4 (W4A16)`, `TRITON_ATTN`) bypassed `ROCM_ATTN` failures yet gated prefill tiles to Blackwell GPUs (147.3 s TTFT, 68.7% attention time). `vllm-radiance 0.9.3` (`auto` `BF16` KV, ctx 114,688, `MTP-3`, n=3) held flat decode across 8K–98K (fitted +0.035), crossing `b10909` (fitted -0.257, 28,101 MiB VRAM + 2,283 MiB GTT) at 40K (+25% at 98K), while proving `fp8` KV saves zero slots because 48 `Gated-DeltaNet` layers pin the 16 full-attention pages (64 total, `head_dim` 256, 4 KV / 24 query heads, 6:1 GQA).
-
-| Concrete Model & Quant | Runtime & Key Setting | Workload / Depth | Prefill (tok/s) | Decode (tok/s) | Outcome / Key Metric |
-|---|---|---|---:|---:|---|
-| `hipfire qwen3.8-27b.mq4-pro` | `hipfire 0.3.0-beta`, `flash_prefill=1`, `DFlash` | 18K → 73K | 469.0 → 146.7 | 21.9 → 11.4 | Exp -0.797; 7/19 wedged; 0 cache |
-| `RedHatAI/Qwen3.8-27B-INT4 (W4A16)` | Host `vLLM 0.29.0`, `TRITON_ATTN`, `AR` | 32K | 222.4 | 14.12 | 147.3 s TTFT; 68.7% attn |
-| `RedHatAI/Qwen3.8-27B-INT4 (W4A16)` | `vllm-radiance 0.9.3`, `auto`, `MTP-3` (n=3) | 8K → 98K | 1,242.2 → 661.8 | 42.11 → 44.32 | Flat (+0.035); 138,416 pool |
-| `unsloth/Qwen3.8-27B-GGUF (UD-Q4_K_XL)` | `llama.cpp` `b10909`, `q8_0`, `MTP` (n=3) | 8K → 98K | 890.0 → 636.6 | 67.40 → 35.43 | Decayed -0.257; +2,283 MiB GTT |
-
-**Why we moved on:** `vllm-radiance 0.9.3` proved flat decode past 40K, yet `W4A16` `MTP-3` stalled near 44 tok/s inside a 114,688-token cap, pushing us to `W4A8` `MXFP4`, `fp8` KV, and `DFlash2`.
-
-> **FIGURE F2 (spec, not drawn yet):** September `Qwen3.8-27B`: `hipfire` 18K–73K prefill cliff (-1.324 / -0.797 vs -0.294 `llama.cpp`) paired with `vllm-radiance 0.9.3` (+0.035) crossing `b10909` (-0.257) at 40K.
-
----
-
-## Stage 3 (October 2026): Sly vLLM, W4A8 MXFP4, and the Two Stability Traps
-
-**Goal:** Pair `Sly vLLM` (`ROCm 10.1`) with `MXFP4` (`W4A8`), `fp8` KV, `R4D_HYBRID`, and `DFlash2` (k=7) to pass 145K at 80+ tok/s without faults or loops.
-
-`Sly vLLM 1.6.0` (`amd/Qwen3.8-27B-Quark-AWQ-MXFP4`, n=2, 210 W, `Cactus 0`) broke both ceilings: `AR` prefill hit 2,845 → 1,500 tok/s (turn-8 TTFT 15.06 vs 90.22 s cold) while decode fell 33.8 → 17.9 tok/s. Adding `syvai/Qwen3.8-27B-DFlash2-W4A16` (k=7; pool 345,297, -20%) held prefill within ±3%, multiplied decode 4.0× (8K) and 5.6× (136K), lifted conversations to 108–203 tok/s (`τ = 5.68`, 41% less wall time), and kept 170K VRAM flat at 29,774 MiB (~65 tok/s).
-
-Trap 1 was PCIe BAR bit-44 faults: two of three `1.6.0` campaigns faulted (2 faults / 84 requests, matching ~12 of ~21 earlier boots) on bit-44-cleared reads. Setting `HIP_FORCE_DEV_KERNARG=0` (`1.6.0`, `kernel 7.0.0-34-generic`) gave 3/3 clean `Claude Code` (`claude -p`) runs plus 1 `llama-swap` boot (111–150 tok/s); `1.8.1`/`1.9.1` on `7.0.0-38-generic` saw 0 faults without it before defensive restoration.
-
-`Sly 1.9.1` (`RedHatAI/Qwen3.8-27B-MXFP4`, ctx 262,000, `CACTUS_DELTA=0`, n=2, temp 0.2) scaled across 10K–145K (fitted prefill -0.149; `DFlash2` 36.8 → 44.4 vs `MTP` k=4 51–54 ms/step). Three 10K decode points reflect settings: 122.3 (`1.8.1`, `δ 0.5`, ctx 110,000), 100.2 (`1.9.1`, `δ 0`, ctx 262,000, temp 0.2), and 86.9 (`1.9.1`, `δ 0`, ctx 262,000, `dp-sharp`, temp 1.0, n=3).
-
-Trap 2 was `Cactus δ 0.5` loops: `1.8.1` finished 0/3 briefs in 3 h (72.8% loop windows), and on `1.9.1` blind review (n=1, `sharp`), `δ 0.5` printed 65% faster yet took 2.4× longer, emitted 4.1× more tokens (49% in loops), and scored 16/38 vs 21/38 (`δ 0.3` aborted at 514 s). `CACTUS_DELTA=0` (container `RADIANCE_CACTUS_DELTA=0`) stopped loops.
-
-| Concrete Model & Quant | Runtime & Key Setting | Workload / Depth | Prefill (tok/s) | Decode (tok/s) | Outcome / Key Metric |
-|---|---|---|---:|---:|---|
-| `amd/Qwen3.8-27B-Quark-AWQ-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.6.0`, `fp8`, `DFlash2` (k=7), n=2 | 8K → 136K | 2,645 → 1,499 | 136.6 → 100.5 | 30,442 MiB; 4.0× / 5.6× vs `AR`; 3/3 clean |
-| `RedHatAI/Qwen3.8-27B-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.9.1`, `fp8`, `DFlash2`, `CACTUS_DELTA=0` | 10K → 145K | 3,236 → 2,125 | 100.2 → 80.5 | 262,000 ctx; 36.8 → 44.4 ms/step; 0 faults |
-| `RedHatAI/Qwen3.8-27B-MXFP4` (`MTP k=4`) | `Sly 1.9.1`, `fp8`, `MTP`, `CACTUS_DELTA=0` | 10K → 145K | — | 62.8 → 68.0 | 51–54 ms/step vs `DFlash2` |
-| `RedHatAI/Qwen3.8-27B-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.9.1`, `Cactus δ 0.5` vs `δ 0` (n=1) | Blind review | — | 92.0 vs 55.8 | `δ 0.5` 2.4× slower (5,337 vs 2,182 s), 16 vs 21 |
-
-**Why we moved on:** `Sly 1.9.1` with `CACTUS_DELTA=0` solved 145K throughput and stability, leaving November to test `MXFP4` fidelity and gate `Sly 1.14.1` and `Radiance 2.3.0`.
-
-> **FIGURE F3 (spec, not drawn yet):** `Sly 1.9.1` (`MXFP4`, `δ 0`, 262,000 ctx) `DFlash2` vs `MTP` (10K–145K), three 10K points (122.3 / 100.2 / 86.9), and `δ 0.5` vs `δ 0` wall time (5,337 vs 2,182 s).
-
----
-
-## Stage 4 (November 2026): The MXFP4 Fidelity Tax vs Native Radiance
-
-**Goal:** Measure `MXFP4` KLD against `Q8_0` vs GGUF and `.rad` alternatives, then gate `Sly 1.14.1` and `Radiance 2.3.0` via n=1 capped-clock smokes.
-
-Format, not runtime, governed fidelity across 12 arms plus 3 floor re-runs (128 × 32 vs `unsloth/Qwen3.8-27B-GGUF (Q8_0)`): `UD-Q6_K` (0.0045), `StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad` (`Radiance 1.17.0` `fp8` KV, 0.0079), and `UD-Q4_K_XL` (0.0164) stayed close to `Q8_0`. Six `MXFP4` arms across `Sly`/`Radiance` clustered at 0.056–0.066 (7.1×–8.3× over `IQ4R-L-V4`, 3.4×–4.0× over `UD-Q4_K_XL`); `heretic` hit 0.089.
-
-A 2026-11-27 n=1 smoke (2350/875 MHz; excluded from headlines) checked both tracks at 260,000/2. `Sly 1.14.1` tied `1.9.1` speed (+0.9% / +2.3% pf) while cutting serving VRAM 2,381 MiB (31,425 → 29,044 MiB) and removing the boot spike (32,392 + 3,661 GTT → 28,118 MiB; `1.15.1` untested). Native `Radiance 2.3.0` (YAML `--config`, forcing `i8` KV) tied `1.17.0` at 8K (+0.4% pf) yet cut 10,427 turn-0 prefill 13.7% (TTFT 3.99 → 4.62 s) at 31,872 MiB (-316 MiB). Cross-engine (n=1), `Sly 1.14.1` led prefill (+22.9% / +47.9%) and VRAM (-2,828 MiB), while `Radiance 2.3.0` led ~10.5K decode (72.3 vs 58.8).
-
-| Concrete Model & Quant | Runtime & Key Setting | Workload / Depth | Prefill (tok/s) | Decode (tok/s) | Outcome / Key Metric |
-|---|---|---|---:|---:|---|
-| `unsloth/Qwen3.8-27B-GGUF (UD-Q6_K)` | `llama.cpp b11448`, `q8_0` KV | 128 × 32 KLD | — | — | 0.0045 KLD vs `Q8_0` (closest arm) |
-| `RedHatAI/Qwen3.8-27B-MXFP4 + syvai/Qwen3.8-27B-DFlash2-W4A16` | `Sly 1.9.1` → `1.14.1` (260,000/2, n=1) | 8K / 10.7K turn 0 | 3,351→3,382 / 3,262→3,337 | 86.6→91.1 / 60.7→58.8 | 0.056–0.066 KLD; -2,381 MiB (29,044) |
-| `StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad` | `Radiance 1.17.0` (`fp8`) → `2.3.0` (`i8`, n=1) | 8K / 10.4K turn 0 | 2,739→2,751 / 2,614→2,256 | 49.1→52.4 / 81.3→72.3 | 0.0079 KLD (`1.17.0`); -13.7% turn-0 pf |
-
-**Takeaway:** `Sly vLLM` owns speed and VRAM headroom (`1.9.1` proven at 145K, `1.14.1` cutting memory), whereas native `Radiance 1.17.0` (`IQ4R-L-V4`) owns 4-bit fidelity until `2.3.0` `i8` KV curves and KLD land.
-
-> **FIGURE F4 (spec, not drawn yet):** November `Qwen3.8-27B` KLD ladder (0.0045 to 0.089) paired with n=1 smoke deltas (`Sly 1.14.1` -2,381 MiB VRAM; `Radiance 2.3.0` -13.7% 10.4K prefill).
-
----
-
-## Which Stack to Run Today
-
-| Use Case | Recommended Stack & Model | Key Flags & Caveats |
+| Setting | What it changed | What it cost |
 |---|---|---|
-| **Long-context coding (100K–260K)** | `Sly 1.9.1` / `1.14.1` + `RedHatAI/Qwen3.8-27B-MXFP4` + `syvai/Qwen3.8-27B-DFlash2-W4A16` | ctx 260,000, `MAXSEQS=2`, `fp8` KV, `CACTUS_DELTA=0`, `HIP_FORCE_DEV_KERNARG=0`. Proven to 145K (`1.9.1`); `1.14.1` awaits 100K+ n >= 2; skip `1.15.1`. |
-| **Fidelity-critical 27B** | Native `Radiance 1.17.0` + `StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad` | 0.0079 KLD, `fp8` KV, `--gpu-headroom-mib 596` (vs 96 default). Hold `2.3.0` (`i8`) pending n >= 2 and KLD. |
-| **Zero-Docker or ≤64K GGUF** | `llama.cpp` Vulkan (`b9950`+) + `unsloth/Qwen3.6-27B-MTP-GGUF` or `unsloth/Qwen3.8-27B-GGUF` | Keep `f16` KV, `MTP`, 2,048–4,096 thinking cap (`q8_0` fails 5% rule). Skip `hipfire` and host `vLLM 0.29.0`. |
+| Reusing a cached prompt prefix | time to first token from 42.7 s to 3.1 s | nothing; it is built in |
+| The draft head | decode from 27.8 to 55.2 tok/s | prefill 5% slower, about 1.4 GiB more VRAM |
+| An 8-bit KV cache | about 2 GiB of VRAM saved | prefill 12% slower, and decode no faster |
 
-## Limits & Open Questions
+The first row matters most for agent work. An agent sends the same long prefix again on every turn, and with the prefix cached the wait dropped by a factor of 13.7. Raw prompt speed only decides the first turn.
 
-- **Model split:** July (`Qwen3.6-27B`) and Sept–Nov (`Qwen3.8-27B`) answer within-era questions only (`Sly` on `Qwen3.6` and 133K coding on `Qwen3.8` never ran).
-- **Nov n=1 smokes (2350/875 MHz):** `Sly 1.14.1` (-2,381 MiB) and `Radiance 2.3.0` (-13.7% prefill) are upgrade gates ahead of n >= 2 sweeps.
-- **`HIP_FORCE_DEV_KERNARG=0` scope:** Proven on `Sly 1.6.0` / `7.0.0-34-generic` (3/3); `1.8.1`/`1.9.1` ran `7.0.0-38-generic` without it (0 faults 2026-10-24 to 2026-11-17).
-- **Open gaps:** `Sly 1.14.1` 100K+ n >= 2, `1.9.1` 145K–262K, `1.15.1` 27B, `Radiance 2.3.0` n >= 2 / `i8` KLD, and `1.6.0` lookup-draft attribution (108–203 tok/s).
+The third row is the one to remember, because it keeps coming back in this story.
 
-## Methodology, Hardware & Disclosures
+![Paired horizontal bars for 32K and 64K tokens of context. Prefill with a 16-bit KV cache: 756 and 666 tokens per second. With an 8-bit KV cache: 667 and 539, which is 11.8 and 19.1 percent slower.](img/F3.svg)
 
-Every number was directly measured on our R9700 unless noted as derived, a power-law fit, or a hardware spec, and maps to committed campaign logs and the repository's number ledger.
+> **Figure 3.** Prompt-reading speed with a 16-bit and an 8-bit KV cache in llama.cpp. The penalty grows with depth.
 
-| Layer | Specification & Progression (July–November 2026) |
+My reading, which I did not isolate: a quantised KV cache has to be unpacked on every attention read, and while the prompt is being read the model attends over everything read so far. The deeper the context, the more unpacking.
+
+*So did it reach repository depth?*
+
+It did. In a coding test at about 133K tokens it kept working and decoded at 46 tok/s with the draft head. But every configuration in that test spilled 1.5 to 2.8 GiB into host memory, on a machine without swap, and one full answer took about 157 s.
+
+So I had a baseline that worked, a decode rate that fell with depth, and a memory picture I did not trust for unattended runs.
+
+## Two more engines lost for the same reason: a fast path that did not fit my model
+
+In September the next model generation arrived, Qwen3.8-27B, and I went looking for an engine that would beat llama.cpp at depth.
+
+**hipfire** is a separate engine with hand-written kernels for AMD cards. On a short prompt with a long answer it tied llama.cpp. Its prompt reading was the problem, and past 32,768 tokens it fell off a cliff:
+
+| Prefill, tok/s | at 18K | at 73K | fitted exponent |
+|---|---:|---:|---:|
+| llama.cpp, 16-bit KV | 901 | 594 | −0.29 |
+| llama.cpp, 8-bit KV | 853 | 424 | −0.50 |
+| hipfire, two override settings | 469 | 146.7 | −0.80 |
+| hipfire, defaults | 469 | 80.5 | −1.32 |
+
+The exponent says how fast the rate falls as the context grows; closer to zero is better. Each fit runs over four depths from 18K to 73K. Note the second row: the 8-bit KV penalty again, now as a steeper slope.
+
+Two more findings ended it. hipfire keeps the cache of one conversation only: with two agents taking turns, adding 400 characters to one of them cost 52 s, the same as its cold first turn. And 7 of 19 boots without a draft head hung on a GPU memory fault while the server's health endpoint went on answering `ok`.
+
+**Stock vLLM** (0.29.0, installed on the host) failed differently. Its default attention backend was unusable at depth on this model. The alternative backend decoded at 14 tok/s at 32K and read the prompt at 222 tok/s, which meant 147 s before the first token.
+
+It took me a while to see that all of these were one problem.
+
+```mermaid
+flowchart LR
+  M["Qwen 27B: head size 256, 24 query heads on 4"]
+  M --> A1["hipfire: fast prefill kernel"] --> A2["certified to 32,768 tokens"] --> A3["legacy kernel beyond that"]
+  M --> B1["vLLM: default attention"] --> B2["fast kernel needs head size 128"] --> B3["fallback on 4 work groups"]
+  M --> V1["vLLM: Triton attention"] --> V2["wide tiles gated to Nvidia"] --> V3["slow prefill at 32K"]
+```
+
+> **Figure 4.** One model shape, three fast paths that did not accept it. All three gates are read from the engines' source code.
+
+This model has an unusual shape: attention heads of size 256, and 24 query heads sharing 4 key-value heads. Each fast path had been written and certified for another shape, or for another vendor's card, and each fell back to something slow.
+
+None of the three said so at runtime. Each engine was fast where it had been tested, and my model was somewhere else.
+
+## The first vLLM build that fit the card kept decode flat as the context grew
+
+The third candidate was a community build of vLLM with kernels written for this GPU family, `vllm-radiance` 0.9.3. At 8K tokens it looked like another loss: 42 tok/s against llama.cpp's 67.
+
+Had I stopped there, this article would end with llama.cpp. I had a rule by then to measure at least four depths, and the picture turned around.
+
+![Line chart of decode speed against prompt size on a log axis, 8K to about 98K tokens. llama.cpp: 67.4, 57.4, 49.5 and 35.4 tokens per second, a fitted exponent of minus 0.25 with R squared 0.96. The tuned vLLM build: 42.1, 43.4, 50.6 and 44.3, no trend (exponent 0.03, R squared 0.21). The lines cross near 38K.](img/F5.svg)
+
+> **Figure 5.** Decode speed of llama.cpp and of the tuned vLLM build from 8K to 98K tokens. llama.cpp falls steadily; the vLLM build has no depth trend, and past about 38K it is the faster one.
+
+At 98K the vLLM build decoded at 44 tok/s and llama.cpp at 35. Where the lines cross, the two are within noise of each other.
+
+*Why does one fall and the other not?*
+
+I can offer a plausible cause, not an isolated one. The llama.cpp server ran an 8-bit KV cache to fit its 200K window, and pays for the unpacking on every step. The two servers also differed in weights and window, so this compares two deployments, not two engines.
+
+The build was still not the answer: decode near 44 tok/s, a window that ended at about 115K tokens, and prompt reading level with llama.cpp's past 20K. But it settled the direction: vLLM with kernels for this card, and something stronger than a built-in draft head.
+
+## A drafter model and 8-bit activations took it to 80 tok/s at 145K
+
+In October I moved to a second community image, `ghcr.io/slybase/vllm-sly-radiance`, Sly for short. It serves MXFP4 weights, a 4-bit format, multiplies them against 8-bit activations, and keeps the KV cache in 8-bit floats.
+
+The first run had no drafting at all, and it split my expectations in two. Prompt reading was two to three times faster than anything before: about 2,900 tok/s at 8K and still 1,500 at 136K. Decode was about half of September's llama.cpp, and fell to 18 tok/s at 136K.
+
+Then I added a drafter: a small second model that proposes the next 7 tokens, which the 27B checks in one step.
+
+![Paired horizontal bars for four context depths. Decode without a drafter: 33.8, 30.9, 27.4 and 17.9 tokens per second at 8K, 20K, 40K and 136K. With the drafter: 136.6, 86.7, 101.8 and 100.5, which is 4.0 times faster at 8K and 5.6 times faster at 136K.](img/F6.svg)
+
+> **Figure 6.** Decode speed of the same server with and without the drafter model, at four depths. The dots are the two requests behind each bar.
+
+Prompt reading stayed within 3% on clean repetitions, so the drafter came close to free on that side. Its price was memory for context: the pool the server could reserve for the KV cache shrank by 20%, which still left more than twice the window.
+
+One thing changed in how to read the numbers. With a drafter, decode speed depends on how many drafted tokens the big model accepts, and that depends on the text being written. Look at the dots in Figure 6: two identical requests at 40K differ by a quarter.
+
+What an agent really produces is a conversation that grows turn by turn, and that gained too. Nine turns ending at 131K tokens took 185 s without the drafter and 108 s with it. The prefix cache did its job: the last turn added about 16K new tokens and waited 14 s, against 90 s for a cold prompt of that depth.
+
+By the end of October I ran the final form: a different MXFP4 build of the same model (`RedHatAI/Qwen3.8-27B-MXFP4`), a newer Sly image, and a 262K window.
+
+![Two line charts against prompt size on a log axis, 10K to 145K tokens. Prefill with the drafter: 3,236, 2,797, 2,416 and 2,125 tokens per second, a fitted exponent of minus 0.15 with R squared 0.92. Prefill with the built-in draft head: 2,964 falling to 2,017. Decode with the drafter: 100.2, 73.9, 93.9 and 80.5 tokens per second. Decode with the built-in draft head: 62.8, 73.7, 73.0 and 68.0.](img/F7.svg)
+
+> **Figure 7.** The final setup from 10K to 145K tokens, with the separate drafter model and with the checkpoint's own draft head. Prompt reading falls slowly with depth; decode follows the drafter's acceptance, so it has no clean depth trend.
+
+At 145K it reads the prompt at 2,125 tok/s and decodes at 80.5. The dip at 50K is acceptance, not depth: the drafter landed fewer tokens per step on that reply. The separate drafter beat the built-in draft head at three of the four depths and tied at 50K.
+
+It is a tight fit. With my desktop running, the card peaked at 31,797 of its 32,624 MiB. That leaves about 0.8 GiB.
+
+## Two traps on the way: a fault the health check could not see, and a speed-up that made runs slower
+
+**The fault.** On the first October image, the first real request from my coding agent killed the engine with `HSA_STATUS_ERROR_MEMORY_FAULT` on about 12 of 21 boots. The server then hung for minutes while its health endpoint kept answering: the second engine in this story to report a dead engine as alive.
+
+I ruled out the kernel version, the context size, the image version and buffer overruns. A pointer log gave the clue: the address that faulted was a valid buffer address with one bit cleared, bit 44.
+
+By default the runtime places a kernel's arguments in GPU memory that the CPU writes over PCIe. One environment variable, `HIP_FORCE_DEV_KERNARG=0`, keeps them in host memory. With it, 3 of 3 boots ran clean, plus a fourth through my model switcher, at the same speed.
+
+That proof is thin: four boots on one kernel version. Later images did not show the fault even without the variable, the runs behind Figure 7 among them, and I cannot say why. I keep it set, because it costs no speed. And I no longer trust a health endpoint that does not touch the GPU.
+
+**The speed-up.** The Sly image ships with a relaxed rule for accepting drafted tokens, on by default. More drafts accepted means more tok/s, and tok/s was what I was looking at, so I left it on. This is the part I got wrong.
+
+Then I ran a real task, a blind code review driven by a coding agent, once per setting:
+
+| Blind code review, one run each | Stock acceptance | Relaxed acceptance |
+|---|---:|---:|
+| Decode speed, tok/s | 55.8 | 92.0 |
+| Time for the review, s | 2,182 | 5,337 |
+| Tokens generated | 120,001 | 491,925 |
+| Share of tokens inside loops | 0% | 49% |
+| Review score, of 38 | 21 | 16 |
+
+The relaxed setting was 65% faster per token and took 2.4 times as long. Half of what it generated was the model repeating itself inside its own reasoning.
+
+The mechanism is simple once seen. Stock drafting accepts a drafted token with the probability the big model gives it, so a repeated line always has a chance of being rejected. The relaxed rule raises that acceptance, and a repetition, once started, loses its exit.
+
+Setting the rule to zero restores stock acceptance, and no run at zero looped. Since then I judge a serving setup by wall time and tokens generated on a real task. Tokens per second alone can go up while the work goes slower.
+
+## The fastest weight format is the least faithful 4-bit one I measured
+
+*So is the fast setup the one to run?*
+
+That depends on a number I only measured in November: how far each 4-bit format drifts from the 8-bit reference model. I compared next-token probabilities on 128 prompts, mostly code. Lower is closer:
+
+| Weight format | Engine | KL divergence | Top-token agreement |
+|---|---|---:|---:|
+| Q6_K GGUF (6-bit, for scale) | llama.cpp | 0.0045 | 99.0% |
+| IQ4R-L-V4 | Radiance | 0.0079 | 98.7% |
+| UD-Q4_K_XL GGUF | llama.cpp | 0.0164 | 98.1% |
+| MXFP4, six runs | Sly vLLM and Radiance | 0.056 to 0.066 | 95.3 to 96.1% |
+
+Radiance is a separate native engine for these cards with its own weight format. Its 4-bit file is the closest 4-bit model I have, and MXFP4 sits 7 to 8 times further out.
+
+One engine is not the cause. Two MXFP4 builds from two publishers, one on Radiance and one on vLLM, landed in the same place, so the format carries the distance. The drafter showed no cost I could resolve, and neither did the 8-bit KV cache on llama.cpp. KV precision, as far as I can measure it, costs speed at depth and not fidelity.
+
+What this number is not: a task score. It measures closeness on short prompts, none longer than 4.7K tokens, and I have not run my coding tests across the formats. An MXFP4 model that drifts further may still write code that passes.
+
+The closest format has a price in speed. At 98K tokens Radiance decoded at about 74 tok/s against 94 for the fast setup, and its prompt reading was behind by a similar share. The probes differed, so take the gap as roughly a fifth, not as a ranking.
+
+In November I also tried a newer version of each engine, one short run each, so these are notes and not results (Appendix D). The newer Radiance swaps the 8-bit float KV cache for an integer one, and a 10K-token turn read 13.7% slower. That may be the KV penalty a third time; with two points it stays open.
+
+## What to run
+
+This applies to what I measured: one R9700 with a desktop on it, Qwen3.8-27B, one request at a time, cold prompts no deeper than 145K tokens.
+
+| If you need | Run | Decode at 98K, tok/s | Prefill at 98K, tok/s | Distance from reference |
+|---|---|---:|---:|---:|
+| Speed and a long window | MXFP4 on Sly vLLM with the drafter | 93.9 | 2,416 | 0.056 to 0.066 |
+| The most faithful 4-bit model | IQ4R-L-V4 on Radiance | 74.5 | 1,867 | 0.0079 |
+| No containers, or contexts under 40K | Q4 GGUF on llama.cpp Vulkan, draft head on | 35.4 | 637 | 0.0164 |
+
+The three rows come from three different runs with different probes and builds; Appendix A has each one in full.
+
+For the first row, these are the engine options that matter. The first two lines are the ones I would not leave out:
+
+```bash
+# environment of the container
+HIP_FORCE_DEV_KERNARG=0      # kernel arguments in host memory: avoids the random memory fault
+RADIANCE_CACTUS_DELTA=0      # stock draft acceptance: the image default of 0.5 looped on a real task
+
+# vLLM arguments
+--max-model-len 262000 --max-num-seqs 1 --gpu-memory-utilization 0.93
+--kv-cache-dtype fp8 --attention-backend R4D_HYBRID --enable-prefix-caching
+--speculative-config.method dflash --speculative-config.num_speculative_tokens 7
+```
+
+Whatever you run, three habits carry over:
+
+1. Measure at four depths or more, the deepest at the depth you will work at. Below 40K my comparison picked the wrong engine.
+2. Check liveness with a tiny completion, not with the health endpoint, and watch the server log for a memory fault line.
+3. On llama.cpp keep the KV cache at 16-bit unless the window does not fit, and keep the prompt prefix stable so the cache can be reused.
+
+## What I did not measure
+
+- **The same model across the whole path.** July is Qwen3.6-27B, September onward is Qwen3.8-27B. I never ran the new model on the July build or the old one on vLLM, so the step from 28 to 80 tok/s mixes model, format, engine and drafter.
+- **Anything past 145K on the final setup.** The window is 262K. A fill test on the earlier image reached 169K tokens with flat memory, but I have no speed curve there.
+- **Task quality across weight formats.** The fidelity table is a distance on short prompts. Whether MXFP4 writes worse code than the Radiance format is not answered.
+- **A depth curve for the faithful setup.** Radiance has one point at 98K from two requests. Its newer version is unmeasured at depth.
+- **More than one request at a time.** All probes are single requests, two or three per depth, and with a drafter two identical requests can differ by a quarter.
+
+## So, to sum up
+
+1. **Measure where you will work.** Every wrong turn in this story looked right in a short test: the engine choice, the KV setting, the acceptance rule. They all changed sign at depth or on a real task.
+2. **A fast path has an address.** Three fast paths in two engines were fast for some model on some card. Read the boot log and the dispatch code before you believe a benchmark made on another shape.
+3. **Two things are still missing for me:** a full depth curve of the faithful setup, and a coding-task comparison of the weight formats. Until then the last table is a trade, not a verdict.
+
+I reserve the right to be wrong on the KV thread. Only the July pair is a controlled comparison; on Radiance it rests on two points from one short run.
+
+## How I measured
+
+| Part | What ran |
 |---|---|
-| **GPU** | Self-purchased AMD R9700 (`gfx1201`), 32,624 MiB VRAM (~31.86 GiB usable, vendor 32 GB) |
-| **Host CPU / RAM** | AMD Ryzen 5 3600, 31 GB RAM (no swap July; 4.7 GiB swap by November) |
-| **OS & Kernel** | Ubuntu 24.04; kernel 6.17 (July) → `7.0.0-34-generic` (2026-10-23) → `7.0.0-38-generic` (Oct–Nov) |
-| **ROCm & Stack** | `ROCm 7.x` + Vulkan `b9950` (July) → `ROCm 7.13`/`10.0` (HIP 7.15, Sept) → `ROCm 10.1` (`Sly`/`Radiance`) |
-| **Power / Clocks** | 210 W cap (Sept–Oct); 2350 MHz GFX / 875 MHz memory caps (Nov 27 n=1 smokes) |
+| GPU | AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`), 32 GB, 32,624 MiB reported; the desktop session shares the card |
+| Host | Ryzen 5 3600, 31 GB RAM; in July Ubuntu 24.04 and no swap |
+| July | llama.cpp `b9950` (`961e4b26a`), Vulkan/RADV, `-ub 2048 -b 4096 -fa on`, window 65,536; `Qwen3.6-27B-MTP-Q4_K_M.gguf` (unsloth build); board power 250 to 297 W, no cap. The 133K coding test: llama.cpp on Vulkan, window 163,840, draft head on |
+| September, hipfire | hipfire 0.3.0-beta on ROCm 10.0.0, `qwen3.8-27b.mq4-pro`, 210 W power cap; llama.cpp on Vulkan as the comparison |
+| September, stock vLLM | vLLM 0.29.0 in a host environment, `RedHatAI/Qwen3.8-27B-INT4` (4-bit weights, 16-bit activations), kernel 7.0.0-31 |
+| September, tuned vLLM | `stilldeadcode/vllm-radiance:0.9.3` with the same INT4 checkpoint, built-in draft head with 3 draft tokens, window 114,688; against llama.cpp `b10909`, `Qwen3.8-27B-UD-Q4_K_XL`, 8-bit KV (`q8_0`), draft head on, window 200,000 |
+| October 22 | `ghcr.io/slybase/vllm-sly-radiance:1.6.0-rocm10.1`, `amd/Qwen3.8-27B-Quark-AWQ-MXFP4`, fp8 KV, window 150,000; drafter `syvai/Qwen3.8-27B-DFlash2-W4A16`, 7 draft tokens; 210 W |
+| October 30 | `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1`, `RedHatAI/Qwen3.8-27B-MXFP4` at `16a86728`, same drafter, fp8 KV, window 262,000, one sequence, `RADIANCE_CACTUS_DELTA=0`, kernel 7.0.0-38, 210 W |
+| November, fidelity | reference `Qwen3.8-27B` Q8_0 on llama.cpp `b11448` with 16-bit KV; Sly 1.11.0 and 1.8.1; Radiance 1.11.0 and 1.17.0 with `qwen3.8-27b-iq4r-l-v4.rad` |
+| November, version checks | Sly 1.14.1 and Radiance 2.3.0 against the versions above, GPU clocks capped at 2350 MHz (core) and 875 MHz (memory) |
 
-Exclusive GPU mode separated cold unique prompts (8K–150K, 256 gen; 512–2,048 probes) from warm reuse, coding suites (64K, 128K, ~132.9K), blind reviews, and 12-arm KLD vs `Q8_0` (128 × 32). Quarantined `ROCM_ATTN` and voided July `vitest` runs are excluded; multi-GPU was not tested.
+**Method.** The speed probes send a code-review task padded to the target size, with a unique prefix so nothing is served from the prefix cache (the cached-prefix row of July shares its prefix on purpose), one request at a time. Each reply is 256 tokens unless a row says otherwise. Prefill is prompt tokens ÷ time to first token; decode is the generation rate after the first token. A rate quoted for a depth is the mean of its requests (two or three), never a median. Depths are named by their nominal size; the real token counts are in Appendix A. My first prefill numbers in July came from prompts of 51 to 99 tokens and read about 200 tok/s; a fixed cost per request dominates at that size, so I discarded them.
 
-**Disclosure:** Self-purchased hardware by Peter Dajka (`dp-craft`), zero affiliation with AMD, `llama.cpp`, `hipfire`, `vLLM`, Sly, Radiance, or model publishers. Harnesses and conclusions are independent; LLM-assisted drafting used committed reports in [`github.com/dp-craft/r9700`](https://github.com/dp-craft/r9700), with full human editing and ownership by Peter Dajka.
+**Fits.** An exponent is the slope of a straight-line fit of log rate against log prompt size, over four depths. The figure tool computes it on the nominal sizes, so it can differ in the second decimal from a fit on the real token counts. I project nothing beyond the deepest measured point.
 
-## Corrections
+**Provenance.** Every number is measured on this machine unless the text calls it derived, fitted, my reading, or someone else's. Derived values are ratios, differences and fits computed from measured requests. On the figures a dashed line and the word "derived" mark a computed value. The hipfire table and the blind review table are copied from my reports of those runs; their per-request rows are not in a form the figure tool reads.
 
-- **2026-12-01 (July errata):** Earlier July posts crossed `unsloth` (70.3) and `Qwopus3.6-27B-v1-preview-Q4_K_M` (31.1) into 2.25× and rounded MiB-to-GiB slightly (Appendix A); only clean re-graded runs appear here.
-- **2026-09-10 (`hipfire` prefill):** Superseded 182.5 tok/s (2.27×) 73K with the 5-run median 146.7 tok/s (1.82× derived); `ROCm 7.13` verdicts superseded by `ROCm 10.0`.
+**Memory.** VRAM and host-memory spill were sampled during every run, never calculated; Appendix A lists the peaks.
 
 ## Reproduce
 
-Campaign harnesses and launchers live in [`github.com/dp-craft/r9700`](https://github.com/dp-craft/r9700) (links in Appendix B):
+The repository is [dp-craft/r9700](https://github.com/dp-craft/r9700); it is not public yet. Each stage has a campaign folder with the request rows, and Appendix B lists them with the launch commands. The two ends of the story:
 
 ```bash
-MODEL=<path-to-Qwen3.6-27B-MTP-Q4_K_M.gguf> BACKEND=vulkan KV=f16 MTP=1 CTX=65536 UB=2048 B=4096 bash stack/serve/llamacpp/serve_llamacpp.sh
-IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.14.1-rocm10.1 PROFILE=sly-redhat/redhat-mxfp4-dflash MAXLEN=260000 MAXSEQS=2 CACTUS_DELTA=0 bash stack/serve/vllm/serve_vllm.sh start
+# July: llama.cpp on Vulkan, 16-bit KV, draft head on
+MODEL=<path>/Qwen3.6-27B-MTP-Q4_K_M.gguf BACKEND=vulkan KV=f16 MTP=1 CTX=65536 UB=2048 B=4096 \
+  bash stack/serve/llamacpp/serve_llamacpp.sh
+
+# October: Sly vLLM 1.9.1, MXFP4 weights, drafter, stock acceptance
+IMAGE=ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1 PROFILE=sly-redhat/redhat-mxfp4-dflash \
+  MAXLEN=262000 MAXSEQS=1 CACTUS_DELTA=0 bash stack/serve/vllm/serve_vllm.sh start
 ```
 
----
+## Appendix A: the measurements behind each stage
 
-## Appendix A — Full Depth Curves & Measurements
+All rates are means of the request rows of one run. "Host spill" is the peak of GPU-mapped host memory (GTT); this machine idles at about 77 MiB.
 
-*All figures below come from the linked campaign `results.jsonl` and `boots.jsonl` logs unless noted as derived or single-run (`n=1`).*
+**A1. July, llama.cpp `b9950` on Vulkan, Qwen3.6-27B Q4_K_M, window 65,536.**
 
-### Table A1. July `llama.cpp` Vulkan `b9950` substrate (`unsloth/Qwen3.6-27B-MTP-GGUF (Q4_K_M)`, `ctx 65,536`)
+<!-- ledger: 201 -->
+| Run | Prompt tokens | Requests | Prefill (tok/s) | Decode (tok/s) | Time to first token (s) | Peak VRAM / host spill (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| 16-bit KV, no draft head, 8K | 8,130 to 8,132 | 3 | 830.8 | 29.78 | 9.79 | 21,414 / 424 |
+| 16-bit KV, no draft head, 32K | 32,263 to 32,265 | 3 | 756.3 | 27.79 | 42.66 | 21,484 / 469 |
+| 16-bit KV, no draft head, 64K | 62,368 to 62,369 | 3 | 666.1 | 25.51 | 93.63 | 21,536 / 538 |
+| 16-bit KV, cached prefix, 32K | 32,242 | 4 | 10,332.3 | 27.79 | 3.12 | 21,336 / 531 |
+| 8-bit KV, no draft head, 32K | 32,260 to 32,264 | 3 | 666.9 | 28.25 | 48.38 | 19,423 / 445 |
+| 8-bit KV, no draft head, 64K | 62,365 to 62,367 | 3 | 539.0 | 26.32 | 115.70 | 19,765 / 500 |
+| 16-bit KV, draft head on, 32K | 32,263 to 32,265 | 3 | 716.7 | 55.22 | 45.02 | 22,949 / 911 |
 
-| Probe | KV | MTP | `n` | Prefill (tok/s) | Decode (tok/s) | TTFT (s) | Peak VRAM / GTT (MiB) |
-|---|---|---:|---:|---:|---:|---:|---|
-| `pf-cr8000` (8,130–8,132 tok) | `f16` | 0 | 3 | 830.8 | 29.78 | 9.79 | — |
-| `pf-cr32000` (32,263–32,265 tok) | `f16` | 0 | 3 | 756.3 | 27.79 | 42.66 | 21,484 / 469 |
-| `pf-cr64000` (62,368–62,369 tok) | `f16` | 0 | 3 | 666.1 | 25.51 | 93.63 | 21,536 / — |
-| `warm-cr32000` (identical tail) | `f16` | 0 | 4 | — | — | 3.12 | — |
-| `pf-cr32000-q8` | `q8_0` | 0 | 3 | 666.9 (-11.8%, derived) | 28.2 | — | 19,423 / — |
-| `pf-cr64000-q8` | `q8_0` | 0 | 3 | 539.0 (-19.1%, derived) | 26.3 | — | 19,765 / — |
-| `pf-cr32000-mtp1` | `f16` | 1 | 3 | 716.7 (-5.2%, derived) | 55.22 (2.0×, derived) | 45.02 | 22,949 / 911 |
+The prefill figure of the cached-prefix row is an effective rate (the whole prompt over a short wait), not kernel throughput. The ROCm build of the same llama.cpp version read at a steady 8.06 to 8.23 tok/s over the first 12K tokens of a 32K prompt, from the server's own timing lines; that run never completed a request.
 
-- **Warm cache flags & July quality forensics:** `--cache-reuse 256 --cache-ram 8192` matched warm TTFT (`42.70` cold vs `3.11` s warm). Shallow tuning (`~50–100` tokens, `n=1`, temp `0.6`) hit `100%` on `11` deterministic tasks (`512–2,048` cap, `0%` runaways vs `7.1%` uncapped `MTP`-on and `0%` uncapped `MTP`-off on `Qwopus3.6-27B-v1-preview-Q4_K_M`). Cleanly re-graded `64K`/`128K` (`n=2`) scored `68% / 75% / 79%` (`64K`) and `68% / 73% / 73%` (`128K`) at `1,024 / 2,048 / 4,096` budgets (`q8_0` dropped `-2` points to `71%` and collapsed `lru-cache` `78 → 47` on `unsloth`, `66 → 45` on `Qwopus3.6`). At `~132.9K` (`163,840` ctx, `n=15`/cell): `4,096 → 16,384` scored `78.3% → 78.6%` (`+0.3` pts, `t=0.37`, `sd 1.8`, `+59.8` s from `156.9 → 216.7` s); quants `Q4_K_M` (`78.3%`), `UD-Q4_K_XL` (`69.8%`), `Q5_K_M` (`76.5%`), and `Q6_K` (`80.9%`) fell within noise (`|t| ≤ 1.98 < 2.776`), with `Q5_K_M` `f16` peaking at `31,918` MiB VRAM + `2,841` MiB GTT (`1,551–2,841` MiB across all `14` cells). July archive MiB-to-GiB errata: `18,707–18,718` MiB = `18.3` GiB; `20,321–20,652` MiB = `19.8–20.2` GiB.
+The 133K coding test (five hard TypeScript tasks, three repetitions each, a prompt of about 132.9K tokens, thinking capped at 4,096 tokens): the Q4_K_M file with 16-bit KV decoded at 46.1 tok/s, took 156.9 s per full answer, and peaked at 29,809 MiB VRAM with 1,825 MiB of host spill. Across all 14 configurations of that test, 27B and 35B, the host spill peaked between 1,551 and 2,841 MiB.
 
-### Table A2. September depth curves & diagnostics (`Qwen3.8-27B`)
+**A2. September, hipfire against llama.cpp, Qwen3.8-27B, prefill in tok/s; the hipfire rows are medians of five runs.**
 
-| Arm & configuration | Depth 1 | Depth 2 | Depth 3 | Depth 4 | Power-law exponent / notes |
-|---|---|---|---|---|---|
-| `hipfire 0.3.0-beta` default (`ROCm 10.0`, `n=5` med) | 18K: 469.0 pf / 21.9 `DFlash` | 37K: 260.5 pf / 17.8 `DFlash` | 55K: 108.7 pf / 11.7 `DFlash` | 73K: 80.5 pf / 11.4 `DFlash` | Prefill exponent -1.324, `R² 0.961` (`3.4×` slower fallback >32,768 tok) |
-| `hipfire 0.3.0-beta` `flash_prefill=1` (`DFlash` active, `n=5` med) | 18K: 469.0 pf | 37K: 326 pf | 55K: 232 pf | 73K: 146.7 pf (1.82×, derived) | Prefill exponent -0.797, `R² 0.939` (`flash_prefill_min_ctx=1000000` avoids `6.7` tok/s collapse) |
-| `llama.cpp` `f16` vs `q8_0` KV (18K–73K matched) | 18K: 901 / 853 pf | — | — | 73K: 594 / 424 pf | `f16` exponent -0.294 (`R² 0.992`); `q8_0` exponent -0.499 (`R² 0.989`); `18K` `1.9×`, `73K` `4.0×` vs `hipfire` |
-| `vllm-radiance 0.9.3` Phase B (`RedHatAI INT4`, `auto` `BF16` KV, `ctx 114,688`, `MTP-3`, `n=3`) | 8K: 1,242.2 pf / 42.11 dec | 20K: 807.4 pf / 43.43 dec | 40K: 768.0 pf / 50.56 dec | 98K: 661.8 pf / 44.32 dec | Decode flat (exponent +0.035, `R² 0.208`); 40K crossing point; `+1.12` GiB draft |
-| `llama.cpp b10909` (`UD-Q4_K_XL`, `q8_0` KV, `ctx 200K`, `MTP`, `n=3`) | 8K: 890.0 pf / 67.40 dec (`+60%`) | 20K: 882.4 pf / 57.43 dec | 40K: 804.8 pf / 49.48 dec | 98K: 636.6 pf / 35.43 dec | Decode decay (exponent -0.257, `R² 0.965`) |
+| Run | 18K | 37K | 55K | 73K | Exponent | R² |
+|---|---:|---:|---:|---:|---:|---:|
+| hipfire, defaults | 469.0 | 260.5 | 108.7 | 80.5 | −1.324 | 0.961 |
+| hipfire, `developer.flash_prefill 1` and `developer.flash_prefill_min_ctx 1000000` | 468.6 | 326.4 | 231.6 | 146.7 | −0.797 | 0.939 |
+| llama.cpp, 16-bit KV | 901 | | | 594 | −0.294 | 0.992 |
+| llama.cpp, 8-bit KV | 853 | | | 424 | −0.499 | 0.989 |
 
-- **September forensics:** `hipfire` `ROCm 7.13` coding bursts hit `150.30` vs `63.50` tok/s (`1.55` vs `3.27` s); `3K/10K` tied (`202.0` vs `199.4` s); `18K–73K` `llama.cpp + MTP` decoded `55.9 / 63.2 / 54.6 / 41.4` tok/s (`hipfire` `AR` `29.5 → 23.2`). Multi-agent `400`-char turns across `70,000`-char prompts saw `memory.cask.enabled` cost `47%` (`1.88×`) prefill on `ROCm 10`; `7/19` boots wedged in `gemm_gate_up_mq4g256v2_wmma_gfx12_bt12`. Host `vLLM 0.29.0` `512/256` hit `16.17` dec / `1,085.3` pf (`~292` s total at 32K).
+The report prints the two middle depths for hipfire only. Deep prefill on hipfire repeated to within ±27%, so these are medians. The two-agent cache test: four requests, 53.4, 52.2, 52.4 and 52.3 s, the third and fourth adding 400 characters each to a conversation of about 18K tokens.
 
-### Table A3. October `Sly 1.6.0` & `1.9.1` curves, 10K reconciliation & November `n=1` smoke (`Qwen3.8-27B`)
+Stock vLLM 0.29.0 with the alternative attention backend, a 32,768-token prompt and 2,048 generated tokens: prefill 222.4 tok/s, decode 14.12 tok/s, 147.3 s to the first token, about 292 s for the request. llama.cpp `b10909` on Vulkan did the same shape in 110.2 s (a different tool and weight file, so indicative only). The default backend's run at this size was stopped by hand and is not quoted.
 
-| Campaign / arm | Depth 1 | Depth 2 | Depth 3 | Depth 4 | Notes |
-|---|---|---|---|---|---|
-| `Sly 1.6.0` `Quark-MXFP4` `AR` (150K, `n=2`, clean `rep 1`) | 8K: 2,845 pf / 33.8 dec | 20K: 2,574 pf (JIT `rep 0`: 1,870) | 40K: 2,291 pf (JIT `rep 0`: 1,987) | 136K: 1,500 pf / 17.9 dec | Slower-rep `p50` prefill exponent -0.206 (`R² 0.845`); `AR` decode exponent -0.227 (`R² 0.924`); `131K` turn 8 (`15,084` new on `115,648` cached) `15.06` s |
-| `Sly 1.6.0` `+ DFlash2 k=7` (150K, `n=2`, 2-rep means) | 8K: 2,645 pf (`rep 0/1`: 2,502/2,788) / 136.6 dec | 20K: 2,640 pf | 40K: 2,356 pf | 136K: 1,499 pf / 100.5 dec | `30,442` MiB peak; conv `108–203` (`τ = 5.68`, `66.9%` vs `30.6–52.9%` cold; `184.8 → 108.3` s, `86%` prefill); `0` faults in `29` reqs (`150K AR` `402` s & `170K` `~156.4K` `387.3` s: `2` faults / `84` reqs; `170K` `MAXLEN 170,000`, `util 0.90`, `332,822` pool, `30,259` MiB / `29.55` GiB at `148,642` tok, `51.1%` pool, `64–120` GTT, `64.5–66.4` dec; block `64 → 880`) |
-| `Sly 1.9.1` `RedHat MXFP4 DFlash2 k=7` (262K, `δ 0`, `n=2`, temp 0.2) | 10K: 3,236 pf / 100.2 dec (`91.02` & `109.32`) | 50K: 2,797 pf / 73.9 dec | 100K: 2,416 pf / 93.9 dec | 145K: 2,125 pf / 80.5 dec | `27.15 → 22.53` verify steps/s (`36.8 → 44.4` ms/step; step-rate exponent -0.068, derived, `R² 0.895`; prefill `R² 0.919`); `0` faults on `kernel 7.0.0-38-generic` |
-| `Sly 1.9.1` `RedHat MXFP4` (`δ 0`, 262K, `dp-sharp`, `n=3`, temp 1.0) | 10K: 86.9 dec (`97.51`, `82.54`, `80.61`) | 50K: 96.0 dec | 100K: 82.5 dec | — | Reconciled vs `1.8.1` `δ 0.5` `froggeric-v22.5` (`122.3` at `110K`; `1.9.1` `δ 0.5` `v22.5-sly2` hit `122.72`) |
-| `Sly 1.9.1` `RedHat MXFP4 MTP k=4` (262K, `δ 0`, `n=2`) | 10K: 62.8 dec | 50K: 73.7 dec | 100K: 73.0 dec | 145K: 68.0 dec | 51–54 ms/step |
-| `Sly 1.9.1 → 1.14.1` (`n=1` smoke, capped clocks) | 8K cold: 3,351 → 3,382 pf (86.6 → 91.1 dec) | 10.7K conv turn (turn 0, cold): 3,262 → 3,337 pf (60.7 → 58.8 dec) | — | — | Serving VRAM 31,425 → 29,044 MiB (-2,381 MiB, derived) |
-| `Radiance 1.17.0 → 2.3.0` (`IQ4R-L-V4`, `n=1`, capped clocks) | 8K cold: 2,739 → 2,751 pf (49.1 → 52.4 dec) | 10.4K conv turn (turn 0, cold): 2,614 → 2,256 pf (-13.7%, derived; 81.3 → 72.3 dec) | — | — | `2.3.0` forces `i8` KV; VRAM 32,188 → 31,872 MiB (-316 MiB, derived) |
+**A3. September, llama.cpp against the tuned vLLM build, Qwen3.8-27B.**
 
-- **October fault & Cactus forensics:** Pointer logging traced PCIe BAR reads at `0x6c94bc6a2000` with bit `44` cleared from `0x7c930da00000` (`2.4–3.0k` prefill post-fix). `1.8.1` `δ 0.5` hit `9` loops across `777/1,067` windows; `1.9.1` `δ 0.5` emitted `491,925` vs `120,001` tokens (`239,521` across `7` loops).
-- **November `n=1` cross-engine deltas (`Sly 1.14.1` vs `Radiance 2.3.0`):** `Sly` led `8K` decode (`+73.8%`, `91.1 vs 52.4`) and trailed `~10.5K` turn-0 decode (`-18.7%`, `58.8 vs 72.3`).
+<!-- ledger: 202 -->
+| Run | Prompt tokens | Requests | Prefill (tok/s) | Decode (tok/s) | Time to first token (s) |
+|---|---:|---:|---:|---:|---:|
+| llama.cpp, 8K | 8,296 to 8,298 | 3 | 890.0 | 67.40 | 11.67 |
+| llama.cpp, 20K | 20,235 to 20,237 | 3 | 882.4 | 57.43 | 23.96 |
+| llama.cpp, 40K | 40,136 to 40,137 | 3 | 804.8 | 49.48 | 51.56 |
+| llama.cpp, 98K | 98,104 to 98,105 | 3 | 636.6 | 35.43 | 158.60 |
+| vllm-radiance 0.9.3, 8K | 8,180 to 8,183 | 3 | 1,242.2 | 42.11 | 6.59 |
+| vllm-radiance 0.9.3, 20K | 20,122 to 20,124 | 3 | 807.4 | 43.43 | 24.92 |
+| vllm-radiance 0.9.3, 40K | 40,022 to 40,024 | 3 | 768.0 | 50.56 | 52.12 |
+| vllm-radiance 0.9.3, 98K | 97,989 to 97,993 | 3 | 661.8 | 44.32 | 148.07 |
 
----
+Whole-run memory peaks: llama.cpp 28,101 MiB VRAM with 2,283 MiB of host spill; the vLLM build 30,534 MiB with 271 MiB. My report fits the same rows on real token counts and gets a decode exponent of −0.257 (R² 0.965) for llama.cpp and +0.035 (R² 0.208) for the vLLM build; Figure 5 prints −0.25 and 0.03 from the nominal sizes.
 
-## Appendix B — Verified Launch Configurations & Commit Pins
+**A4. October 22, Sly vLLM 1.6.0, Quark MXFP4 build, window 150,000, with and without the drafter.**
 
-**Committed campaigns & findings referenced in this essay:**
+<!-- ledger: 203 -->
+| Run | Prompt tokens | Requests | Prefill (tok/s) | Decode (tok/s) | Time to first token (s) | Peak VRAM / host spill (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| no drafter, 8K | 8,141 to 8,142 | 2 | 2,857.7 | 33.81 | 2.85 | 30,035 / 77 |
+| no drafter, 20K | 20,080 | 2 | 2,221.6 | 30.94 | 9.27 | 30,035 / 77 |
+| no drafter, 40K | 39,981 to 39,982 | 2 | 2,138.9 | 27.44 | 18.79 | 30,037 / 77 |
+| no drafter, 136K | 135,689 to 135,690 | 2 | 1,501.8 | 17.94 | 90.35 | 30,039 / 77 |
+| drafter, 8K | 8,139 to 8,141 | 2 | 2,644.8 | 136.62 | 3.09 | 30,442 / 89 |
+| drafter, 20K | 20,081 to 20,082 | 2 | 2,639.7 | 86.68 | 7.61 | 30,442 / 90 |
+| drafter, 40K | 39,981 to 39,982 | 2 | 2,355.9 | 101.77 | 16.97 | 30,442 / 99 |
+| drafter, 136K | 135,691 to 135,692 | 2 | 1,499.2 | 100.53 | 90.51 | 30,442 / 98 |
 
-- **July `llama.cpp b9950`:** [`2026-07-13-0733-27b-serving-substrate`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-07-13-0733-27b-serving-substrate) · [`2026-07-13-1657-27b-quality-at-depth`](https://github.com/dp-craft/r9700/tree/main/campaigns/quality/2026-07-13-1657-27b-quality-at-depth) · [`2026-07-14-0000-hardest-tasks-27b-vs-35b`](https://github.com/dp-craft/r9700/tree/main/campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b)
-- **September (`hipfire`, `vLLM 0.29.0`, `vllm-radiance 0.9.3`):** [`2026-09-10-0100-hipfire-engine-evaluation`](https://github.com/dp-craft/r9700/tree/main/campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation) · [`2026-09-11-2047-vllm-qwen38-27b-int4`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-09-11-2047-vllm-qwen38-27b-int4) · [`2026-09-12-1844-vllm-window-budgets`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-09-12-1844-vllm-window-budgets)
-- **October (`Sly 1.6.0`–`1.9.1`, kernarg, Cactus):** [`2026-10-22-1406-vllm-sly-mxfp4-dflash`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash) · [`2026-10-22-1506-vllm-sly-mxfp4-dflash-170k`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-10-22-1506-vllm-sly-mxfp4-dflash-170k) · [`2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg`](https://github.com/dp-craft/r9700/blob/main/docs/findings/vllm/2026-10-23-0023-vllm-gpu-fault-solved-hip-kernarg.md) · [`2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth) · [`2026-10-31-1745-reasoning-replay-sharp-template-cactus-loops`](https://github.com/dp-craft/r9700/blob/main/docs/findings/agentic/2026-10-31-1745-reasoning-replay-sharp-template-cactus-loops.md)
-- **November (KLD & `n=1` smoke):** [`2026-11-09-1825-27b-arms-kld`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-09-1825-27b-arms-kld) · [`2026-11-27-1417-sly-radiance-upgrade-27b-inkling`](https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-27-1417-sly-radiance-upgrade-27b-inkling)
+The first request at a new prompt size compiles kernels and reads slower: the 20K and 40K means without the drafter include one such request each (1,870 and 1,987 tok/s against 2,574 and 2,291 on the clean one). On clean repetitions the drafter's prefill is within 3% of the baseline at all four depths. The KV pool went from 433,957 to 345,297 tokens with the drafter loaded. The growing conversation: nine turns from about 10K to 131K tokens; 184.8 s without the drafter (the one repetition that finished; the other faulted on its last turn) and 108.3 s with it. With the drafter the last turn added 15,737 new tokens to 115,280 cached ones and waited 14.32 and 14.22 s in the two repetitions, against 90.83 and 90.20 s for the two cold prompts of 135,691 and 135,692 tokens. The fill test in a 170,000-token window peaked at 30,259 MiB during a cold prefill of 148,642 tokens and then held 29,774 MiB until 169.3K tokens.
 
-**`Sly vLLM` (`sly-redhat/redhat-mxfp4-dflash` + `sly-official/_engine.env`, `RedHatAI/Qwen3.8-27B-MXFP4` rev `16a86728`, pinned `1.9.1-rocm10.1` or `1.14.1-rocm10.1`; earlier stages used `llama.cpp` `961e4b26a` / `6fdd0ac` and `hipfire` `800ddf7`, plus July sibling quants `UD-Q4_K_XL`, `Q5_K_M`, `Q6_K`, `Q4_K_S`):**
+**A5. October 30, Sly vLLM 1.9.1, RedHat MXFP4 build, window 262,000, stock acceptance.**
 
-- **Host wrapper variables & settings-file split:** `sly-official/_engine.env` maps `RADIANCE_CACTUS_DELTA=${CACTUS_DELTA:-0}`, so operators pass `CACTUS_DELTA=0` in the host environment (exported automatically by `start_redhat_27b.sh`; default 0 since `2026-11-28`, whereas October runs explicitly passed `CACTUS_DELTA=0` against the 0.5 image default). `start_redhat_27b.sh` reads `CLAUDE_CODE_MAX_CONTEXT_TOKENS` (`MAXLEN`), `PORT`, and served name from the host `settings-redhat.json` file; `serve_vllm.sh` runs standalone without that file when given explicit `PROFILE`, `MAXLEN`, `MAXSEQS`, and `CACTUS_DELTA=0` (`bash stack/serve/vllm/start_redhat_27b.sh serve`).
-- **October vs November context/concurrency split:** October `2026-10-30` `δ 0` depth sweeps and blind-review runs used `--max-model-len 262000 --max-num-seqs 1` without `HIP_FORCE_DEV_KERNARG=0` (`kernel 7.0.0-38-generic`; earlier `2026-10-30` `δ 0.5` depth sweeps used `110000`); from `2026-11-09`/`2026-11-10` (`27b.conf`) and `2026-11-17` (`sly-official/_engine.env`), production and November `1.14.1` smoke runs use `--max-model-len 260000 --max-num-seqs 2` with `HIP_FORCE_DEV_KERNARG=0` restored defensively (`ctx 200,000` on September `llama.cpp b10909`).
-- **Container environment:** `HIP_FORCE_DEV_KERNARG=0`, `HIP_VISIBLE_DEVICES=0`, `GPU_MAX_HW_QUEUES=1`, `RADIANCE_CACTUS_DELTA=0`, `RADIANCE_MXFP4=1`, `RADIANCE_MXFP4_W4A8=1`, `RADIANCE_MXFP4_W4A8_MIN_M=0`, `RADIANCE_MXFP4_DECODE_MAX_M=128`, `RADIANCE_MXFP4_SANITIZE=0`, `RADIANCE_MXFP4_A_TILED_MIN_M=513`, `RADIANCE_MXFP4_WPERM=1`, `RADIANCE_MXFP4_WIDE_MAX_M=192`, `RADIANCE_ADAPTIVE_WIDTH=perseq`, `RADIANCE_KV_GROUP_SIZE=8`, `RADIANCE_FUSED_NORM_QUANT=1`, `RADIANCE_LMHEAD_FP8=1`, `RADIANCE_LMHEAD_INT4=1`, `RADIANCE_EMBED_INT8=1`, `RADIANCE_EMBED_BITS=4`.
-- **Engine & speculative flags:** `--max-model-len 260000 --max-num-seqs 2 --gpu-memory-utilization 0.93 --kv-cache-dtype fp8 --mamba-ssm-cache-dtype bfloat16 --attention-backend R4D_HYBRID --max-num-batched-tokens 4096 --compilation-config.cudagraph_mode FULL_DECODE_ONLY --compilation-config.cudagraph_capture_sizes '[8,16,24,32,40,48,56,64]' --enable-prefix-caching --no-async-scheduling --speculative-config.method dflash --speculative-config.model /draft --speculative-config.num_speculative_tokens 7 --speculative-config.draft_sample_method probabilistic --speculative-config.attention_backend TRITON_ATTN`.
+<!-- ledger: 204 -->
+| Run | Prompt tokens | Requests | Prefill (tok/s) | Decode (tok/s) | Time to first token (s) | Peak VRAM / host spill (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| drafter model, 10K | 10,157 to 10,158 | 2 | 3,236.1 | 100.17 | 3.14 | 31,782 / 239 |
+| drafter model, 50K | 49,325 to 49,327 | 2 | 2,797.2 | 73.94 | 17.63 | 31,782 / 241 |
+| drafter model, 98K | 97,951 to 97,953 | 2 | 2,415.6 | 93.88 | 40.55 | 31,784 / 253 |
+| drafter model, 145K | 145,120 | 2 | 2,124.8 | 80.49 | 68.30 | 31,797 / 249 |
+| built-in draft head, 10K | 10,157 to 10,159 | 2 | 2,964.4 | 62.80 | 3.44 | 30,876 / 499 |
+| built-in draft head, 50K | 49,325 to 49,327 | 2 | 2,664.2 | 73.65 | 18.51 | 30,876 / 499 |
+| built-in draft head, 98K | 97,952 | 2 | 2,270.1 | 72.95 | 43.15 | 30,876 / 499 |
+| built-in draft head, 145K | 145,119 | 2 | 2,017.2 | 67.95 | 71.94 | 30,900 / 499 |
 
-**Native `Radiance` (`StillDeadcode/qwen3.8-27b-iq4r-l-v4.rad`):**
+Tokens accepted per drafter step, from the server counters of each depth: 3.69 at 10K, 2.87 at 50K, 3.98 at 98K, 3.57 at 145K.
 
-- **`1.17.0` CLI flags:** `--tp 1 --max-model-len 260000 --kv-cache-dtype fp8 --max-num-seqs 2 --gpu-headroom-mib 596 --reasoning-effort-map high=xhigh` (with `HIP_FORCE_DEV_KERNARG=0`).
-- **`2.3.0` `--config` mode:** `serve_radiance.sh` passes the same parameters with `--kv-cache-dtype i8` (`2.x` refuses CLI flags and `fp8` KV on 27B) through a temporary flag-to-YAML translation inside the container and mounts the generated YAML read-only as `--config /config/radiance.yaml`.
+**A6. November, Radiance 1.17.0 at 98K, 512-token replies through the completions API.**
 
----
+<!-- ledger: 205 -->
+| Run | Prompt tokens | Requests | Prefill (tok/s) | Decode (tok/s) | Time to first token (s) | Peak VRAM / host spill (MiB) |
+|---|---:|---:|---:|---:|---:|---:|
+| Radiance 1.17.0, IQ4R-L-V4, 98K | 97,937 to 97,942 | 2 | 1,867.2 | 74.47 | 52.47 | 32,095 / 334 |
+| Radiance 1.17.0, Quark MXFP4, 98K | 97,941 | 2 | 2,022.8 | 88.63 | 48.44 | 32,062 / 341 |
 
-## Appendix C — Glossary
+These rows are from the speed pilot of the fidelity run. Its 10K rows are not usable for decode (the replies stopped after a few dozen tokens), so there is no curve.
 
-- **`AR` (Autoregressive decode):** Standard token-by-token generation with speculative decoding disabled (`MTP=0` / no drafter), limited on a single stream by weight- and KV-read memory bandwidth.
-- **Cactus `δ` (host `CACTUS_DELTA` → container `RADIANCE_CACTUS_DELTA`):** Speculative rejection tolerance above exact token matching; `CACTUS_DELTA=0` (`RADIANCE_CACTUS_DELTA=0` inside the container) preserves exact target distribution (stock sampling), while `δ 0.5` raises draft acceptance at the risk of repetitive token lock-in.
-- **`Claude Code` (`claude -p`):** Anthropic's CLI coding agent used in headless mode (`claude -p`) to drive real multi-turn tool-use and code-review sessions.
-- **`DFlash` vs `DFlash2`:** Block-parallel speculative draft architectures; `hipfire` tested a 5-layer `DFlash` draft head, while `Sly vLLM` and native `Radiance` run the `DFlash2` (`k=7`) drafter (`syvai/Qwen3.8-27B-DFlash2-W4A16` or merged into `.rad`) proposing 7 draft tokens per verify step.
-- **`--gpu-headroom-mib`:** Native `Radiance` flag reserving N MiB of VRAM unclaimed so a shared desktop compositor does not run out of memory (596 MiB in our 27B launchers vs the 96 MiB default).
-- **GTT (Graphics Translation Table):** Host system RAM mapped for GPU use over PCIe when allocations exceed 32,624 MiB physical VRAM (4.7 GiB swap or system memory spills degrade speed severely during active overflow).
-- **`HIP_FORCE_DEV_KERNARG=0`:** ROCm environment toggle forcing HIP kernel launch arguments into host memory rather than GPU device memory over PCIe BAR, avoiding bit-44 memory-fault corruption on `gfx1201`.
-- **KLD (KL divergence):** Information-theoretic distance between a quantized checkpoint's next-token probability distribution and a `Q8_0` baseline (0.0 = identical probabilities; lower is closer to reference).
-- **KV cache precision (`f16` / `q8_0` / `fp8` / `i8`):** Numerical format of stored key-value attention states across context turns.
-- **MTP (Multi-Token Prediction):** Native speculative head bundled inside `Qwen3.6`/`Qwen3.8` weights predicting upcoming tokens alongside the main forward pass.
-- **TTFT (Time To First Token):** Wall-clock latency from request submission to the first generated output token, dominated by cold prompt prefill or warm prefix-cache lookup.
-- **`τ` (Mean accept length):** Average tokens emitted per speculative verify step (`1 + accepted / drafts` on `Sly` and `Radiance`, up to `k + 1` tokens per step).
-- **`W4A8` vs `W4A16`:** Weight and activation numeric precisions; `W4A8` multiplies 4-bit weights against 8-bit (`fp8`) activations on RDNA4 matrix cores (`MXFP4` on `Sly`), whereas `W4A16` dequantizes 4-bit weights to 16-bit (`bf16`/`fp16`) activations (used by host `vLLM` / `vllm-radiance` `INT4`).
+## Appendix B: campaigns and launch configuration
+
+Campaign folders in the repository, by stage:
+
+- July: `campaigns/perf/2026-07-13-0733-27b-serving-substrate`, `campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b`
+- September: `campaigns/investigation/2026-09-10-0100-hipfire-engine-evaluation`, `campaigns/perf/2026-09-11-2047-vllm-qwen38-27b-int4`, `campaigns/perf/2026-09-12-1844-vllm-window-budgets`
+- October: `campaigns/perf/2026-10-22-1324-vllm-sly-mxfp4-depth`, `campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash`, `campaigns/perf/2026-10-22-1506-vllm-sly-mxfp4-dflash-170k`, `campaigns/investigation/2026-10-22-1925-vllm-mxfp4-gpu-fault`, `campaigns/perf/2026-10-30-2232-vllm-redhat-sly191-d0-dflash-depth`, `campaigns/perf/2026-10-30-2240-vllm-redhat-sly191-d0-mtp-depth`, `campaigns/agentic/2026-10-31-0000-redhat191-sharp-w208-blind`
+- November: `campaigns/perf/2026-11-09-1825-27b-arms-kld`, `campaigns/perf/2026-11-27-1417-sly-radiance-upgrade-27b-inkling`
+
+The Sly vLLM server of October 30, as my launcher profile resolves it (`stack/serve/vllm/profiles/sly-official/_engine.env` and `sly-redhat/redhat-mxfp4-dflash.env`):
+
+```text
+env:   HIP_FORCE_DEV_KERNARG=0 (in this profile since 2026-11-17; the October 30 runs ran without it)
+       HIP_VISIBLE_DEVICES=0  GPU_MAX_HW_QUEUES=1  RADIANCE_CACTUS_DELTA=0
+args:  --max-model-len 262000 --max-num-seqs 1 --gpu-memory-utilization 0.93
+       --kv-cache-dtype fp8 --mamba-ssm-cache-dtype bfloat16 --attention-backend R4D_HYBRID
+       --max-num-batched-tokens 4096 --enable-prefix-caching --no-async-scheduling
+       --compilation-config.cudagraph_mode FULL_DECODE_ONLY
+       --compilation-config.cudagraph_capture_sizes '[8,16,24,32,40,48,56,64]'
+       --speculative-config.method dflash --speculative-config.model /draft
+       --speculative-config.num_speculative_tokens 7
+       --speculative-config.draft_sample_method probabilistic
+       --speculative-config.attention_backend TRITON_ATTN
+```
+
+Since November my daily configuration uses a 260,000-token window with two sequences, on both engines. The Radiance server takes the same window and `--gpu-headroom-mib 596`, which leaves room for the desktop on the card.
+
+The hipfire override that recovers part of the deep prefill:
+
+```bash
+hipfire config set developer.flash_prefill 1
+hipfire config set developer.flash_prefill_min_ctx 1000000
+```
+
+## Appendix C: the fidelity measurement
+
+Each run was scored against the Q8_0 GGUF of Qwen3.8-27B on llama.cpp: 128 prompts with 32 scored positions each, the reference's own continuation forced on every run, KL divergence in nats per token. Of the prompts, 90 are TypeScript or Python source, the rest English reports and coding chat turns.
+
+![Committed campaign chart: KL divergence against the Q8_0 reference for fifteen runs, with 95% confidence bands, and top-token disagreement beside it. The runs fall into three groups: GGUF Q6_K, the Radiance IQ4R-L-V4 file and GGUF UD-Q4_K_XL below 0.02; six MXFP4 runs between 0.056 and 0.066; a fine-tuned MXFP4 model at 0.089.](../../../campaigns/perf/2026-11-09-1825-27b-arms-kld/results/kld-final/charts/kld-scorecard.svg)
+
+> The campaign's own chart, as its tool drew it. The short codes before each name are my run labels; hollow marks are repeat runs that show the noise floor.
+
+<!-- ledger: 206 -->
+| Run | KL divergence | 95% interval | Top-token agreement |
+|---|---:|---|---:|
+| Q8_0 repeated (noise floor) | 0.0018 | 0.0007 to 0.0033 | 99.5% |
+| UD-Q6_K, llama.cpp, 8-bit KV | 0.0045 | 0.0030 to 0.0063 | 99.0% |
+| IQ4R-L-V4, Radiance 1.17.0 | 0.0079 | 0.0055 to 0.0107 | 98.7% |
+| UD-Q4_K_XL, llama.cpp, 8-bit KV | 0.0164 | 0.0095 to 0.0251 | 98.1% |
+| UD-Q4_K_XL, llama.cpp, 16-bit KV | 0.0172 | 0.0098 to 0.0266 | 98.1% |
+| RedHat MXFP4, Sly 1.11.0, full-precision output layer | 0.0562 | 0.0389 to 0.0757 | 96.1% |
+| Quark MXFP4, Radiance 1.17.0 | 0.0575 | 0.0424 to 0.0745 | 95.5% |
+| Quark MXFP4, Radiance 1.11.0 | 0.0598 | 0.0430 to 0.0791 | 95.6% |
+| RedHat MXFP4, Sly 1.11.0, no drafter | 0.0607 | 0.0433 to 0.0803 | 95.5% |
+| RedHat MXFP4, Sly 1.11.0, drafter | 0.0638 | 0.0461 to 0.0839 | 95.4% |
+| RedHat MXFP4, Sly 1.8.1, drafter | 0.0662 | 0.0476 to 0.0878 | 95.3% |
+
+Paired differences that the story relies on: MXFP4 on Radiance against MXFP4 on Sly vLLM, −0.0032 with an interval from −0.0131 to +0.0076, not resolved. Drafter on against off, +0.0031, interval −0.0002 to +0.0065, not resolved. 16-bit against 8-bit KV at Q6_K, −0.00003, not resolved; at Q4_K_XL, +0.0009 with an interval from +0.0002 to +0.0018, so the 8-bit cache measured marginally closer. The ratio in the story is 0.0562 ÷ 0.0079 = 7.1 and 0.0662 ÷ 0.0079 = 8.3.
+
+## Appendix D: the fault and the November version checks
+
+**The fault ladder.** Each row is one hypothesis and the run that tested it, all on the Sly 1.6.0 image except where noted.
+
+| Hypothesis | Result | Conclusion |
+|---|---|---|
+| The model switcher or the chat template causes it | fault on 2 of 2 direct runs | engine side |
+| A regression in the new image | the previous image passed once, then faulted | not the image |
+| It depends on the window size | fault at the smallest window tried, 120K | not the window |
+| A kernel reads or writes past a buffer | padded buffers still faulted | not a buffer overrun |
+| Which buffer is it | pointer log: a weight address with bit 44 cleared | a corrupted pointer |
+| Only the prefill kernels are affected | the decode kernel faulted too | every kernel |
+| The GPU driver of the newer kernel | the older kernel faulted too | not the driver version |
+| Kernel arguments are corrupted on the way to the GPU | `HIP_FORCE_DEV_KERNARG=0`: 3 of 3 boots clean | the fix |
+
+The pointer log read the weight buffer at `0x6c94bc6a2000` where it lives at `0x7c930da00000`. The fix runs were all on kernel 7.0.0-34. My later launcher profile ran without the variable from 2026-10-24 and got it back on 2026-11-17 as a precaution.
+
+**November version checks.** One request of about 8K tokens and one cold turn of about 10K tokens per version, GPU clocks capped, so the rows compare with each other only.
+
+| Version | Prefill at 8K (tok/s) | Prefill, 10K turn (tok/s) | VRAM when ready (MiB) | Peak VRAM while serving (MiB) |
+|---|---:|---:|---:|---:|
+| Sly 1.9.1, MXFP4 | 3,351 | 3,262 | 30,372 | 31,425 |
+| Sly 1.14.1, MXFP4 | 3,382 | 3,337 | 28,118 | 29,044 |
+| Radiance 1.17.0, IQ4R-L-V4, fp8 KV | 2,739 | 2,614 | 31,991 | 32,188 |
+| Radiance 2.3.0, IQ4R-L-V4, integer KV | 2,751 | 2,256 | 31,786 | 31,872 |
+
+Decode in these single runs moved with the drafter's acceptance on the sampled reply, so I do not quote it. The difference in serving VRAM between the two Sly versions is 2,381 MiB. While booting, Sly 1.9.1 peaked at 32,392 MiB with 3,661 MiB of host spill; the boot of 1.14.1 never went above its ready state.
+
+## Glossary
+
+- **Prefill** is reading the prompt; its speed is prompt tokens per second until the first generated token. **Decode** is generating tokens after that.
+- **KV cache** is the stored attention state of the tokens read so far. It can be kept in 16-bit floats (`f16`), 8-bit floats (`fp8`), or quantised 8-bit forms (`q8_0` in llama.cpp, integer 8-bit in newer Radiance).
+- **Draft head** is a small prediction head inside the checkpoint that proposes the next few tokens (multi-token prediction, MTP). **Drafter model** is a separate small model that does the same from outside (here DFlash2, 7 tokens per step). In both cases the big model checks the proposal in one step.
+- **Draft acceptance** is the rule by which the big model keeps or rejects a drafted token. Stock acceptance leaves the output distribution unchanged; the relaxed rule in the Sly image (`RADIANCE_CACTUS_DELTA` above zero) trades that for speed.
+- **MXFP4** is a 4-bit floating-point weight format. Here it runs with 8-bit activations.
+- **IQ4R-L-V4** is the 4-bit weight format of the Radiance engine's own model files.
+- **KL divergence** measures how far one model's next-token probabilities are from another's; zero means identical.
+- **Host spill** is GPU-mapped host memory (GTT) used when an allocation does not land in VRAM.
+
+## Corrections
+
+None yet.
+
+## Disclosure
+
+I bought the card myself and have no affiliation with AMD, the llama.cpp, hipfire, vLLM or Radiance projects, the image maintainers or any model publisher. The measurements, the analysis and the conclusions are mine. An LLM agent drafted this text from my own measurement reports; I edited it and I own every claim in it. The repository linked under Reproduce holds the data and is not public yet.

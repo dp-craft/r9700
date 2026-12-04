@@ -1,22 +1,25 @@
 <!-- post · S4.0 -->
-Moving a 27B coding agent from 27.8 to 80.5 tok/s on one 32 GB R9700 took Qwen3.6→3.8, DFlash2, and four stages across six runtimes.
 
-Between July and November 2026 we moved a dense 27B workflow on one self-purchased 32,624 MiB card:
+One AMD Radeon AI PRO R9700 now runs a 27B coding model at about 80 tok/s with 145K tokens of context. In July it gave me 28 tok/s at 32K.
 
-- July (llama.cpp Vulkan b9950, Qwen3.6-27B): same-file MTP doubled 32K decode from 27.8 to 55.2 tok/s (716.7 prefill), while 163,840-ctx runs spilled 1,551–2,841 MiB to GTT.
-- September (Qwen3.8-27B): hipfire stalled past 32,768 tokens with 7/19 wedged boots, while vllm-radiance 0.9.3 held flat decode (44.32 tok/s at 98K) to overtake llama.cpp b10909 (67.40 to 35.43 tok/s) at 40K.
-- October stability (Sly 1.6.0, ROCm 10.1): HIP_FORCE_DEV_KERNARG=0 cleared bit-44 PCIe BAR faults (3/3 clean boots on kernel 7.0.0-34).
-- October throughput (Sly 1.9.1, kernel 7.0.0-38): MXFP4, fp8 KV, and DFlash2 (k=7) sustained 80.5 tok/s decode and 2,125 tok/s prefill at 145K (262,000 ctx, temp 0.2).
+Five months and six runtimes sit between those two numbers. Little of the gain came from tuning.
 
-The trap was Cactus tolerance: default δ 0.5 printed tokens faster (92.0 vs 55.8 tok/s) yet stretched multi-turn blind code-review wall time 2.4× (5,337 vs 2,182 s) in repetition loops. Setting CACTUS_DELTA=0 stopped loops, leaving an MXFP4 KLD tradeoff (0.056–0.066 vs 0.0079 IQ4R-L-V4) while n=1 November checks (Sly 1.14.1 saving 2,381 MiB VRAM) await full depth sweeps.
+What paid: a small second model that drafts tokens for the big one to check, and a vLLM build with kernels written for this GPU family.
 
-Full tables, launch flags, and November n=1 checks:
-https://dp-craft.github.io/r9700/articles/27b-engine-journey-on-one-r9700/
+What lost: two engines that were fast on the models they had been tested with. Mine has a different attention shape, and each fast path quietly fell back to a slow one. At short context I would not have noticed, and I would have picked the wrong engine.
 
-#LocalLLM #ROCm #AMD
+What I got wrong: I left a draft-acceptance setting on because it printed more tokens per second. On a real code review it was faster per token and took more than twice as long. Half of the output was the model repeating itself.
+
+Is this one engine beating another? No. The two ends are different model generations, Qwen3.6-27B in July and Qwen3.8-27B now, so it is the history of one setup. And the fastest weight format is the least faithful 4-bit one I measured; the article has the slower, closer option next to it.
+
+The fast end: Qwen3.8-27B in MXFP4 on the Sly vLLM image with a DFlash2 drafter, one request at a time, a power-capped card with my desktop on it, mean of two cold requests.
+
+<ARTICLE-LINK>
+
+#LocalLLM #ROCm #vLLM
 
 ---
 
-**Image:** No image attached yet; intended visual is a depth-versus-decode curve comparing September llama.cpp b10909 (Qwen3.8-27B-UD-Q4_K_XL, q8_0 KV), September vllm-radiance 0.9.3, and October Sly vLLM 1.9.1 DFlash2 (δ 0) from 8,000 to 145,000 tokens, to be rendered before publication.
+**Image:** `img/F1-feed-1080x1350.png` (Figure 1, phone variant: the decode panel alone, three lines, 1080×1350 PNG; rendered 2026-12-03 from `img/F1-feed.svg`).
 
-**Alt text:** Depth-versus-decode comparison on one 32 GB AMD Radeon AI PRO R9700 from 8,000 to 145,000 context tokens: September llama.cpp b10909 slows from 67.40 to 35.43 tok/s by 98,000 tokens, vllm-radiance 0.9.3 holds flat between 42.11 and 50.56 tok/s through 98,000 tokens, and Sly vLLM 1.9.1 with DFlash2 (δ 0) decodes between 73.9 and 100.2 tok/s through 145,000 tokens.
+**Alt text:** Line chart of decode speed against prompt size on one AMD Radeon AI PRO R9700. July, Qwen3.6-27B on llama.cpp: 29.8 tokens per second at 8K, falling to 25.5 at 64K. September, Qwen3.8-27B on llama.cpp with a draft head: 67.4 at 8K, falling to 35.4 at about 98K. October, Qwen3.8-27B on Sly vLLM with a drafter model: 100.2 at 10K, 73.9 at 50K, 93.9 at about 98K and 80.5 at 145K.
