@@ -1,29 +1,41 @@
-# X (Twitter) Thread — S5.4
+# X thread: S5.4 (version 3)
 
-Attach `img/F1-feed-1080x1080.png` to Post 1. Every post verified ≤280 characters.
+Five posts, each at most 280 characters as X counts them (a link counts as 23). Attach `img/F1-feed-1080x1080.png` to post 1, with the alt text from `post.md`. No hashtags, no thread emoji. Post them as one thread, replies in order.
 
-## Post 1 (248 chars)
-One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s decode at 10k context on a single AMD R9700 (6.6×, mean of 3, DFlash drafter, concurrency 1).
+## Post 1 (250 characters)
 
-At 100k: 15.8 -> 67.3 tok/s (4.2×).
+One vLLM flag took a 35B MoE model from 16.6 to 110.2 tok/s decode at 10k context on my AMD Radeon AI PRO R9700.
 
-Flag: --moe-backend triton_unfused
+amd/Qwen3.5-35B-A3B-MXFP4 with a DFlash drafter, one request at a time, mean of 3 cold requests.
 
-[Attach img/F1-feed-1080x1080.png]
+The flag: --moe-backend triton_unfused
 
-## Post 2 (266 chars)
-Why it stalled: vLLM's default EMULATION backend on RDNA4 expands all 256 MXFP4 experts to BF16 on every forward pass (~96 GB/step, ~173 ms/step).
+Image: `img/F1-feed-1080x1080.png`. Alt text: Two horizontal bars for one AMD Radeon AI PRO R9700 at 10k tokens of context, with a drafter model and one request at a time: the default MoE backend decodes at 16.6 tokens per second, the same model with the flag at 110.2, marked 6.6 times faster. The subtitle says prefill is 13.8 percent slower with the flag.
 
-triton_unfused drops step time to ~27 ms at 10k and grows the KV pool 305,666 -> 448,702 tokens, at -13.7% to -21.5% prefill.
+## Post 2 (272 characters)
 
-## Post 3 (267 chars)
-Caveats before using it:
-- Speed result only: activations switch from MXFP4 to BF16 and output correctness is not yet checked past a sanity prompt.
-- Cold prompts under ~88 output tokens at 100k lose on total time due to slower prefill.
-- Single stream, 3 depths, n=3.
+Why: on this card vLLM's default backend for the 4-bit experts is EMULATION. It unpacks all 256 experts of every layer to 16-bit on every decode step.
 
-## Post 4 (221 chars)
-Full write-up with all 5 figures, per-request rows, exact Sly 1.9.1 / vLLM 0.32.0 commands, and raw JSONL in the public repo:
+So decode sat at about 16 tok/s at 10k and 100k alike. With the flag a step took about 27 ms, not 173 (derived, at 10k).
+
+## Post 3 (273 characters)
+
+It is not free. Prompt reading is 14 to 21% slower, and the decode gain shrinks with depth: 15.8 to 67.3 tok/s at 100k.
+
+A cold request with a 256-token reply at 100k went from 43.1 to 34.7 s. By my estimate, replies under about 88 tokens there are faster without the flag.
+
+## Post 4 (276 characters)
+
+Not checked: output. The flag's backend keeps activations in 16-bit where the checkpoint was built for 4-bit; my only check is a smoke test that ran out of tokens.
+
+No valid numbers without a drafter, none for batching or past 100k. One boot per backend, 3 requests per depth.
+
+## Post 5 (263 characters)
+
+Check your boot log for:
+Using 'EMULATION' Mxfp4 MoE backend
+
+If it is there, try the flag and compare outputs on your own prompts. vLLM 0.32.0 in the Sly 1.9.1 image, 210 W cap.
+
+Every request, the commands and the two things I got wrong:
 https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/
-
-#vLLM

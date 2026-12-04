@@ -1,14 +1,13 @@
-# Hacker News Submission Card — S5.4
+# Hacker News submission card: S5.4 (version 3)
 
-- **Submission type:** Normal link submission (NEVER "Show HN" — Show HN is for runnable tools/demos, not articles).
+- **Submission type:** a normal link submission. Never "Show HN": that is for things people can run or try, not for
+  articles.
 - **URL:** `https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/`
-- **Title (plain, factual, no exclamation marks or editorializing):**
-  `One vLLM flag took a 35B-A3B MXFP4 MoE from 16.6 to 110.2 tok/s on an AMD R9700`
+- **Title** (the article's own title, 68 characters, under HN's 80; no editorializing):
+  `One vLLM flag took a 35B MoE from 16.6 to 110.2 tok/s at 10k context`
 
-## Optional Author Comment (post only if submitting directly)
+## Optional author comment (only if I submit it myself)
 
-Hardware/stack context: single self-purchased AMD Radeon AI PRO R9700 (RDNA4, gfx1201, 32 GB, 210 W cap), Ubuntu 24.04, ROCm 10.1, Sly vLLM 1.9.1 (vLLM 0.32.0), `amd/Qwen3.5-35B-A3B-MXFP4` with a DFlash drafter (K=7), fp8 KV, 262k window, concurrency 1, mean of 3 cold requests at 10k/50k/100k.
+I measured this on one self-purchased AMD Radeon AI PRO R9700 (32 GB, gfx1201) with vLLM 0.32.0 in a community ROCm image, serving amd/Qwen3.5-35B-A3B-MXFP4 with a DFlash drafter, one request at a time. On this card vLLM's default backend for the 4-bit experts is EMULATION, which unpacks all 256 experts of every layer to 16-bit on every decode step; with --moe-backend triton_unfused the derived step time fell from about 173 to about 27 ms at 10k context, and prompt reading got 14 to 21% slower.
 
-The default `EMULATION` MoE backend was dequantizing all 256 experts to BF16 every step (~173 ms/step); `--moe-backend triton_unfused` cut step time to ~27 ms at 10k (6.6× decode, 4.2× at 100k) while costing 13.7–21.5% prefill speed.
-
-Main caveat: `triton_unfused` runs BF16 activations instead of calibrated MXFP4, and we have not yet run a token-agreement or graded-coding correctness check against `EMULATION` (only a sanity prompt). Raw JSONL rows and launch commands are in the public repo (`dp-craft/r9700`); happy to hear from anyone who has tested MXFP4 MoE backend accuracy or multi-user concurrency on RDNA4.
+The biggest caveat: the flag's backend keeps activations in 16-bit where the checkpoint was quantised for 4-bit, and I have not compared its outputs with the default backend yet, so this is a speed result only. It is also one boot per backend and three cold requests per depth, at 10k, 50k and 100k. Every request row and the launch commands are in the public repo (https://github.com/dp-craft/r9700); if you have measured output agreement between MXFP4 MoE backends, or know why vLLM captured no decode graph here when there was no drafter, I would like to hear it.

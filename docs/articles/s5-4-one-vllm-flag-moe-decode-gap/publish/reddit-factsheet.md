@@ -1,32 +1,79 @@
-# r/LocalLLaMA Author Fact Sheet — S5.4 (Data Only — Do NOT Paste as Prose)
+# r/LocalLLaMA fact sheet: S5.4 (version 3). Data only, not a post
 
-> **Policy reminder (`r/LocalLLaMA`):** The subreddit bans primarily LLM-generated post copy (permitting only disclosed light polish for non-native English writers who draft the text themselves). Write your post in your own words and voice; use this file **only** as a verified table and number reference.
+r/LocalLLaMA does not allow posts that are completely or mainly written by an LLM; light polish is allowed only on a
+text the author drafted, and has to be disclosed. So this file holds no prose to paste. I write the post myself and
+take the table and the numbers from here, so nothing gets misquoted.
 
-## 1. Paste-Ready Hardware, Stack & Results Table
+## 1. Paste-ready setup and results table
 
-**Setup:** Single self-purchased AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`, 32 GB / 32,624 MiB, 210 W cap), Ubuntu 24.04, kernel `7.0.0-38-generic`, ROCm `10.1`, `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (vLLM `0.32.0`), `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` (`K=7`), `--max-model-len 262000`, `--gpu-memory-utilization 0.93`, fp8 KV, concurrency 1, cold prompts, 256 output tokens, mean of 3 requests per depth.
+**Setup:** one AMD Radeon AI PRO R9700 (RDNA4, `gfx1201`, 32 GB, 32,624 MiB reported, 210 W power cap), Ryzen 5 3600, kernel 7.0.0-38 · `ghcr.io/slybase/vllm-sly-radiance:1.9.1-rocm10.1` (vLLM 0.32.0) · `amd/Qwen3.5-35B-A3B-MXFP4` + `z-lab/Qwen3.5-35B-A3B-DFlash` (7 draft tokens) · `--max-model-len 262000`, `--max-num-seqs 1`, fp8 KV, `--gpu-memory-utilization 0.93` · one request at a time, cold unique prompts, 256 generated tokens, temperature 1.0 · one boot per backend, mean of 3 requests per depth.
 
-| Depth | `EMULATION` decode (tok/s) | `triton_unfused` decode (tok/s) | Decode ratio (`INFERRED`) | `EMULATION` prefill (tok/s) | `triton_unfused` prefill (tok/s) | Total 256-tok time (s) |
-|---|---:|---:|---:|---:|---:|---:|
-| 10k | 16.6 | 110.2 | 6.6× | 5,739 | 4,946 (−13.8%) | 17.1 → 4.4 |
-| 50k | 15.4 | 92.9 | 6.0× | 4,740 | 3,721 (−21.5%) | 27.1 → 16.1 |
-| 100k | 15.8 | 67.3 | 4.2× | 3,679 | 3,175 (−13.7%) | 43.1 → 34.7 |
+| Context | Backend | pp (tok/s) | tg (tok/s) | 256-token request (s) |
+|---|---|---:|---:|---:|
+| 10k | default (`EMULATION`) | 5,739 | 16.6 | 17.1 |
+| 10k | `--moe-backend triton_unfused` | 4,946 | 110.2 | 4.4 |
+| 50k | default (`EMULATION`) | 4,740 | 15.4 | 27.1 |
+| 50k | `--moe-backend triton_unfused` | 3,721 | 92.9 | 16.1 |
+| 100k | default (`EMULATION`) | 3,679 | 15.8 | 43.1 |
+| 100k | `--moe-backend triton_unfused` | 3,175 | 67.3 | 34.7 |
 
-## 2. Verified Number Inventory (from `sources.md`)
-- **Flag:** `--moe-backend triton_unfused` (replaces default `Using 'EMULATION' Mxfp4 MoE backend`).
-- **Mechanism (`INFERRED`):** `EMULATION` dequantizes all 256 experts/layer from 4-bit to BF16 every forward pass (~96 GB/step, ~173 ms/step at 10k); `triton_unfused` drops step time to ~27 ms at 10k while tokens/step barely moves (2.88 vs 2.95).
-- **Prefill / TTFT cost (`MEASURED` / `INFERRED`):** TTFT rose `1.77 → 2.05 s` (+0.28 s) at 10k, `10.41 → 13.25 s` (+2.85 s) at 50k, `26.63 → 30.85 s` (+4.22 s) at 100k. Break-even on cold prompts: ~7 / ~53 / ~88 output tokens (`INFERRED`).
-- **Memory (`MEASURED`):** KV pool grew `305,666 → 448,702` tokens; peak VRAM `31,597` vs `31,327` MiB (≥1,027 MiB free; zero GPU faults).
-- **Same-day native Radiance 1.16.0 contrast:** `keptn/ornith-1.5-35b-a3b-w4a8` (MTP 3) hit `219.8 / 205.0 / 174.5` tok/s decode and `13,059 / 8,029 / 5,301` tok/s prefill (`INFERRED` client-clock rates; different model, engine, quant, and drafter; coding quality untested; default 96 MiB headroom left 113 MiB free and crashed Chrome/GNOME Shell).
-- **Key caveats to mention:**
-  - Output correctness of `triton_unfused` (BF16 activations instead of MXFP4) is **untested** past a sanity prompt.
-  - Concurrency 1 with DFlash drafter only; 3 depths (no curve fit past 100k); mean of 3 requests (two cells had wide spread: `110.97 / 91.39 / 76.31` at 50k `triton_unfused`, `19.22 / 14.22 / 14.08` at 100k `EMULATION`).
-- **Links:**
-  - Canonical article: `https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/`
-  - Public repo & raw JSONL: `https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly`
+pp = prompt tokens ÷ time to first token; tg = (generated − 1) ÷ (total − time to first token); client clock, n=3 per
+row. Output of the flag's backend not verified (see below).
 
-## 3. Subreddit Compliance Checklist
-- [ ] Prose written by you in your own voice (if you ask an LLM for light grammar polish later, add a 1-line non-native polish disclosure).
-- [ ] State self-purchased hardware / no affiliation with AMD, vLLM, or Sly.
-- [ ] Keep self-promotion within the subreddit's 1-in-10 participation norm.
-- [ ] Attach `img/F1-feed-1080x1080.png` if posting as an image + top comment or text post with inline table.
+## 2. Number inventory (each from the article's ledger, `sources.md`)
+
+**The finding**
+- **Flag:** `--moe-backend triton_unfused`. Look for `Using 'EMULATION' Mxfp4 MoE backend` in the boot log first. With the flag the log says `Falling back to 'TRITON_UNFUSED' with BF16 activations`.
+- **Decode ratio, flag ÷ default:** 6.6 times at 10k, 6.0 at 50k, 4.2 at 100k, computed from the unrounded means. Always with the pair (16.6 vs 110.2 at 10k). Do not write 4.3 for 100k (the findings report's double rounding).
+- **Prefill cost:** 13.8, 21.5 and 13.7% slower at 10k, 50k and 100k; in a sentence "14 to 21% slower" (not 22).
+- **Flat default decode:** about 16 tok/s (15.4 to 16.6) at every depth; the clue that the cost is per step, not per context token.
+
+**Why (derived or estimated, say so)**
+- **Mechanism:** `EMULATION` unpacks the 4-bit weights of all 256 experts per layer to 16-bit before each expert layer, on every decode step, 40 layers; the router uses 8 of 256. Read from the code, not profiled.
+- **Step time (derived):** about 173 / 187 / 182 ms with the default, about 27 / 32 / 44 ms with the flag, at 10k / 50k / 100k.
+- **Tokens per step (server counters):** 2.88 default, 2.95 flag. The drafter was not luckier; each step got shorter.
+- **Cost estimate (not a profile):** about 96 GB of memory traffic per step; at the press-listed 640 GB/s (not my measurement) about 150 ms.
+- **What the flag does inside:** no source describes its kernels. Say only "no full unpack", inferred from the step time.
+
+**When the flag loses (estimate, constant decode rate)**
+- **Extra wait for the first token:** 0.28, 2.85 and 4.22 s at 10k, 50k and 100k.
+- **Break-even reply length:** about 7, 53 and 88 tokens. Shorter replies on cold prompts are faster on the default backend.
+- **Whole cold request, 256-token reply:** 17.1 to 4.4 s at 10k; 43.1 to 34.7 s at 100k.
+
+**Spread and sample**
+- **n:** one boot per backend, 3 timed requests per depth, three depths. No curve fit, nothing past 100k.
+- **Widest spread:** at 50k with the flag, single requests 76 to 111 tok/s (76.31, 91.39, 110.97). At 100k on the default, one request ran at 19.22; the 100k mean is 15.8, never 14.22.
+- **Prompt sizes:** 10,157 to 10,159; 49,324 to 49,327; 97,950 to 97,953 tokens; 0 cached tokens.
+
+**Memory**
+- **Peak VRAM (sampled once per second):** 31,597 MiB default, 31,327 MiB flag, of 32,624. Chrome and an IDE were open on the same card.
+- **KV cache pool at boot:** 305,666 to 448,702 tokens with the flag (47% more); cause not traced; no effect at one sequence.
+
+**Runs that do not measure the backend (never quote them as backend cost)**
+- **No drafter:** 6.2 default vs 8.7 flag at 10k; both booted with `Capturing CUDA graphs (FULL): 0it`.
+- **Built-in draft head (MTP), default backend:** 16.8 at 10k; also no graph captured. MTP with the flag was not tried on this model.
+
+**The other stack (context, not a ranking)**
+- **Ornith 1.5 on native Radiance 1.16.0** (`keptn/ornith-1.5-35b-a3b-w4a8`, built-in draft head, 3 draft tokens): 219.8 / 205.0 / 174.5 tok/s decode at 10k / 50k / 100k, client clock. Model, engine, format, activation precision and drafter all differ; coding quality untested. It shows the card can pass 200 tok/s, not that Radiance beats vLLM.
+- **Radiance headroom trap:** 113 MiB of VRAM free at the sampled peak; Chrome and the desktop shell crashed about 7 minutes after the probe ended. VRAM is blamed from the timing only. Default `--gpu-headroom-mib` is 96.
+- **Ornith 1.5 MXFP4 on the same vLLM image with the flag** and a DFlash drafter: 95.2 tok/s at 10k. No default-backend run, so no before and after.
+- **200 tok/s** is my goal for a 35B, not a limit of the card.
+- **Community model card** (`Capicua25x/Ornith-1.5-35B-A3B-MXFP4-Quark-RDNA4`, two R9700s, short prompts): about 22 tok/s on emulation, 92.5 with the flag and a drafter, 60.5 without. Their figures, a different setup.
+
+**Do not claim**
+- that the flag's output is correct; that AMD or vLLM recommends it; that MTP works with it; anything past 100k; that Radiance beats vLLM; any 27B rate (three reports disagree); the OS release (not recorded for the run date, so no "Ubuntu 24.04").
+
+**Links**
+- Canonical article: https://dp-craft.github.io/r9700/articles/one-vllm-flag-moe-decode-gap/
+- Request rows: https://github.com/dp-craft/r9700/tree/main/campaigns/perf/2026-11-04-1527-ornith15-radiance-vs-sly
+- Image: `img/F1-feed-1080x1080.png` (alt text in `post.md`).
+
+## 3. Subreddit checklist
+
+- [ ] The post text is mine, written by me. If I ask an LLM for light grammar polish afterwards, I add one line saying so.
+- [ ] Say it is self-purchased hardware and that I have no affiliation with AMD, vLLM, the image maintainers or the model publishers.
+- [ ] Self-promotion stays within the subreddit's 1-in-10 norm; I have commented or posted elsewhere in the sub recently.
+- [ ] The table goes in the post body; the canonical link once, at the end.
+- [ ] Title plain and factual: no caps, no exclamation mark, no "up to" multiple. A pair with its condition is fine.
+- [ ] Every ratio in my text has its two absolute values and the context depth on the same line.
+- [ ] Say "speed result only, output not verified" in the body, not only in a comment.
