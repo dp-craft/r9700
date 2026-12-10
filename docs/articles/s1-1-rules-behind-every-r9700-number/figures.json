@@ -1,0 +1,287 @@
+{
+  "article": "S1.1 v1: eight rules for benchmarking local LLMs on one 32 GB AMD card",
+  "sources": {
+    "dfl": "campaigns/perf/2026-10-22-1406-vllm-sly-mxfp4-dflash/results/results.jsonl",
+    "dig": {
+      "path": "campaigns/quality/2026-07-14-0000-hardest-tasks-27b-vs-35b/results/summary.md",
+      "format": "md_table",
+      "provenance": "MEASURED",
+      "heading": "Per-cell aggregates",
+      "table": 0
+    },
+    "hip31": {
+      "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+      "format": "md_table",
+      "provenance": "MEASURED",
+      "heading": "3.1 The prefill blocker, and the fix",
+      "table": 0,
+      "melt": {
+        "columns": [
+          "18k",
+          "37k",
+          "55k",
+          "73k"
+        ],
+        "name": "depth",
+        "value": "prefill_tok_s"
+      },
+      "keys": {
+        "label": {
+          "field": "depth"
+        }
+      }
+    },
+    "hip32": {
+      "path": "docs/findings/hipfire/2026-09-10-0100-hipfire-final-analysis.md",
+      "format": "md_table",
+      "provenance": "MEASURED",
+      "heading": "3.2 It still loses to llama.cpp, and by how much",
+      "table": 0,
+      "melt": {
+        "columns": [
+          "@18k",
+          "@73k"
+        ],
+        "name": "depth",
+        "value": "prefill_tok_s"
+      },
+      "keys": {
+        "label": {
+          "field": "depth"
+        }
+      }
+    }
+  },
+  "rounding": "half_up",
+  "figures": [
+    {
+      "id": "F2",
+      "form": "lines",
+      "preset": "article",
+      "article_png": true,
+      "x_scale": "log",
+      "title": "hipfire read prompts at half llama.cpp's speed at 18K and at a seventh of it at 73K",
+      "subtitle": "Qwen3.8-27B prompt reading against conversation depth, both axes log · values as the September report's tables print them",
+      "footer": "hipfire final analysis 2026-09-10, tables of §3.1 and §3.2 (the per-depth rows are not committed) · medians of five runs · llama.cpp: the report prints 2 of its 4 depths, so its line is a straight segment",
+      "alt": "Two lines of prompt-reading speed against conversation depth on log axes, 18K to 73K tokens. llama.cpp with a 16-bit KV cache runs from 901 tokens per second at 18K to 594 at 73K, drawn as a straight segment between its two printed depths. hipfire at its defaults starts at 469 at 18K, about half of llama.cpp, then falls to 260.5 at 37K, 108.7 at 55K and 80.5 at 73K, about a seventh of llama.cpp there.",
+      "x": {
+        "from_label": "(\\d+)k$",
+        "name": "conversation depth (tokens)",
+        "fmt": "{:.0f}K"
+      },
+      "series": [
+        {
+          "name": "llama.cpp, 16-bit KV",
+          "source": "hip32",
+          "where": {
+            "arm": "llama.cpp f16 KV"
+          },
+          "color": "accent1"
+        },
+        {
+          "name": "hipfire, defaults",
+          "source": "hip31",
+          "where": {
+            "27B prefill, tok/s": "default"
+          },
+          "color": "accent6"
+        }
+      ],
+      "panels": [
+        {
+          "metric": "prefill_tok_s",
+          "stat": "mean",
+          "fmt": "{:g}",
+          "unit": "tok/s",
+          "label": "prompt reading",
+          "y_scale": "log",
+          "values": "all"
+        }
+      ],
+      "expect": {
+        "prefill_tok_s": {
+          "llama.cpp, 16-bit KV": {
+            "18": "901",
+            "73": "594"
+          },
+          "hipfire, defaults": {
+            "18": "469",
+            "37": "260.5",
+            "55": "108.7",
+            "73": "80.5"
+          }
+        }
+      }
+    },
+    {
+      "id": "F3",
+      "form": "paired_bars",
+      "preset": "article",
+      "article_png": true,
+      "title": "A growing conversation waited 14 s for its first token, a cold prompt of about the same size 90 s",
+      "subtitle": "Time to first token at about 131K to 136K tokens of context · bars: mean of 2 requests · dots: each request",
+      "footer": "Qwen3.8-27B MXFP4, Sly vLLM 1.6.0, drafter on, fp8 KV · one R9700, 22 October 2026 · cold: 135,691 and 135,692 tokens · conversation: 131,017 and 131,041 tokens, 115,280 cached",
+      "alt": "Two horizontal bars for one context size of about 131K to 136K tokens. A cold prompt of 135,691 tokens with nothing cached waited 90.5 seconds for its first token, the mean of two requests. The ninth turn of a growing conversation, at 131,017 tokens of which 115,280 were cached, waited 14.3 seconds, also the mean of two. The cold prompt waited 6.3 times as long.",
+      "x": {
+        "group": "engine",
+        "name": "context",
+        "labels": {
+          "vllm-sly-radiance-qwen38-mxfp4-dflash": "131K to 136K tokens"
+        }
+      },
+      "series": [
+        {
+          "name": "cold prompt, nothing cached",
+          "source": "dfl",
+          "where": {
+            "kind": "request",
+            "label": "dx-cr140000"
+          },
+          "color": "grey"
+        },
+        {
+          "name": "turn 9 of a growing conversation",
+          "source": "dfl",
+          "where": {
+            "kind": "turn",
+            "turn": 8
+          },
+          "color": "accent1"
+        }
+      ],
+      "short_labels": {
+        "cold prompt, nothing cached": "cold prompt",
+        "turn 9 of a growing conversation": "conversation, turn 9"
+      },
+      "panels": [
+        {
+          "metric": "ttft_s",
+          "stat": "mean",
+          "reps": "dots",
+          "unit": "s",
+          "fmt": "{:.1f}",
+          "label": "time to first token"
+        }
+      ],
+      "annotations": [
+        {
+          "panel": 0,
+          "series": "cold prompt, nothing cached",
+          "x": "vllm-sly-radiance-qwen38-mxfp4-dflash",
+          "derive": {
+            "fn": "ratio",
+            "of": [
+              "cold prompt, nothing cached",
+              "turn 9 of a growing conversation"
+            ]
+          },
+          "fmt": "{:.1f}×",
+          "text": "{value} as long (INFERRED: {a} / {b})",
+          "expect": "6.3×"
+        }
+      ],
+      "expect": {
+        "ttft_s": {
+          "cold prompt, nothing cached": {
+            "vllm-sly-radiance-qwen38-mxfp4-dflash": "90.5"
+          },
+          "turn 9 of a growing conversation": {
+            "vllm-sly-radiance-qwen38-mxfp4-dflash": "14.3"
+          }
+        }
+      },
+      "feed": {
+        "preset": "feed-1x1",
+        "title": "Same depth, two shapes: 14 s against 90 s to the first token",
+        "subtitle": "Qwen3.8-27B on one R9700 · about 131K to 136K tokens · mean of 2 requests",
+        "alt": "Two bars at about 131K to 136K tokens of context on one R9700. A cold prompt with nothing cached waited 90.5 seconds for its first token. The ninth turn of a growing conversation, with 115,280 of its 131,017 tokens cached, waited 14.3 seconds.",
+        "footer": "Sly vLLM 1.6.0, fp8 KV, drafter on · 22 October 2026 · 115,280 of the conversation's 131,017 tokens cached"
+      }
+    },
+    {
+      "id": "F4",
+      "form": "paired_bars",
+      "preset": "article",
+      "article_png": true,
+      "title": "Every one of these runs used host memory, even the 35B with 5.4 GiB of VRAM free",
+      "subtitle": "Sampled peaks, GiB, in a coding test at about 133K tokens, window 163,840 · six of the 14 configurations (thinking budget 4,096) · 16-bit or 8-bit: the KV cache type",
+      "footer": "llama.cpp Vulkan b9950, -ub 2048 -b 4096 -fa on, draft head on · Qwen3.6 GGUF files · one R9700 · July 2026 · peaks as printed in the campaign digest, one boot per configuration",
+      "alt": "Paired horizontal bars for six configurations. Peak VRAM, against the card's 31.9 GiB: 27B Q4_K_M with 16-bit KV 29.1 GiB; 27B UD-Q4_K_XL 16-bit 29.8; 27B Q5_K_M 16-bit 30.7; 27B Q5_K_M 8-bit KV 26.8; 27B Q6_K 8-bit 29.5; 35B-A3B UD-Q4_K_M 16-bit 26.4. Peak host memory (GTT): 1.8, 1.9, 2.8, 1.7, 1.7 and 1.5 GiB. Even the 35B, with the lowest VRAM peak, used 1.5 GiB of host memory.",
+      "x": {
+        "group": "cell",
+        "name": "configuration",
+        "values": [
+          "un-d128-f16-rb4096",
+          "xl-d128-f16-rb4096",
+          "q5-d128-f16-rb4096",
+          "q5-d128-q8-rb4096",
+          "q6-d128-q8-rb4096",
+          "a3b-d128-f16-rb4096"
+        ],
+        "labels": {
+          "un-d128-f16-rb4096": "27B Q4_K_M, 16-bit",
+          "xl-d128-f16-rb4096": "27B UD-Q4_K_XL, 16-bit",
+          "q5-d128-f16-rb4096": "27B Q5_K_M, 16-bit",
+          "q5-d128-q8-rb4096": "27B Q5_K_M, 8-bit",
+          "q6-d128-q8-rb4096": "27B Q6_K, 8-bit",
+          "a3b-d128-f16-rb4096": "35B-A3B UD-Q4_K_M, 16-bit"
+        }
+      },
+      "series": [
+        {
+          "name": "peak",
+          "source": "dig",
+          "color": "accent1"
+        }
+      ],
+      "panels": [
+        {
+          "metric": "peak VRAM",
+          "stat": "mean",
+          "unit": "GiB",
+          "fmt": "{:.1f}",
+          "label": "peak VRAM",
+          "scale": 0.0009765625
+        },
+        {
+          "metric": "peak GTT",
+          "stat": "mean",
+          "unit": "GiB",
+          "fmt": "{:.1f}",
+          "label": "host memory, GTT",
+          "scale": 0.0009765625
+        }
+      ],
+      "refs": [
+        {
+          "panel": 0,
+          "value": 31.859375,
+          "label": "card total 31.9 GiB",
+          "provenance": "MEASURED"
+        }
+      ],
+      "expect": {
+        "peak VRAM": {
+          "peak": {
+            "un-d128-f16-rb4096": "29.1",
+            "xl-d128-f16-rb4096": "29.8",
+            "q5-d128-f16-rb4096": "30.7",
+            "q5-d128-q8-rb4096": "26.8",
+            "q6-d128-q8-rb4096": "29.5",
+            "a3b-d128-f16-rb4096": "26.4"
+          }
+        },
+        "peak GTT": {
+          "peak": {
+            "un-d128-f16-rb4096": "1.8",
+            "xl-d128-f16-rb4096": "1.9",
+            "q5-d128-f16-rb4096": "2.8",
+            "q5-d128-q8-rb4096": "1.7",
+            "q6-d128-q8-rb4096": "1.7",
+            "a3b-d128-f16-rb4096": "1.5"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -15,6 +15,16 @@ copied verbatim from TOPIC-MAP, CANDIDATES or a digest. All effort and cost esti
 each doc uses them: Qwen3.6-27B and Qwen3.8-27B are different checkpoints, and so are Ornith-1.0-35B and Ornith 1.5.
 Private plans under `notes/plans/` are named by file only.
 
+**Status 2026-12-10.** Written: S5.4 and S6.2 (version 3), and S4.0, a piece outside the 23 (the 27B engine journey,
+outlined in the private `2026-12-01-27b-engine-journey-draft-outline.md`). The three are live on the canonical site
+`https://dp-craft.github.io/r9700/` and go to LinkedIn first (private launch plan
+`2026-12-01-1257-publishing-and-article-remediation-plan.md` §0). S3.0 is done. The four July articles were never
+published live (owner 2026-12-01): where this file calls them published, read "archived in the repository". The §5
+order holds for the rest: S1.1 (in draft 2026-12-10, now the method page the launch articles point to), S2.1, S1.2,
+S5.2, S3.1, then from slot 8. §7 items 1, 3 and 4 are settled by the launch plan; item 2 (the S5.4 correctness check)
+is still open. From 2026-12-10 an article cites the documents it is written from (inline links and a `## Sources`
+section).
+
 ---
 
 ## 1. Summary

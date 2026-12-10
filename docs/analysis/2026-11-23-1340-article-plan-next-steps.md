@@ -1,5 +1,10 @@
 # Article plan — next steps and improvement ideas (handoff, 2026-11-23)
 
+> **Superseded 2026-12-10 as the entry point for article work.** Current state and next steps: the "Status
+> 2026-12-10" paragraph at the top of `2026-11-23-0830-article-series-analysis.md` and the private launch plan
+> `2026-12-01-1257-publishing-and-article-remediation-plan.md` §0. The desk items and GPU nights below were not
+> re-checked on that date.
+
 This file is the entry point for the next session. It says what is done, what the owner decided, what to do next and in
 what order, and which tool or process changes would make the work cheaper. It is a plan: nothing in it is an article.
 
